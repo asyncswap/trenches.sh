@@ -2,17 +2,20 @@ import { useEffect, useState } from "react";
 
 import "./index.css";
 
-import license from "../../rust-bot/docs/license.md" with { type: "text" };
-import privacy from "../../rust-bot/docs/privacy.md" with { type: "text" };
-import terms from "../../rust-bot/docs/terms.md" with { type: "text" };
+import license from "./docs/license.md" with { type: "text" };
+import privacy from "./docs/privacy.md" with { type: "text" };
+import terms from "./docs/terms.md" with { type: "text" };
 
 import { SiteFooter } from "./App";
 import { renderMarkdown } from "./markdown";
 
 /**
- * The legal pages read the SAME markdown the app renders under `D`, imported as
- * text at build time. One source, two surfaces — so the site and the app can
- * never state different terms.
+ * The legal pages read the same markdown the app renders under `D`, imported as
+ * text at build time.
+ *
+ * The copies live in `src/docs/` rather than being imported from the app's tree:
+ * this repo deploys on its own, so a path above its root resolves locally and
+ * breaks on CI. `bun sync-docs.ts` brings changes across.
  */
 const PAGES: Record<string, { title: string; body: string }> = {
   terms: { title: "Terms", body: terms },
