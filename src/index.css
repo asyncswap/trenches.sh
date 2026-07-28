@@ -180,6 +180,124 @@ html::-webkit-scrollbar {
   animation: stat-tick 700ms ease-out;
 }
 
+/* A physical keycap. The bevel and the drop shadow do the work — a flat
+ * bordered box reads as a code span, and the point here is that it looks
+ * pressable. It depresses on hover, like the real thing. */
+.keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.9em;
+  padding: 0.2em 0.45em 0.3em;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: linear-gradient(180deg, var(--card), color-mix(in srgb, var(--card) 82%, black));
+  box-shadow:
+    0 2px 0 0 var(--border),
+    0 3px 6px -2px rgb(0 0 0 / 0.45),
+    inset 0 1px 0 0 color-mix(in srgb, var(--foreground) 8%, transparent);
+  color: var(--brand);
+  font-family: var(--font-display);
+  line-height: 1;
+  transform: translateY(-1px);
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.keycap:hover {
+  transform: translateY(0);
+  border-color: var(--brand);
+}
+
+.keycap:active,
+.keycap[data-down="true"] {
+  transform: translateY(2px);
+  box-shadow:
+    0 0 0 0 var(--border),
+    0 1px 2px -1px rgb(0 0 0 / 0.5),
+    inset 0 1px 2px 0 rgb(0 0 0 / 0.35);
+}
+
+/* The legal pages.
+ *
+ * Tailwind's preflight zeroes heading sizes and margins, so rendered markdown
+ * arrives as one flat wall of text unless it is styled back. These rules are
+ * scoped to `.legal` rather than global, so nothing leaks into the app UI. */
+.legal h1 {
+  font-size: clamp(1.9rem, 5vw, 2.6rem);
+  line-height: 1.05;
+  margin: 0 0 1.5rem;
+  color: var(--foreground);
+}
+
+.legal h2 {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  line-height: 1.2;
+  margin: 2.5rem 0 0.75rem;
+  color: var(--foreground);
+  word-spacing: -0.22em;
+}
+
+.legal h3 {
+  font-size: 1rem;
+  margin: 1.75rem 0 0.5rem;
+  color: var(--foreground);
+}
+
+.legal p {
+  margin: 0 0 1rem;
+}
+
+.legal ul {
+  margin: 0 0 1.25rem;
+  padding-left: 1.15rem;
+  list-style: disc;
+}
+
+.legal li {
+  margin: 0.35rem 0;
+}
+
+.legal strong {
+  color: var(--foreground);
+  font-weight: 400;
+}
+
+.legal a {
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.legal code {
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 1px 5px;
+  font-size: 0.88em;
+  color: var(--foreground);
+}
+
+.legal pre {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 14px 16px;
+  margin: 0 0 1.25rem;
+  overflow-x: auto;
+}
+
+.legal pre code {
+  border: 0;
+  padding: 0;
+}
+
+.legal hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 2.5rem 0;
+}
+
 /* A trade arriving on the tape. Only new rows animate: the element is new, so
  * the animation runs once as it is inserted, and the rows below simply shift. */
 @keyframes row-in {

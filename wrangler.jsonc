@@ -1,0 +1,30 @@
+{
+  // The site is static: no Worker script, just assets served from `dist`.
+  // Keeping this in the repo means a deploy is reproducible from a clone
+  // rather than from whatever the dashboard happens to hold.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "trenches",
+  "compatibility_date": "2026-07-27",
+
+  "assets": {
+    "directory": "./dist",
+    // Each legal URL is a real file, so a miss is a genuine miss.
+    "not_found_handling": "none"
+  },
+
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "persist": true,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": false,
+      "persist": true,
+      "head_sampling_rate": 1
+    }
+  }
+}

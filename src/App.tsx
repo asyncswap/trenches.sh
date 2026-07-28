@@ -59,6 +59,68 @@ function Reveal({
 }
 
 /**
+ * A keycap you can press — with the mouse, or by pressing the key itself. It
+ * does what the app does: sends the order, which lands on the tape behind it
+ * marked as yours.
+ */
+function TradeKey({ k, side }: { k: string; side: "buy" | "sell" }) {
+  const [down, setDown] = useState(false);
+
+  const fire = () =>
+    window.dispatchEvent(new CustomEvent("trenches:trade", { detail: side }));
+
+  useEffect(() => {
+    const typing = () => {
+      const el = document.activeElement;
+      return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+    };
+    const onDown = (e: KeyboardEvent) => {
+      if (e.key !== k || e.metaKey || e.ctrlKey || e.altKey || typing()) return;
+      // The cap stays down for as long as the key is held, like the real one.
+      setDown(true);
+      // Auto-repeat holds the key down; it should not fire a hundred orders.
+      if (!e.repeat) fire();
+    };
+    const onUp = (e: KeyboardEvent) => {
+      if (e.key === k) setDown(false);
+    };
+    window.addEventListener("keydown", onDown);
+    window.addEventListener("keyup", onUp);
+    // A window that loses focus mid-hold never sees the keyup.
+    window.addEventListener("blur", () => setDown(false));
+    return () => {
+      window.removeEventListener("keydown", onDown);
+      window.removeEventListener("keyup", onUp);
+    };
+  }, [k, side]);
+
+  return (
+    <kbd
+      role="button"
+      tabIndex={0}
+      aria-label={`Press ${k} to send a ${side}`}
+      data-down={down || undefined}
+      onPointerDown={() => {
+        setDown(true);
+        fire();
+      }}
+      onPointerUp={() => setDown(false)}
+      onPointerLeave={() => setDown(false)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          setDown(true);
+          fire();
+        }
+      }}
+      onKeyUp={() => setDown(false)}
+      className="keycap cursor-pointer"
+    >
+      {k}
+    </kbd>
+  );
+}
+
+/**
  * A shell command, shown the way it looks in the terminal — with a copy button,
  * because a command nobody can copy is a command they will mistype.
  */
@@ -158,7 +220,16 @@ function MarqueeItem({
  * Until then the mock stands in, so the layout is already the right shape and
  * nothing has to be redesigned around the real image later.
  */
-type Trade = { id: number; at: number; buy: boolean; eth: number; tok: number; fresh?: boolean };
+type Trade = {
+  id: number;
+  at: number;
+  buy: boolean;
+  eth: number;
+  cap: number;
+  fresh?: boolean;
+  /** Sent from a keycap — the app marks your own fills the same way. */
+  mine?: boolean;
+};
 
 /** Hard ceiling on the tape, by breakpoint. Rows are cheap, but each is a DOM
  *  node that re-renders every second for its age — and on a medium screen the
@@ -166,9 +237,17 @@ type Trade = { id: number; at: number; buy: boolean; eth: number; tok: number; f
 const MAX_ROWS = 40;
 const rowCap = () => (window.innerWidth >= 1280 ? MAX_ROWS : 15);
 
+/** $1.07M / $912K — the way the app compacts a cap. */
+const usd = (n: number) =>
+  n >= 1_000_000 ? `$${(n / 1_000_000).toFixed(2)}M` : `$${Math.round(n / 1000)}K`;
+
+/** Market cap drifts with the flow: buys lift it, sells knock it back. */
+let cap = 1_070_000;
+
 const newTrade = (buy = Math.random() > 0.45, fresh = false): Trade => {
   const eth = Math.random() * 2.1 + 0.02;
-  return { id: Math.random(), at: Date.now(), buy, eth, tok: Math.round(eth * 6_320_000), fresh };
+  cap = Math.max(120_000, cap + eth * (buy ? 9_400 : -7_100));
+  return { id: Math.random(), at: Date.now(), buy, eth, cap, fresh };
 };
 
 /**
@@ -248,6 +327,21 @@ function LiveDashboard() {
     );
     const latency = setInterval(() => setMs(28 + Math.round(Math.random() * 64)), 1500);
 
+    // A keycap press prints an order of your own, marked the way the app marks
+    // yours, and moves the position with it.
+    const onTrade = (e: Event) => {
+      const side = (e as CustomEvent).detail as "buy" | "sell" | "dump";
+      const buy = side === "buy";
+      const t = { ...newTrade(buy, true), mine: true };
+      // A dump is the whole position, so it prints larger than a slice.
+      if (side === "dump") t.eth = Math.max(t.eth, 1.4 + Math.random());
+      setTrades((prev) => [t, ...prev].slice(0, rowCap()));
+      setPooled((p) => Math.max(8, p + t.eth * (buy ? 0.9 : -0.4)));
+      setBalance((b) => Math.min(9, b + t.eth * (buy ? 0.012 : 0.035)));
+      setRealized((r) => r + t.eth * (buy ? 0.004 : 0.011));
+    };
+    window.addEventListener("trenches:trade", onTrade);
+
     const tape = setInterval(() => {
       // Trades arrive in bursts, not on a metronome: a block lands and several
       // swaps print at once. Mostly one or two, sometimes a flurry of a dozen.
@@ -280,6 +374,7 @@ function LiveDashboard() {
       clearInterval(blocks);
       clearInterval(latency);
       clearInterval(tape);
+      window.removeEventListener("trenches:trade", onTrade);
     };
   }, []);
 
@@ -331,12 +426,17 @@ function LiveDashboard() {
               {trades.slice(0, rows).map((t) => (
                 <tr
                   key={t.id}
-                  className={`border-b border-border/50 last:border-0 ${t.fresh ? "tape-row" : ""}`}
+                  className={`border-b border-border/50 last:border-0 ${t.fresh ? "tape-row" : ""} ${
+                    t.mine ? "bg-brand/10 text-foreground" : ""
+                  }`}
                 >
+                  <td className="w-7 py-[7px] pl-2 text-center align-middle text-[14px] leading-none">
+                    {t.mine ? "⭐" : ""}
+                  </td>
                   <td className="px-2.5 py-[7px]">{age(t.at)}</td>
                   <td className={t.buy ? "text-good" : "text-bad"}>{t.buy ? "BUY" : "SELL"}</td>
                   <td className="text-right">{t.eth.toFixed(6)}</td>
-                  <td className="px-2.5 text-right">{t.tok.toLocaleString("en-US")}</td>
+                  <td className="px-2.5 text-right">{usd(t.cap)}</td>
                 </tr>
               ))}
             </tbody>
@@ -451,6 +551,125 @@ function MockVenues({
   );
 }
 
+/**
+ * A binding as physical keys: `[ ]` is two caps, not one wide one, because they
+ * are two keys. A separator like `/` stays plain text between them.
+ */
+function Keys({ combo }: { combo: string }) {
+  return (
+    <span className="flex items-center gap-1">
+      {combo.split(/\s+/).map((tok, i) =>
+        tok === "/" ? (
+          <span key={i} className="text-muted-foreground">
+            /
+          </span>
+        ) : (
+          <kbd key={i} className="keycap text-[11px]">
+            {tok}
+          </kbd>
+        ),
+      )}
+    </span>
+  );
+}
+
+/**
+ * The `?` overlay — the same thing the app shows, on the same key.
+ *
+ * Someone reading about a keyboard-driven tool will try the key. Having it do
+ * nothing on the site would be the one wrong answer.
+ */
+function ShortcutsOverlay({ open, onClose }: { open: boolean; onClose: () => void }) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    // The page behind should not scroll under the sheet.
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Keyboard shortcuts"
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[80vh] w-full max-w-3xl flex-col overflow-hidden rounded-md border border-border bg-card shadow-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-border px-4 py-2.5 text-[11px] tracking-wider text-muted-foreground uppercase">
+          <span>Shortcuts</span>
+          <span>
+            <kbd className="keycap">esc</kbd> to close
+          </span>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          {KEYS.map(([k, d]) => (
+            <div
+              key={k}
+              className="flex gap-4 border-b border-border/50 px-2 py-[5px] text-[12px] transition-colors last:border-0 hover:bg-foreground/[0.06]"
+            >
+              <span className="w-[92px] shrink-0">
+              <Keys combo={k!} />
+            </span>
+              <span className="text-muted-foreground">{d}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Every binding the app has, from its own docs. Shared by the Shortcuts panel
+ *  and the `?` overlay, so the two can never disagree. */
+const KEYS: string[][] = [
+          ["b", "buy the configured size"],
+          ["s", "sell a slice of the memecoin balance"],
+          ["x", "sell the whole balance · Solana   ·   remove all liquidity positions · EVM"],
+          ["S", "sell all the memecoins you hold · EVM"],
+          ["[ ]", "buy size − / +"],
+          ["( )", "sell size − / +"],
+          ["{ }", "slippage looser / tighter"],
+          ["< >", "price impact cap · EVM   priority fee · Solana"],
+          ["0", "price impact cap off · EVM"],
+          ["f", "live trenches — launches as they happen"],
+          ["F", "verified pools — the curated list · EVM"],
+          ["t", "top tokens — leaderboard · EVM"],
+          ["p", "pools · EVM   add token by CA · Solana"],
+          ["h", "wallet holdings · EVM"],
+          ["a", "add liquidity · EVM, V4"],
+          ["r", "remove one position · EVM"],
+          ["d", "pick a second pool / arb mode · EVM"],
+          ["e", "execute the arb · EVM"],
+          ["M", "toggle mode — manual or copy"],
+          ["m", "pick a mode from a list · EVM"],
+          ["g", "profit filter on / off · EVM"],
+          ["n", "duplicate-buy guard on / off · EVM"],
+          ["P", "auto priority on / off · Solana"],
+          ["l", "cycle trades · orders · logs"],
+          ["c", "visualize the buyers on a chart · EVM"],
+          ["R", "force a price refresh · EVM"],
+          ["T", "theme picker"],
+          ["D", "docs, in the app"],
+          ["?", "shortcuts overlay"],
+          ["W", "change wallet, same chain"],
+          ["C", "change chain, without restarting"],
+          ["q", "quit, after a yes/no prompt"],
+          ["Q", "quit immediately, no prompt"],
+          ["esc", "back one screen"],
+        ];
+
 function MockKeys({ keys }: { keys: string[][] }) {
   return (
     <div className="flex h-full min-h-0 flex-col p-5">
@@ -462,7 +681,9 @@ function MockKeys({ keys }: { keys: string[][] }) {
             key={k}
             className="flex gap-3 border-b border-border/50 px-4 py-[5px] text-[12px] transition-colors last:border-0 hover:bg-foreground/[0.06] hover:text-foreground"
           >
-            <span className="w-12 shrink-0 font-display text-brand">{k}</span>
+            <span className="w-[92px] shrink-0">
+              <Keys combo={k!} />
+            </span>
             <span className="text-muted-foreground">{d}</span>
           </div>
         ))}
@@ -504,54 +725,17 @@ const FEATURES: {
   {
     name: "Shortcuts",
     id: "keys",
-    blurb: "Everything is a keypress — and nothing trades without one.",
+    blurb: "Press [?] for help with keyboard shortcuts and settings.",
     chrome: "trenches — shortcuts",
     mock: (
-      <MockKeys
-        keys={[
-          ["b", "buy the configured size"],
-          ["s", "sell a slice of the memecoin balance"],
-          ["x", "sell the entire memecoin balance"],
-          ["S", "liquidate every holding · EVM"],
-          ["[ ]", "buy size − / +"],
-          ["( )", "sell size − / +"],
-          ["{ }", "slippage looser / tighter"],
-          ["< >", "price impact cap · EVM   priority fee · Solana"],
-          ["0", "price impact cap off · EVM"],
-          ["f", "live trenches — launches as they happen"],
-          ["F", "verified pools — the curated list · EVM"],
-          ["t", "top tokens — leaderboard · EVM"],
-          ["p", "pools · EVM   add token by CA · Solana"],
-          ["h", "wallet holdings · EVM"],
-          ["a", "add liquidity · EVM, V4"],
-          ["r", "remove one position · EVM"],
-          ["d", "pick a second pool / arb mode · EVM"],
-          ["e", "execute the arb · EVM"],
-          ["M", "toggle mode — manual or copy"],
-          ["m", "pick a mode from a list · EVM"],
-          ["g", "profit filter on / off · EVM"],
-          ["n", "duplicate-buy guard on / off · EVM"],
-          ["P", "auto priority on / off · Solana"],
-          ["l", "cycle trades · orders · logs"],
-          ["c", "buyer scatter for this pool · EVM"],
-          ["R", "force a price refresh · EVM"],
-          ["T", "theme picker"],
-          ["D", "docs, in the app"],
-          ["?", "shortcuts overlay"],
-          ["W", "change wallet, same chain"],
-          ["C", "change chain, without restarting"],
-          ["q", "quit, after a yes/no prompt"],
-          ["Q", "quit immediately, no prompt"],
-          ["esc", "back one screen"],
-        ]}
-      />
+      <MockKeys keys={KEYS} />
     ),
   },
   {
     name: "Wallets",
     id: "wallets",
     blurb:
-      "Password-encrypted wallet files on your own machine. Create or import one in the app, switch wallets mid-session, and never store a seed phrase.",
+      "Press [W] to switch wallets, with keys kept in a password-encrypted keystore on your own device.",
     chrome: "trenches — wallets",
     mock: "wallets",
   },
@@ -559,14 +743,14 @@ const FEATURES: {
     name: "Pools",
     id: "pool",
     blurb:
-      "Your position and the pool, side by side — market cap, liquidity and profit priced in whatever the pool actually trades against.",
+      "Press [p] to switch pools or add one by CA, with price, liquidity and your position on one screen.",
     chrome: "trenches — pool",
     mock: <PoolPanels />,
   },
   {
     name: "Chains",
     id: "venues",
-    blurb: "Two chains, five venues. Find a coin, watch its trades, and trade it — all in one dashboard.",
+    blurb: "Press [C] to change chain — Robinhood Chain and Solana, five venues, and the same keys on each.",
     chrome: "trenches — venues",
     mock: (
       <MockVenues
@@ -608,7 +792,7 @@ const FEATURES: {
     name: "Trades",
     id: "tape",
     blurb:
-      "Every trade on the pool, with the trader's full address — so a row can be matched against an explorer.",
+      "Press [b] to buy or [x] to dump it all, signed locally and out on the wire.",
     chrome: "trenches — trades",
     mock: (
       <MockRows
@@ -628,14 +812,14 @@ const FEATURES: {
     name: "Trenches",
     id: "trenches",
     blurb:
-      "Every launch the moment it lands, newest first. j/k moves the cursor, Enter loads the coin.",
+      "Press [f] to catch pools as they are deployed, straight off the chain rather than an aggregator.",
     chrome: "trenches — live launches",
     mock: "launches",
   },
   {
     name: "Install",
     id: "install",
-    blurb: "Rust toolchain required. Solana support is a feature flag.",
+    blurb: "Clone it, build it, run it — a Rust toolchain is all you need.",
     chrome: "trenches — install",
     mock: (
       <MockInstall
@@ -979,8 +1163,11 @@ function MockList({ title, items, active }: { title: string; items: string[]; ac
  * components that have to agree on which step is showing.
  */
 function useTour() {
-  const [active, setActive] = useState(0);
+  // -1 is the hero. The rail should say Welcome while you are on it, rather
+  // than highlighting a feature you have not scrolled to yet.
+  const [active, setActive] = useState(-1);
   const steps = useRef<(HTMLDivElement | null)[]>([]);
+  const hero = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     // Fire when a step crosses the middle band of the viewport, so the change
@@ -988,22 +1175,28 @@ function useTour() {
     const io = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {
-          if (e.isIntersecting) {
-            const i = steps.current.indexOf(e.target as HTMLDivElement);
-            if (i >= 0) setActive(i);
+          if (!e.isIntersecting) continue;
+          if (e.target === hero.current) {
+            setActive(-1);
+            continue;
           }
+          const i = steps.current.indexOf(e.target as HTMLDivElement);
+          if (i >= 0) setActive(i);
         }
       },
       { rootMargin: "-45% 0px -45% 0px", threshold: 0 },
     );
+    if (hero.current) io.observe(hero.current);
     for (const el of steps.current) if (el) io.observe(el);
     return () => io.disconnect();
   }, []);
 
   const goTo = (i: number) =>
-    steps.current[i]?.scrollIntoView({ behavior: "smooth", block: "center" });
+    i < 0
+      ? scrollTo({ top: 0, behavior: "smooth" })
+      : steps.current[i]?.scrollIntoView({ behavior: "smooth", block: "center" });
 
-  return { active, steps, goTo };
+  return { active, steps, hero, goTo };
 }
 
 type Tour = ReturnType<typeof useTour>;
@@ -1011,7 +1204,9 @@ type Tour = ReturnType<typeof useTour>;
 /** The scrolling steps and the sticky panel. The index is in the sidebar. */
 function FeatureTour({ tour }: { tour: Tour }) {
   const { active, steps } = tour;
-  const feature = FEATURES[active]!;
+  // Below zero means the hero is on screen; the panel shows the first step,
+  // ready for when the reader arrives.
+  const feature = FEATURES[Math.max(0, active)]!;
 
   return (
     <section id="features">
@@ -1120,7 +1315,9 @@ function SidebarNav({ tour }: { tour: Tour }) {
   const [marker, setMarker] = useState({ top: 0, height: 0 });
 
   useEffect(() => {
-    const el = items.current[active];
+    // Welcome sits at index 0 of the list, so a feature at `active` is one row
+    // further down.
+    const el = items.current[active + 1];
     if (el) setMarker({ top: el.offsetTop, height: el.offsetHeight });
   }, [active]);
 
@@ -1144,12 +1341,14 @@ function SidebarNav({ tour }: { tour: Tour }) {
               className="absolute left-0 w-full border-l-2 border-brand bg-foreground/5 transition-[transform,height] duration-500 ease-out"
               style={{ height: marker.height, transform: `translateY(${marker.top}px)` }}
             />
-            {FEATURES.map((f, i) => (
+            {[{ name: "Welcome" }, ...FEATURES].map((f, idx) => {
+              const i = idx - 1;
+              return (
               <button
                 key={f.name}
                 type="button"
                 ref={(el) => {
-                  items.current[i] = el;
+                  items.current[idx] = el;
                 }}
                 onClick={() => goTo(i)}
                 className={`relative flex w-full items-center border-l-2 border-transparent py-2 pr-6 pl-[22px] text-left text-sm transition-colors duration-300 ${
@@ -1158,13 +1357,16 @@ function SidebarNav({ tour }: { tour: Tour }) {
               >
                 {f.name}
               </button>
-            ))}
+              );
+            })}
           </div>
 
           {/* Under the list, so the index reads as one block and the copy
               explains what you have landed on. */}
           <p className="mt-5 px-6 text-[13px] leading-relaxed text-muted-foreground">
-            {FEATURES[active]!.blurb}
+            {active < 0
+              ? "A terminal for trading memecoins on Robinhood Chain and Solana."
+              : FEATURES[active]!.blurb}
           </p>
         </div>
       </div>
@@ -1318,7 +1520,7 @@ export function SiteFooter() {
       <div className="flex flex-col gap-16">
         <div className="flex flex-col gap-12 lg:flex-row lg:gap-8">
           <div className="flex w-full flex-col gap-4 lg:w-[180px] lg:shrink-0">
-            <p className="m-0 text-[13px] text-muted-foreground">© 2026 Trenches</p>
+            <p className="m-0 text-[13px] text-muted-foreground">© 2026 Trenches.sh</p>
             <ThemeToggle />
           </div>
 
@@ -1359,8 +1561,7 @@ export function SiteFooter() {
 
         <p className="m-0 max-w-[70ch] text-[12px] leading-relaxed text-muted-foreground">
           Trenches is beta software for trading memecoins. Trading is risky and you
-          can lose everything you put in. Nothing here is financial advice, and no
-          order is ever placed without a key you pressed.
+          can lose everything you put in. Nothing here is financial advice.
         </p>
       </div>
     </footer>
@@ -1369,7 +1570,27 @@ export function SiteFooter() {
 
 export function App() {
   const [menu, setMenu] = useState(false);
+  const [help, setHelp] = useState(false);
   const tour = useTour();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = document.activeElement;
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return;
+      if (e.key === "?") {
+        e.preventDefault();
+        setHelp((v) => !v);
+        return;
+      }
+      // `x` dumps the position, the same key it is in the app. `b` and `s`
+      // belong to their keycaps, which handle their own press state.
+      if (e.key === "x" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) {
+        window.dispatchEvent(new CustomEvent("trenches:trade", { detail: "dump" }));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // Snapping belongs to this page, not the document: the legal pages share the
   // footer, and a snap target down there hijacked their scroll.
@@ -1381,11 +1602,15 @@ export function App() {
   return (
     <div className="mx-auto flex min-h-svh w-full max-w-[1388px] flex-col lg:flex-row">
       <Gutters />
+      <ShortcutsOverlay open={help} onClose={() => setHelp(false)} />
       <MobileHeader menu={menu} setMenu={setMenu} goTo={tour.goTo} />
       <SidebarNav tour={tour} />
 
       <main className="relative flex min-w-0 flex-1 flex-col pt-14 lg:pt-0">
-        <section className="scanlines snap-section relative flex min-h-[calc(100vh-3.5rem)] flex-col border-b border-border bg-background">
+        <section
+          ref={tour.hero}
+          className="scanlines snap-section relative flex min-h-[calc(100vh-3.5rem)] flex-col border-b border-border bg-background"
+        >
           {/* Decorative only: hidden on small screens, where it would sit under
               the copy instead of beside the preview. */}
           <div
@@ -1393,8 +1618,9 @@ export function App() {
             className="hero-glow absolute top-0 right-0 hidden h-[86%] overflow-hidden lg:left-[48%] lg:block"
           />
 
-          <div className="shell shell-pad relative z-[6] grid flex-1 grid-cols-1 items-center lg:grid-cols-[0.95fr_1.05fr] lg:gap-10">
-            <div className="relative z-10 py-16 lg:bg-[linear-gradient(to_right,var(--background)_0%,var(--background)_74%,transparent_100%)] lg:py-20">
+          <div className="shell shell-pad relative z-[6] grid flex-1 grid-cols-1 items-stretch lg:grid-cols-[0.95fr_1.05fr] lg:gap-10">
+            <div className="relative z-10 flex flex-col justify-end py-16 lg:pt-10 lg:pb-14">
+              <div className="lg:bg-[linear-gradient(to_right,var(--background)_0%,var(--background)_74%,transparent_100%)] lg:py-4">
               <Reveal>
                 <h1 className="m-0 max-w-[640px] text-[clamp(34px,4.6vw,56px)] leading-[1.04]">
                   Trade the trenches <span className="text-brand">from your terminal.</span>
@@ -1416,16 +1642,17 @@ export function App() {
               </Reveal>
               <Reveal delay={240}>
                 <p className="mt-9 max-w-[56ch] border-l-2 border-brand py-0.5 pl-4 text-[0.95rem] text-muted-foreground">
-                  New launches, every trade, and your position in one screen. It runs
-                  on your machine, signs with your own wallet, and never places an
-                  order you did not press a key for.
+                  Start trading memecoins like a bot. Trade fast, trade
+                  like a bot — press <TradeKey k="b" side="buy" /> to buy,{" "}
+                  <TradeKey k="s" side="sell" /> to sell.
                 </p>
-              </Reveal>
+                </Reveal>
+              </div>
             </div>
 
             <Reveal
               delay={120}
-              className="relative z-0 pt-2 pb-12 lg:h-[58vh] lg:min-h-[400px] lg:w-[132%] lg:-translate-x-[14%] xl:h-[74vh] xl:min-h-[560px] xl:w-[168%] xl:-translate-x-[26%]"
+              className="relative z-0 self-center pt-2 pb-12 lg:h-[58vh] lg:min-h-[400px] lg:w-[132%] lg:-translate-x-[14%] xl:h-[74vh] xl:min-h-[560px] xl:w-[168%] xl:-translate-x-[26%]"
             >
               <div className="hero-tilt h-full">
                 <TerminalPreview float fill />
