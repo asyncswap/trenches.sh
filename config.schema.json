@@ -1,0 +1,271 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trenches.sh/config.schema.json",
+  "title": "Trenches configuration",
+  "description": "Configuration for the Trenches trading bot. Lives at ~/.config/trenches/config.json. Holds endpoints, API keys and preferences \u2014 never a seed phrase: accounts are password-encrypted keystores and the app has no field for a mnemonic.",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "This schema, so an editor can validate and complete the file."
+    },
+    "_help": {
+      "description": "Free notes. Ignored by the app \u2014 JSON has no comments, so this is where they go.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "default_account": {
+      "type": "string",
+      "description": "Keystore name to preselect on startup. Set from inside the app; rarely worth writing by hand."
+    },
+    "accounts": {
+      "type": "array",
+      "description": "Known accounts. Added by the app when you create or import a keystore (press W) \u2014 there is nothing to fill in here.",
+      "items": {
+        "type": "object",
+        "required": [
+          "address"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "The account's public address.",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "name": {
+            "type": "string",
+            "description": "What the app calls it."
+          },
+          "keystore": {
+            "type": "string",
+            "description": "Keystore filename under ~/.foundry/keystores. The private key never leaves that file, and it is encrypted with your password."
+          }
+        }
+      }
+    },
+    "networks": {
+      "type": "array",
+      "description": "The chains the app can trade on. One entry per network.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "chain_id",
+          "rpc"
+        ],
+        "additionalProperties": true,
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Identifier, e.g. robinhood-mainnet or solana-mainnet. The app matches its logo and chain family on this, so keep the prefix.",
+            "examples": [
+              "robinhood-mainnet",
+              "robinhood-testnet",
+              "solana-mainnet"
+            ]
+          },
+          "chain_id": {
+            "type": "integer",
+            "description": "EVM chain id. Solana has none; use any unique number the app can key on.",
+            "examples": [
+              4663,
+              46630,
+              900
+            ]
+          },
+          "rpc": {
+            "type": "string",
+            "description": "The endpoint every trade goes through. This is the one that matters for speed \u2014 the public defaults are rate limited, and a datacentre IP on a free tier will see 429s under load.",
+            "format": "uri",
+            "examples": [
+              "https://rpc.mainnet.chain.robinhood.com/rpc",
+              "https://mainnet.helius-rpc.com/?api-key=YOUR_KEY"
+            ]
+          },
+          "rpcs": {
+            "type": "array",
+            "description": "Fallbacks, tried in order when the primary fails.",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            }
+          },
+          "ws": {
+            "type": "string",
+            "description": "Websocket endpoint. Optional; used for live subscriptions where polling would be slower.",
+            "examples": [
+              "wss://mainnet.helius-rpc.com/?api-key=YOUR_KEY"
+            ]
+          },
+          "discovery_rpc": {
+            "type": "string",
+            "description": "Endpoint for log-heavy scans \u2014 new pools, buyer charts, leaderboards. These call eth_getLogs over wide block ranges and public endpoints usually refuse them, so discovery stays quiet until this is set. Alchemy, Helius, QuickNode and Ankr all work.",
+            "examples": [
+              "https://robinhood-mainnet.g.alchemy.com/v2/YOUR_KEY"
+            ]
+          },
+          "explorer": {
+            "type": "string",
+            "description": "Block explorer base URL, for links and lookups.",
+            "format": "uri"
+          },
+          "tokens": {
+            "type": "array",
+            "description": "Tokens pinned by hand. Coins the app discovers are NOT written here \u2014 those go to ~/.trenches/tokens-<chain_id>.json, so this file stays something you can read.",
+            "items": {
+              "$ref": "#/$defs/token"
+            }
+          },
+          "public_pools": {
+            "type": "array",
+            "description": "Real-world v4 pools to trade against, identified by their parameters. The pool id is derived from them.",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    },
+    "rugcheck": {
+      "type": "object",
+      "description": "Token risk scoring. Advisory only \u2014 it never blocks a trade, it colours a warning.",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "base_url": {
+          "type": "string",
+          "format": "uri",
+          "default": "https://api.rugcheck.xyz",
+          "description": "API base. The public one works unauthenticated."
+        },
+        "api_key": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Full API key. Optional \u2014 it raises rate limits, it does not unlock anything."
+        },
+        "shield_key": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Shielded key: safe to expose, capped at 5 requests a second per IP. Used only when no full key is set."
+        },
+        "warn_score": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 40,
+          "description": "Score at or above which a coin is flagged. RugCheck scores RISK, so higher is worse."
+        }
+      }
+    },
+    "start_on_docs": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "Whether the app opens on the documentation. Unset means: until you have been through it once. true keeps it on every start, false never shows it. D opens the docs from anywhere regardless."
+    }
+  },
+  "$defs": {
+    "token": {
+      "type": "object",
+      "required": [
+        "symbol",
+        "address"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string",
+          "description": "Contract address, or mint on Solana."
+        },
+        "pools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pool"
+          }
+        }
+      }
+    },
+    "pool": {
+      "type": "object",
+      "required": [
+        "label",
+        "currency0",
+        "currency1",
+        "fee"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": "Shown in the pool picker."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "v3",
+            "v4"
+          ],
+          "default": "v4",
+          "description": "Which Uniswap. v3 is identified by its pool address, v4 by its pool id."
+        },
+        "pool_id": {
+          "type": "string",
+          "description": "v4 only: the 32-byte pool id."
+        },
+        "address": {
+          "type": "string",
+          "description": "v3 only: the pool contract."
+        },
+        "currency0": {
+          "type": "string",
+          "description": "The quote side \u2014 ETH (zero address) or a stablecoin."
+        },
+        "currency1": {
+          "type": "string",
+          "description": "The token being traded."
+        },
+        "fee": {
+          "type": "integer",
+          "description": "Fee in hundredths of a bip: 10000 is 1%."
+        },
+        "tick_spacing": {
+          "type": "integer"
+        },
+        "state_view": {
+          "type": "string",
+          "description": "v4 only: the StateView contract used to read pool state."
+        },
+        "owned": {
+          "type": "boolean",
+          "default": false,
+          "description": "True only for pools you created. Marked in the picker so your own are tellable from the rest."
+        }
+      }
+    }
+  }
+}
