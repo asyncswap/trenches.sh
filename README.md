@@ -23,9 +23,7 @@ has no router, so the `Bun.serve` routes that handle them in dev do not exist in
 production. It also copies `og.png` unhashed and writes `_headers`.
 
 The legal pages live in `src/docs/` and are the site's own — the app ships
-separate in-app docs, written for someone already running it. Those pages render `../rust-bot/docs/*.md`,
-imported as text at build time — the site and the app's own docs come from one
-source.
+separate in-app docs, written for someone already running it.
 
 ## Deploy
 

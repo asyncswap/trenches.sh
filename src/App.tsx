@@ -640,7 +640,7 @@ const FEATURES: {
     mock: (
       <MockInstall
         lines={[
-          { cmd: "git clone <repo> && cd rust-bot", tbd: true },
+          { cmd: "git clone <repo> && cd trenches-bot", tbd: true },
           { cmd: "cargo build --release --features solana" },
           { cmd: "./target/release/trenches" },
         ]}
