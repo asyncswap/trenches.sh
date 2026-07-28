@@ -1,28 +1,24 @@
-# License
+# Licence
 
-**No license has been chosen yet.**
+**No licence has been chosen yet.**
 
-Without one, default copyright applies: no one else has permission to use, copy,
-modify or distribute this software. That is almost certainly not the intent for a
-public beta.
+Until one is, default copyright applies: the source is visible, but nobody has
+permission to use, copy, modify or distribute it. That is almost certainly not
+the intent for a public beta, and it is the one thing on this site that needs a
+decision rather than a draft.
 
-Pick one before distributing. The usual options:
+The usual choices:
 
-- **MIT** — permissive. Anyone may use it, including commercially, provided the
-  copyright notice is kept.
-- **Apache 2.0** — permissive, and adds an explicit patent grant.
-- **GPL-3.0** — copyleft. Derivative works must also be open source. This is what
-  mdfried, one of the projects referenced here, uses.
+- **MIT** — permissive. Anyone may use it, including commercially, as long as
+  the copyright notice stays. The default for tools meant to be adopted.
+- **Apache 2.0** — permissive, plus an explicit patent grant and a requirement
+  to state changes.
+- **AGPL 3.0** — copyleft. Anyone distributing a modified version, or running it
+  as a network service, must publish their source.
 
-Once chosen, add a `LICENSE` file at the repository root and replace this page
-with its text.
+For a trading tool, the practical question is whether a competitor forking it
+into a closed product is acceptable. If yes, MIT. If not, AGPL.
 
-## Third-party notices
-
-This bot builds on other people's work, each under its own license. Their terms
-apply to their code, not to yours. Run `cargo tree` to see the full dependency
-list, and check licenses before distributing binaries.
-
-Brand marks shown in the interface — Uniswap, Solana, pump.fun, Robinhood, Pons
-— belong to their respective owners and are used here only to identify the venue
-being traded.
+The fonts and assets are separately licensed: Departure Mono is used under the
+[SIL Open Font License](https://openfontlicense.org). Venue marks belong to
+their respective owners and are used to identify those venues.

@@ -10,12 +10,12 @@ import { SiteFooter } from "./App";
 import { renderMarkdown } from "./markdown";
 
 /**
- * The legal pages read the same markdown the app renders under `D`, imported as
- * text at build time.
+ * The legal pages, imported as text at build time.
  *
- * The copies live in `src/docs/` rather than being imported from the app's tree:
- * this repo deploys on its own, so a path above its root resolves locally and
- * breaks on CI. `bun sync-docs.ts` brings changes across.
+ * They live in this repo rather than being pulled from the app's docs: the site
+ * deploys on its own (nothing above its root exists on a build machine), and
+ * the audiences differ — these address a visitor, the app's address someone who
+ * is already running it.
  */
 const PAGES: Record<string, { title: string; body: string }> = {
   terms: { title: "Terms", body: terms },

@@ -1,38 +1,54 @@
 # Terms
 
-**Draft — not reviewed by a lawyer.** If this software is distributed publicly,
-have these terms reviewed first.
+Last updated 27 July 2026.
 
-## No warranty
+**These terms are not legal advice and have not been reviewed by a lawyer.**
+They describe the relationship as plainly as we can state it.
 
-This software is provided as is, without warranty of any kind, express or
-implied. That includes merchantability, fitness for a particular purpose, and
-non-infringement.
+## What Trenches is
+
+Trenches is software you run yourself, on your own machine, with your own
+wallet. It is not a broker, exchange, custodian or advisor. We never hold your
+funds, never take custody of your keys, and never place an order on your behalf.
+
+## Beta software
+
+Trenches is in beta. It may contain defects, may misprice a pool, may fail to
+submit a trade, and may fail at the worst possible moment. Use it accordingly.
 
 ## You are responsible for your trades
 
-The bot places orders you ask it to place. It does not advise, recommend, or
-predict. Every number on screen is derived from public chain data and may be
-stale, wrong, or misread by the software.
+Every order comes from a key you pressed. You are responsible for what you buy
+and sell, for the amounts, for the settings you choose, and for the consequences.
 
-Specifically, and without limitation:
+**Trading memecoins is extremely risky. You can lose everything you put in, and
+losses can happen in seconds.** Nothing in the app or on this site is financial
+advice, a recommendation, or a solicitation to trade.
 
-- Prices, market caps and liquidity figures may be incorrect.
-- A trade may revert, land late, or fill at a worse price than quoted.
-- Risk scores come from a third party, may be stale, and a clean score is not a
-  safety guarantee.
-- Slippage and price-impact limits reduce risk. They do not remove it.
+## No warranty
 
-## No liability
+The software is provided "as is", without warranty of any kind, express or
+implied, including merchantability, fitness for a particular purpose, and
+non-infringement.
 
-The authors are not liable for any loss arising from use of this software,
-including lost funds, missed trades, or damages of any kind.
+## Limitation of liability
 
-## Not financial advice
+To the maximum extent permitted by law, the authors are not liable for any
+damages arising from your use of the software or this site — including lost
+funds, missed trades, failed transactions, or data loss.
 
-Nothing produced by this software is financial, investment, legal or tax advice.
+## Third parties
 
-## Your obligations
+The app connects to services you configure: RPC providers, price feeds and risk
+scorers. Their availability, accuracy and terms are their own. A wrong number
+from a third party can produce a wrong trade.
 
-You are responsible for complying with the law where you live, including any
-rules on trading, taxation and disclosure.
+## Compliance
+
+You are responsible for complying with the laws that apply to you, including any
+restrictions on trading where you live.
+
+## Changes
+
+These terms may change as the software leaves beta. The date at the top reflects
+the current version.
