@@ -192,6 +192,12 @@ html::-webkit-scrollbar {
   white-space: nowrap;
 }
 
+/* On a solid button the sheen has to be light, not brand — a brand-coloured
+ * sweep over a brand-coloured hover is invisible. */
+.shiny-solid .shiny-sheen {
+  color: color-mix(in srgb, var(--background) 35%, white);
+}
+
 .shiny-sheen {
   position: absolute;
   inset: 0;
@@ -451,26 +457,29 @@ html::-webkit-scrollbar {
  * unscoped meant a phone got the turn without the layout that framed it — a
  * panel lying diagonally across the page.
  */
-@media (min-width: 1024px) {
-  .hero-tilt {
-    /* The resting pose. A real declaration, not just a keyframe, so that
-     * `prefers-reduced-motion` — which kills the animation — leaves the panel
-     * tilted rather than flat. */
-    transform: perspective(1800px) rotateY(-12deg) rotateX(3deg);
-    transform-origin: left center;
-    will-change: transform;
-    /* Always drifting, slowly. A panel that only moves on hover looks broken
-     * until you touch it. */
-    animation: sway 9s ease-in-out infinite;
-  }
+.hero-tilt {
+  /* The resting pose. A real declaration, not just a keyframe, so that
+   * `prefers-reduced-motion` — which kills the animation — leaves the panel
+   * tilted rather than flat.
+   *
+   * At every size now. It used to be desktop-only because the offsets that
+   * framed it were `lg:` utilities and a phone got the rotation without the
+   * layout; the mobile hero has its own framing since, so the tilt belongs at
+   * both. */
+  transform: perspective(1800px) rotateY(-12deg) rotateX(3deg);
+  transform-origin: left center;
+  will-change: transform;
+  /* Always drifting, slowly. A panel that only moves on hover looks broken
+   * until you touch it. */
+  animation: sway 9s ease-in-out infinite;
+}
 
-  .hero-tilt {
-    transition: filter 400ms ease;
-  }
+.hero-tilt {
+  transition: filter 400ms ease;
+}
 
-  .hero-tilt:hover {
-    filter: brightness(1.07);
-  }
+.hero-tilt:hover {
+  filter: brightness(1.07);
 }
 
 @keyframes sway {
@@ -497,11 +506,23 @@ html::-webkit-scrollbar {
 /* The accent wash behind the preview. Clipped to a wedge so it reads as light
  * falling across the panel, not a rectangle someone forgot to crop. */
 .hero-glow {
-  clip-path: polygon(0 0, 100% 0, 100% 72%, 0 100%);
+  /* No clip-path.
+   *
+   * It used to cut a wedge, which worked while the panel was tall enough to
+   * cover the cut. The panel sits lower now, so the wedge was left exposed above
+   * it — a hard diagonal edge landing across the window's title bar, reading as
+   * though something had sliced the top off the screenshot.
+   *
+   * A mask fades the same shape out instead of ending it, so there is no edge
+   * to notice wherever the panel happens to sit. */
+  -webkit-mask-image: radial-gradient(ellipse at 70% 20%, #000 0%, transparent 70%);
+  mask-image: radial-gradient(ellipse at 70% 20%, #000 0%, transparent 70%);
+  /* Dimmer too. At 42% it read as a painted slab rather than light falling
+   * across the panel — which is only obvious once it is not hidden behind one. */
   background:
-    radial-gradient(at 78% 12%, color-mix(in srgb, var(--brand) 42%, transparent) 0%, transparent 52%),
-    radial-gradient(at 30% 30%, color-mix(in srgb, var(--brand) 18%, transparent) 0%, transparent 58%),
-    radial-gradient(at 92% 62%, color-mix(in srgb, var(--brand) 28%, transparent) 0%, transparent 55%);
+    radial-gradient(at 78% 12%, color-mix(in srgb, var(--brand) 26%, transparent) 0%, transparent 55%),
+    radial-gradient(at 30% 30%, color-mix(in srgb, var(--brand) 12%, transparent) 0%, transparent 60%),
+    radial-gradient(at 92% 62%, color-mix(in srgb, var(--brand) 18%, transparent) 0%, transparent 58%);
 }
 
 @media (prefers-reduced-motion) {

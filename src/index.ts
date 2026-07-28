@@ -7,6 +7,17 @@ const server = serve({
     // Card image, served straight off disk in dev; the build copies it to dist.
     "/og.png": new Response(Bun.file("og.png")),
 
+    // The config schema, at the URL a fresh config's `$schema` points to.
+    "/config.schema.json": new Response(Bun.file("config.schema.json"), {
+      headers: { "content-type": "application/json; charset=utf-8" },
+    }),
+
+    // The installer the landing page tells people to curl. Text, not HTML —
+    // this path gets piped into a shell.
+    "/install": new Response(Bun.file("install.sh"), {
+      headers: { "content-type": "text/plain; charset=utf-8" },
+    }),
+
     // Extensionless legal pages, all served by one document that picks its
     // content from the path.
     "/terms": legal,

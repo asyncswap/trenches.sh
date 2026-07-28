@@ -30,6 +30,21 @@ await Bun.write(
 );
 console.log("  dist/_headers");
 
+// The config schema, at the `$schema` URL a fresh config points to. Editors
+// fetch it to validate and complete the file, so it has to be served from the
+// exact URL the app writes into every new config.
+await Bun.write("dist/config.schema.json", Bun.file("config.schema.json"));
+console.log("  dist/config.schema.json");
+
+// The installer, at the path the site tells people to curl.
+//
+// The landing page offers `curl -fsSL https://trenches.sh/install | sh` as a
+// command to copy, and the SPA catch-all would otherwise answer that path with
+// HTML — which the shell would then try to execute. A real file here means the
+// worst case is a message, not a screenful of syntax errors.
+await Bun.write("dist/install", Bun.file("install.sh"));
+console.log("  dist/install");
+
 // The card image is referenced by absolute URL from the meta tags, so it has to
 // land at the root of the output with its name intact — not hashed like a
 // bundled asset.

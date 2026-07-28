@@ -359,7 +359,10 @@ type Trade = {
  *  node that re-renders every second for its age — and on a medium screen the
  *  panel is short enough that a long tape just reads as a wall. */
 const MAX_ROWS = 40;
-const rowCap = () => (window.innerWidth >= 1280 ? MAX_ROWS : 15);
+// Chosen to FIT the panel at each size, not to fill it. The panel has a fixed
+// height and hides its overflow, so a row count that exceeds it cuts the window
+// frame off mid-tape and the screenshot stops looking like a window.
+const rowCap = () => (window.innerWidth >= 1280 ? MAX_ROWS : 8);
 
 /** $1.07M / $912K — the way the app compacts a cap. */
 const usd = (n: number) =>
@@ -405,9 +408,7 @@ function LiveDashboard() {
     const measure = () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        const row = 28; // px per row at this type size and padding
-        const next = Math.min(rowCap(), Math.max(10, Math.ceil(el.clientHeight / row) + 3));
-        setRows((prev) => (prev === next ? prev : next));
+        setRows((prev) => (prev === rowCap() ? prev : rowCap()));
       }, 120);
     };
     measure();
@@ -545,7 +546,7 @@ function LiveDashboard() {
           Trades
         </div>
         <div ref={box} className="min-h-0 flex-1 overflow-hidden">
-          <table className="w-full">
+          <table className="w-full table-fixed align-top">
             <tbody className="text-muted-foreground">
               {trades.slice(0, rows).map((t) => (
                 <tr
@@ -554,7 +555,7 @@ function LiveDashboard() {
                     t.mine ? "bg-brand/10 text-foreground" : ""
                   }`}
                 >
-                  <td className="w-7 py-[7px] pl-2 text-center align-middle text-[14px] leading-none">
+                  <td className="h-7 w-7 py-[7px] pl-2 text-center align-middle text-[14px] leading-none">
                     {t.mine ? "⭐" : ""}
                   </td>
                   <td className="px-2.5 py-[7px]">{age(t.at)}</td>
@@ -630,7 +631,7 @@ function TerminalPreview({
             className={
               fill
                 ? "flex-1 overflow-hidden"
-                : "no-scrollbar min-h-[300px] overflow-x-auto overflow-y-hidden"
+                : "no-scrollbar min-h-[300px] w-full min-w-0 overflow-x-auto overflow-y-hidden"
             }
           >
             {children}
@@ -651,24 +652,24 @@ function TerminalPreview({
  * a single-column list does not need a column name, and the app skips the row
  * rather than leaving a gap where one would have been.
  *
- * The venues for the selected chain sit under its mark. In the app that detail
- * lives one screen further in, but a visitor picking between chains wants to
- * know what each one actually gets them.
+ * The mark and the name, and nothing else. Which venues a chain carries is a
+ * different question from which chain you are on, and answering it here turned
+ * a picker into a features table.
  */
 function MockChainSelect({
   groups,
 }: {
-  groups: { chain: string; src?: string; soon?: boolean; items: string[] }[];
+  groups: { chain: string; src?: string; soon?: boolean }[];
 }) {
   const [sel, setSel] = useState(0);
   const active = groups[sel]!;
 
   return (
     <div className="flex h-full min-h-0 items-center justify-center p-5">
-      <div className="flex w-full max-w-[620px] overflow-hidden rounded-sm border border-border">
+      <div className="flex min-h-[240px] w-full max-w-[620px] flex-col overflow-hidden rounded-sm border border-border sm:flex-row">
         {/* The list. Fixed width, like the app's 26-column track — a list that
             resized with the longest name would jump as you moved through it. */}
-        <div className="w-[210px] shrink-0 border-r border-border">
+        <div className="w-full shrink-0 border-b border-border sm:w-[210px] sm:border-r sm:border-b-0">
           <div className="border-b border-border px-4 py-2 text-[11px] tracking-wider text-brand uppercase">
             Select chain
           </div>
@@ -678,7 +679,7 @@ function MockChainSelect({
               type="button"
               onMouseEnter={() => setSel(i)}
               onClick={() => setSel(i)}
-              className={`flex w-full items-center gap-2 px-4 py-[7px] text-left text-[12px] transition-colors ${
+              className={`flex h-8 w-full items-center gap-2 px-4 text-left text-[12px] transition-colors ${
                 i === sel ? "bg-foreground/[0.08] text-foreground" : "text-muted-foreground"
               } ${g.soon ? "opacity-50" : ""}`}
             >
@@ -689,25 +690,30 @@ function MockChainSelect({
           ))}
         </div>
 
-        {/* The mark, and what the selected chain gets you. */}
-        <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-3 px-5 py-6">
-          {active.src ? (
-            <img src={active.src} alt="" className="h-16 w-16 object-contain" />
-          ) : (
-            // No mark yet for the chains that are not live. A blank square
-            // beats borrowing another chain's logo.
-            <div className="flex h-16 w-16 items-center justify-center rounded-sm border border-dashed border-border text-[10px] text-muted-foreground">
-              soon
-            </div>
-          )}
-          <div className="text-center text-[13px] text-foreground">{active.chain}</div>
-          <ul className="m-0 flex list-none flex-col gap-1 p-0 text-center">
-            {active.items.map((it) => (
-              <li key={it} className="text-[11px] leading-relaxed text-muted-foreground">
-                {it}
-              </li>
-            ))}
-          </ul>
+        {/* The selected chain's mark.
+        
+            Every box here is a FIXED size, and that is the whole point: this
+            content changes on hover, and anything that sized itself to what it
+            held would resize five times as you ran down the list. The slot is
+            the same square whether it holds a logo or the placeholder, the name
+            gets a fixed line that clips rather than wraps, and the panel keeps a
+            minimum height so a shorter chain cannot pull it in. */}
+        <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-4 px-5 py-8">
+          <div className="flex h-20 w-20 shrink-0 items-center justify-center">
+            {active.src ? (
+              <img src={active.src} alt="" className="max-h-full max-w-full object-contain" />
+            ) : (
+              // No mark yet for the chains that are not live. A blank square
+              // beats borrowing another chain's logo — and it is the same
+              // square, so selecting one does not move anything.
+              <div className="flex h-full w-full items-center justify-center rounded-sm border border-dashed border-border text-[10px] text-muted-foreground">
+                soon
+              </div>
+            )}
+          </div>
+          <div className="h-5 w-full truncate text-center text-[13px] leading-5 text-foreground">
+            {active.chain}
+          </div>
         </div>
       </div>
     </div>
@@ -1008,155 +1014,151 @@ function MockKeys({ keys }: { keys: string[][] }) {
  * day and a day you sat out are different facts, and the grid is the one place
  * that distinction is visible at a glance.
  */
-/** July 2026, day 1 → 31. `null` is a day with no trades, which is not $0. */
-const PNL_DAYS: (number | null)[] = [
-  null, 84, -37, 0, 412, -128, 51,
-  903, null, -64, 1240, 77, null, null,
-  -212, 38, 466, -19, 1810, 95, null,
-  -340, 604, 128, null, 2140, -76, 44,
-  null, 318, -155,
-];
-
-/** July 2026 opens on a Wednesday; Monday-first, that is two leading blanks. */
-const PNL_LEAD = 2;
-
-/** The same compact dollars the calendar cells use. */
-function money(v: number) {
-  const sign = v < 0 ? "-" : "";
-  const a = Math.abs(v);
-  if (a >= 1000) return `${sign}$${(a / 1000).toFixed(1)}K`;
-  if (a >= 1) return `${sign}$${a.toFixed(0)}`;
-  return "$0";
-}
-
-function pnlClass(v: number) {
-  return v > 0 ? "text-[var(--good)]" : v < 0 ? "text-[var(--bad)]" : "text-muted-foreground";
-}
-
-function MockPnl() {
-  // The 3rd: a real day with both a winner and a loser on it, so the panels
-  // below show something that agrees with the cell above.
-  const [sel, setSel] = useState<number | null>(3);
-
-  const total = PNL_DAYS.reduce<number>((a, d) => a + (d ?? 0), 0);
-  const traded = PNL_DAYS.filter((d) => d !== null).length;
-
-  // `day` is the date, and each day's rows add up to that date's cell above.
-  const TRADES: { day: number; sym: string; usd: number; ret: number; native: string }[] = [
-    { day: 3, sym: "WIF", usd: 214, ret: 184, native: "0.1189 ETH" },
-    { day: 3, sym: "MOG", usd: 41, ret: 22, native: "0.0228 ETH" },
-    { day: 3, sym: "TURBO", usd: -192, ret: -61, native: "-0.1067 ETH" },
-    { day: 3, sym: "BRETT", usd: -100, ret: -33, native: "-0.0556 ETH" },
-    { day: 19, sym: "PEPE", usd: 1904, ret: 340, native: "1.0578 ETH" },
-    { day: 19, sym: "POPCAT", usd: -94, ret: -18, native: "-0.0522 ETH" },
-  ];
-
-  const shown = sel === null ? TRADES : TRADES.filter((t) => t.day === sel);
-  const wins = shown.filter((t) => t.usd > 0).sort((a, b) => b.usd - a.usd);
-  const losses = shown.filter((t) => t.usd < 0).sort((a, b) => a.usd - b.usd);
-
-  const scope = sel === null ? "July 2026" : `${sel} July 2026`;
-
-  const list = (rows: typeof TRADES, what: string) => (
-    <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
-      {rows.length === 0 ? (
-        <div className="px-3 py-1.5 text-[11px] text-muted-foreground">
-          no {what} in {scope}
-        </div>
-      ) : (
-        rows.map((t) => (
-          <div key={t.sym} className="flex gap-2 px-3 py-[3px] text-[11px]">
-            <span className="w-14 shrink-0 truncate text-foreground">{t.sym}</span>
-            <span className={`w-14 shrink-0 text-right ${pnlClass(t.usd)}`}>{money(t.usd)}</span>
-            <span className={`w-12 shrink-0 text-right ${pnlClass(t.usd)}`}>
-              {t.ret > 0 ? "+" : ""}
-              {t.ret}%
-            </span>
-            <span className="ml-auto hidden truncate text-muted-foreground sm:block">{t.native}</span>
-          </div>
-        ))
-      )}
-    </div>
+/** A placeholder bar. The PnL panel shows shape, not figures. */
+function Skel({ w, h = 8 }: { w: number | string; h?: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-block rounded-[2px] bg-foreground/10"
+      style={{ width: typeof w === "number" ? `${w}px` : w, height: h }}
+    />
   );
+}
+
+/**
+ * The PnL calendar, as the app draws it — as a skeleton.
+ *
+ * Deliberately no figures. Invented profit on a marketing page is a number
+ * somebody will read as a claim, and the thing worth showing here is the shape:
+ * a month as a grid, the days that traded against the days that did not, and
+ * the winners and losers behind whichever one you are on. The keys are the only
+ * literal content, because those ARE the feature.
+ */
+function MockPnl() {
+  const DAYS = Array.from({ length: 31 });
+  // Two days carry a figure. Thirty-one would be clutter, but one alone reads
+  // as an outlier — a second says the cells hold amounts as a matter of course,
+  // and the pair gives a sense of the range between an ordinary green day and a
+  // standout one.
+  //
+  // One of them is red. A calendar where every marked day made money is a
+  // brochure; the screen is for looking at how you actually traded, and a
+  // losing day is half of what it is for.
+  const MARKED: Record<number, { text: string; tone: "brand" | "good" | "bad" }> = {
+    18: { text: "+$2.1K", tone: "brand" },
+    6: { text: "+$340", tone: "good" },
+    21: { text: "-$20", tone: "bad" },
+  };
+  // The 22nd — zero-indexed, and it lands mid-grid. `t` jumps here, so the
+  // grid has to say where "here" is, and a marker near an edge reads as an
+  // afterthought rather than as the day you are standing on.
+  const TODAY = 21;
+  const LEAD = 2; // the month does not open on a Monday
+
+  // Which day is highlighted. Hover moves it and nothing else responds: in the
+  // app the lists below reload for the day you pick, but reproducing that here
+  // meant the boxes resized under the pointer as you swept the month.
+  const [sel, setSel] = useState(9);
+
+  const rows = (n: number) =>
+    Array.from({ length: n }, (_, i) => (
+      <div key={i} className="h-7 border-b border-border/40 last:border-0" />
+    ));
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2 p-4 text-[12px]">
-      {/* Totals. The range figure and the month figure answer different
-          questions, so they sit side by side rather than one replacing the other. */}
-      <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 rounded-sm border border-border px-3 py-2">
-        <span className="text-muted-foreground">7D</span>
-        <span className="font-semibold text-[var(--good)]">$3.1K</span>
-        <span className="text-muted-foreground">5/7 won</span>
-        <span className="ml-auto text-muted-foreground">MONTH</span>
-        <span className={`font-semibold ${pnlClass(total)}`}>{money(total)}</span>
-        <span className="text-muted-foreground">{traded} days traded</span>
-      </div>
+    <div className="flex h-full min-h-0 items-center justify-center p-5">
+      <div className="flex w-full flex-col gap-2 text-[12px]">
+        {/* Totals. Labelled, so you can tell what the panel is showing; the
+            figures themselves stay blank. */}
+        <div className="flex items-center gap-3 rounded-sm border border-border px-3 py-2.5">
+          <span className="text-[11px] tracking-wider text-brand uppercase">7D</span>
+          <Skel w={54} h={11} />
+          <span className="ml-auto text-[11px] tracking-wider text-brand uppercase">Month</span>
+          <Skel w={54} h={11} />
+        </div>
 
-      {/* The grid. */}
-      <div className="min-h-0 rounded-sm border border-border p-2">
-        <div className="grid grid-cols-7 gap-[2px]">
-          {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
-            <div key={d} className="pb-1 text-center text-[10px] text-muted-foreground">
-              {d}
+        {/* The month. Named, because which month you are looking at is the one
+            piece of text on this panel that is navigation rather than a figure —
+            the arrows move between them, and a grid with no month on it gives
+            you nothing to move from. */}
+        <div className="rounded-sm border border-border">
+          <div className="border-b border-border px-3 py-1.5 text-[11px] text-foreground">
+            July <span className="text-muted-foreground">2026</span>
+          </div>
+          <div className="grid grid-cols-7 gap-[2px] p-2">
+            {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
+              <div key={d} className="pb-1 text-center text-[10px] text-muted-foreground">
+                {d}
+              </div>
+            ))}
+            {Array.from({ length: LEAD }, (_, i) => (
+              <div key={`lead-${i}`} />
+            ))}
+            {DAYS.map((_, i) => {
+              const mark = MARKED[i];
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  onMouseEnter={() => setSel(i)}
+                  onFocus={() => setSel(i)}
+                  aria-label={
+                    mark ? `day ${i + 1}, ${mark.text}` : i === TODAY ? "today" : `day ${i + 1}`
+                  }
+                  // Today gets a ring rather than a fill: `t` jumps back to it,
+                  // and a key that returns you somewhere needs that somewhere to
+                  // be visible. A fill would have competed with the best day.
+                  className={`flex h-6 items-center justify-center rounded-[2px] text-[10px] font-semibold transition-colors ${
+                    i === TODAY ? "ring-1 ring-brand/50 ring-inset " : ""
+                  }${
+                    mark?.tone === "brand"
+                      ? "bg-brand/25 text-brand"
+                      : mark?.tone === "good"
+                        ? "bg-good/20 text-good"
+                        : mark?.tone === "bad"
+                          ? "bg-bad/20 text-bad"
+                          : i === sel
+                            ? "bg-foreground/[0.14]"
+                            : "bg-foreground/[0.05] hover:bg-foreground/[0.1]"
+                  }`}
+                >
+                  {mark?.text ?? ""}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Winners and losers for whichever day is selected. */}
+        <div className="grid grid-cols-2 gap-2">
+          {["Winners", "Losers"].map((title) => (
+            <div key={title} className="rounded-sm border border-border">
+              <div className="border-b border-border px-3 py-1 text-[10px] tracking-wider text-muted-foreground uppercase">
+                {title}
+              </div>
+              {rows(12)}
             </div>
           ))}
-          {/* The leading blanks are cells with no date at all — the month does
-              not start on a Monday, and the grid has to say so. */}
-          {Array.from({ length: PNL_LEAD }, (_, i) => (
-            <div key={`lead-${i}`} />
-          ))}
-          {PNL_DAYS.map((v, i) => {
-            const date = i + 1;
-            const on = sel === date;
-            return (
-              <button
-                key={date}
-                type="button"
-                onClick={() => setSel(on ? null : date)}
-                className={`flex flex-col items-center rounded-[2px] py-[3px] transition-colors ${
-                  on ? "bg-foreground/10" : "hover:bg-foreground/[0.06]"
-                }`}
-              >
-                <span
-                  className={`text-[10px] ${on ? "font-semibold text-foreground" : v === null ? "text-muted-foreground/60" : "text-foreground/80"}`}
-                >
-                  {date}
-                </span>
-                <span className={`text-[10px] font-semibold ${v === null ? "text-muted-foreground/40" : pnlClass(v)}`}>
-                  {v === null ? "·" : money(v)}
-                </span>
-              </button>
-            );
-          })}
         </div>
-      </div>
 
-      {/* Winners and losers for whatever the grid is pointed at. */}
-      <div className="grid min-h-0 flex-1 grid-cols-2 gap-2">
-        <div className="flex min-h-0 flex-col rounded-sm border border-border">
-          <div className="border-b border-border px-3 py-1 text-[10px] tracking-wider text-muted-foreground uppercase">
-            Winners — {scope}
-          </div>
-          {list(wins, "winners")}
+        {/* The only literal thing on the panel. */}
+        <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-muted-foreground">
+          <span>
+            <span className="text-brand">h j k l</span> day
+          </span>
+          <span>
+            <span className="text-brand">← →</span> month
+          </span>
+          <span>
+            <span className="text-brand">1 2 3</span> 1D 7D 30D
+          </span>
+          <span>
+            <span className="text-brand">t</span> today
+          </span>
+          <span>
+            <span className="text-brand">esc</span> back
+          </span>
         </div>
-        <div className="flex min-h-0 flex-col rounded-sm border border-border">
-          <div className="border-b border-border px-3 py-1 text-[10px] tracking-wider text-muted-foreground uppercase">
-            Losers — {scope}
-          </div>
-          {list(losses, "losers")}
-        </div>
-      </div>
-
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-        <span>
-          <Keys combo="h j k l" /> day
-        </span>
-        <span>
-          <Keys combo="← →" /> month
-        </span>
-        <span>
-          <Keys combo="1" /> <Keys combo="2" /> <Keys combo="3" /> 1D 7D 30D
-        </span>
       </div>
     </div>
   );
@@ -1218,7 +1220,7 @@ function ThemeCard({ t }: { t: (typeof THEMES)[number] }) {
   );
 }
 
-function MockThemes() {
+function MockThemes({ live }: { live: boolean }) {
   const [active, setActive] = useState(() => savedThemeId() ?? DEFAULT_THEME);
   const [mode, setMode] = useState<"list" | "grid">("list");
   const boxRef = useRef<HTMLDivElement>(null);
@@ -1244,10 +1246,6 @@ function MockThemes() {
         boxRef.current?.querySelectorAll<HTMLButtonElement>("button[data-id]") ?? [],
       );
       if (!cells.length) return;
-      // Only steer when this panel is the one on screen — the tour has other
-      // lists, and hijacking j/k from all of them would be worse than nothing.
-      const box = boxRef.current!.getBoundingClientRect();
-      if (box.bottom < 0 || box.top > innerHeight) return;
 
       const cols = new Set(cells.map((c) => c.offsetLeft)).size || 1;
       const at = Math.max(0, cells.findIndex((c) => c.dataset.id === active));
@@ -1261,15 +1259,23 @@ function MockThemes() {
       choose(t);
       cells[next]?.scrollIntoView({ block: "nearest" });
     };
+    // Bound only while this is the step the reader is actually on.
+    //
+    // It used to check the panel was within the viewport instead, which was
+    // right when one panel swapped its contents and wrong the moment they
+    // became a stack: every panel is `sticky top-0 h-svh` now, so all of them
+    // are on screen at all times and h/j/k/l changed the theme from anywhere on
+    // the page.
+    if (!live) return;
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active]);
+  }, [active, live]);
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 p-5">
       <div className="flex items-center justify-between gap-3 text-[12px]">
         <span className="whitespace-nowrap text-muted-foreground">
-          Press <Keys combo="T" /> to open the theme picker
+          <span className="text-brand">T</span> opens the theme picker
         </span>
         <span className="flex shrink-0 gap-1">
           {(["list", "grid"] as const).map((m) => (
@@ -1341,15 +1347,23 @@ function MockThemes() {
   );
 }
 
-function MockInstall({ lines, note }: { lines: { cmd: string; tbd?: boolean }[]; note: string }) {
+/**
+ * One command, in the middle of the frame.
+ *
+ * This is the first thing on the page now, so it has to answer "what do I type"
+ * and nothing else. A clone, a toolchain and a build were three steps and a
+ * prerequisite; an installer that fetches the right binary for the machine it
+ * is run on is one line you can paste without reading.
+ */
+function MockInstall({ cmd, note, tbd }: { cmd: string; note: string; tbd?: boolean }) {
   return (
-    <div className="flex h-full flex-col gap-2.5 p-5">
-      {lines.map((l) => (
-        <Cmd key={l.cmd} tbd={l.tbd}>
-          {l.cmd}
-        </Cmd>
-      ))}
-      <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">{note}</p>
+    <div className="flex h-full min-h-0 flex-col items-center justify-center gap-4 p-5">
+      <div className="w-full max-w-[460px]">
+        <Cmd tbd={tbd}>{cmd}</Cmd>
+      </div>
+      <p className="m-0 max-w-[420px] text-center text-[12px] leading-relaxed text-muted-foreground">
+        {note}
+      </p>
     </div>
   );
 }
@@ -1369,45 +1383,34 @@ const FEATURES: {
   src?: string;
   /** A node, or "launches" for the interactive list that needs to know when it
    *  is the visible step. */
-  mock: React.ReactNode | "launches" | "wallets";
+  mock: React.ReactNode | "launches" | "wallets" | "themes";
 }[] = [
+  {
+    name: "Install",
+    id: "install",
+    blurb: "Install with curl, for configuration setting press D in the app for the full docs.",
+    chrome: "trenches — install",
+    mock: (
+      <MockInstall
+        cmd="curl -fsSL https://trenches.sh/install | sh"
+        note="macOS, Linux and Windows."
+      />
+    ),
+  },
   {
     name: "Chains",
     id: "venues",
-    blurb: "Press [C] to change chain — Robinhood Chain and Solana, five venues, and the same keys on each.",
+    blurb:
+      "Press [C] to change chain — Robinhood Chain and Solana today, Base, BNB and Hyperliquid next, and the same keys on every one.",
     chrome: "trenches — venues",
     mock: (
       <MockChainSelect
         groups={[
-          {
-            chain: "Robinhood Chain",
-            src: robinhood,
-            items: [
-              "Uniswap V3 — trade",
-              "Uniswap V4 — trade, add or remove liquidity",
-              "pons.family — new launches, and the ones that made it to Uniswap",
-            ],
-          },
-          {
-            chain: "Solana",
-            src: solana,
-            items: ["pump.fun — bonding curves and live launches", "PumpSwap AMM — coins that filled their curve"],
-          },
-          {
-            chain: "Base",
-            soon: true,
-            items: ["Clanker", "Bankr"],
-          },
-          {
-            chain: "BNB Chain",
-            soon: true,
-            items: ["Four Meme"],
-          },
-          {
-            chain: "Hyperliquid",
-            soon: true,
-            items: ["Order book, not an AMM"],
-          },
+          { chain: "Robinhood Chain", src: robinhood },
+          { chain: "Solana", src: solana },
+          { chain: "Base", soon: true },
+          { chain: "BNB Chain", soon: true },
+          { chain: "Hyperliquid", soon: true },
         ]}
       />
     ),
@@ -1457,7 +1460,7 @@ const FEATURES: {
     mock: <MockPnl />,
   },
   {
-    name: "Trenches",
+    name: "Tokens",
     id: "trenches",
     blurb:
       "Press [f] to catch pools as they are deployed, straight off the chain rather than an aggregator.",
@@ -1470,23 +1473,7 @@ const FEATURES: {
     blurb:
       "Press [T] to change theme — 39 of them, and the one you pick here follows you around this site.",
     chrome: "trenches — themes",
-    mock: <MockThemes />,
-  },
-  {
-    name: "Install",
-    id: "install",
-    blurb: "Clone it, build it, run it — a Rust toolchain is all you need.",
-    chrome: "trenches — install",
-    mock: (
-      <MockInstall
-        lines={[
-          { cmd: "git clone <repo> && cd trenches-bot", tbd: true },
-          { cmd: "cargo build --release --features solana" },
-          { cmd: "./target/release/trenches" },
-        ]}
-        note="Configuration lives in ~/.config/trenches/, cache and logs in ~/.trenches/. Press D in the app for the full docs, including wallet setup."
-      />
-    ),
+    mock: "themes",
   },
   {
     name: "Shortcuts",
@@ -1590,7 +1577,7 @@ function LaunchList({ live }: { live: boolean }) {
  */
 function WalletList({ live }: { live: boolean }) {
   const rows: { label: string; note?: string; action?: boolean }[] = [
-    { label: "＋ Create new wallet", action: true },
+    { label: "＋ Create new account", action: true },
     { label: "＋ Import private key", action: true },
     { label: "＋ Import seed phrase", action: true },
     { label: "~/.foundry/keystores/main", note: "last used" },
@@ -1613,30 +1600,38 @@ function WalletList({ live }: { live: boolean }) {
   }, [live, rows.length]);
 
   return (
-    <div className="flex h-full flex-col p-4 text-[12px] xl:p-5 xl:text-[13px]">
-      <div className="mb-2 text-[11px] text-muted-foreground">
-        Select Wallet or create one <span className="text-brand">j/k</span> select ·{" "}
-        <span className="text-brand">Enter</span> use · <span className="text-brand">Esc</span> back
-      </div>
+    // Centred in the frame, like the chain picker — both are the app's
+    // `select_table`, and one floating in the middle while the other sat in the
+    // top-left made them look like different screens.
+    <div className="flex h-full min-h-0 items-center justify-center p-5">
+      <div className="w-full max-w-[520px] text-[12px] xl:text-[13px]">
+        <div className="mb-2 text-[11px] text-muted-foreground">
+          Select an account or create one · <span className="text-brand">j/k</span> select ·{" "}
+          <span className="text-brand">Enter</span> use · <span className="text-brand">Esc</span> back
+        </div>
 
-      <div className="overflow-hidden rounded-sm border border-border">
-        {rows.map((r, i) => (
-          <div
-            key={r.label}
-            onMouseEnter={() => setSel(i)}
-            className={`flex items-center gap-2 border-b border-border/50 px-2 py-[7px] last:border-0 ${
-              i === sel ? "bg-foreground/[0.06] text-foreground" : "text-muted-foreground"
-            }`}
-          >
-            <span className={`pl-1 ${r.action ? "text-foreground" : ""}`}>{r.label}</span>
-            {r.note && <span className="text-brand">· {r.note}</span>}
-          </div>
-        ))}
-      </div>
+        <div className="overflow-hidden rounded-sm border border-border">
+          {rows.map((r, i) => (
+            <div
+              key={r.label}
+              onMouseEnter={() => setSel(i)}
+              // Fixed row height, so moving down the list cannot resize it.
+              className={`flex h-8 items-center gap-2 border-b border-border/50 px-2 last:border-0 ${
+                i === sel ? "bg-foreground/[0.06] text-foreground" : "text-muted-foreground"
+              }`}
+            >
+              <span className={`pl-1 ${r.action ? "text-foreground" : ""}`}>{r.label}</span>
+              {r.note && <span className="text-brand">· {r.note}</span>}
+            </div>
+          ))}
+        </div>
 
-      {/* The app shows the derivation path for the highlighted choice. */}
-      <div className="mt-2 text-[11px] text-muted-foreground">
-        {rows[sel]?.action ? "m/44'/60'/0'/0/0 · EVM   m/44'/501'/0'/0' · Solana" : "password required to unlock"}
+        {/* The app shows the derivation path for the highlighted choice. A
+            fixed line: the two strings are different lengths, and letting the
+            box size to them would shift the list above it on every hover. */}
+        <div className="mt-2 h-4 truncate text-[11px] leading-4 text-muted-foreground">
+          {rows[sel]?.action ? "m/44'/60'/0'/0/0 · EVM   m/44'/501'/0'/0' · Solana" : "password required to unlock"}
+        </div>
       </div>
     </div>
   );
@@ -1647,37 +1642,47 @@ function WalletList({ live }: { live: boolean }) {
  * names and order: `Wallet [W]` on the left, `Pool [p]` on the right.
  */
 function PoolPanels() {
-  const wallet: [string, string, string?][] = [
-    ["Account", "0x8f3a…21bC"],
-    ["ETH", "0.482000"],
-    ["Token", "1,554.8320"],
-    ["Basis", "0.000390 ETH/tok"],
-    ["Inventory", "1554.83 (bought)"],
-    ["Realized", "+0.0184 ETH", "good"],
-    ["Last Fill", "BUY 0.000390 @ 313.82", "good"],
-    ["Edge", "+4.2%", "good"],
-  ];
+  // Only the pool. The wallet readout that used to sit beside it is the
+  // Accounts step's subject, and two panels of equal weight on a screen about
+  // the pool left neither of them dominant.
+  //
+  // The fields and their order are the app's own, socials included: addresses
+  // first and in full so they can be pasted into an explorer, then price and
+  // depth, then who the token says it is. That last block is half the reason
+  // the panel exists — a coin with nothing filled in is telling you something.
   const pool: [string, string, string?][] = [
-    ["Venue", "Uniswap V4"],
-    ["Token", "AAPL"],
-    ["Pair", "AAPL / USDG"],
-    ["Risk", "ok", "good"],
-    ["LP Locked", "yes", "good"],
-    ["Price", "336.87 USDG"],
-    ["Mkt Cap", "$1.07M"],
-    ["Pooled", "42.85 USDG"],
-    ["Supply", "3,185"],
+    ["Protocol", "Uniswap V3 ETH/TRNCH 1%", "info"],
+    ["Token", "0x7Ae21D4f9c05B3e6188A0Cd7412fB93a5E0d8C41"],
+    ["Pool", "0x1F6bC29e5a0D7488bE3fA1c95d7E0242aB93F5D0"],
+    ["Price", "105879485.0552 TRNCH/ETH"],
+    ["Tick", "184787"],
+    ["Mkt Cap", "~$0.02M"],
+    ["Age", "2m (since graduation)"],
+    ["Pooled", "3.578 ETH"],
+    ["Pooled", "378861908 TRNCH"],
+    ["Socials", "4/7 filled"],
+    ["Web", "https://trenches.sh"],
+    ["X", "https://x.com/msakiart"],
   ];
 
   const Panel = ({ title, rows }: { title: string; rows: [string, string, string?][] }) => (
-    <div className="flex-1 rounded-sm border border-border">
+    // `min-w-0` beside the basis: a flex item will not shrink below its content
+    // by default, and a 42-character address would push this half wider than
+    // its share instead of the value being clipped to fit.
+    <div className="min-w-0 basis-1/2 rounded-sm border border-border">
       {/* The app puts the key that opens a panel in its title. */}
       <div className="border-b border-border px-3 py-1.5 text-[11px] text-muted-foreground">{title}</div>
       <div className="p-3">
-        {rows.map(([k, v, tone]) => (
-          <div key={k} className="flex gap-3 py-[3px]">
+        {rows.map(([k, v, tone], i) => (
+          <div key={i} className="flex gap-3 py-[3px]">
             <span className="w-[86px] shrink-0 text-brand">{k}</span>
-            <span className={tone === "good" ? "text-good" : "text-foreground"}>{v}</span>
+            <span
+              className={
+                tone === "good" ? "text-good" : tone === "info" ? "text-brand" : "text-foreground"
+              }
+            >
+              {v}
+            </span>
           </div>
         ))}
       </div>
@@ -1693,33 +1698,40 @@ function PoolPanels() {
   );
 
   return (
-    <div className="flex h-full flex-col gap-3 p-4 text-[12px] xl:p-5 xl:text-[13px]">
-      <div className="flex items-stretch gap-3">
-        <Panel title="Wallet [W]" rows={wallet} />
-        <Panel title="Pool [p]" rows={pool} />
-      </div>
-
-      {/* Settings, as the app groups them: knobs left, modes right, status last. */}
-      <div className="rounded-sm border border-border">
-        <div className="border-b border-border px-3 py-1.5 text-[11px] text-muted-foreground">
-          Settings
-        </div>
-        <div className="flex flex-wrap gap-x-10 p-3">
-          <div>
+    // Side by side rather than stacked. The pool readout is tall and narrow and
+    // the settings list is short and narrow; one above the other made a column
+    // the height of the frame with empty space either side of it.
+    //
+    // Settings on the left, pool on the right: the knobs are the smaller, more
+    // scannable block, and putting them first leaves the pool — the subject of
+    // this screen — occupying the larger half.
+    <div className="flex h-full min-h-0 items-center justify-center p-5">
+      <div className="flex w-full flex-col items-stretch gap-3 text-[12px] sm:flex-row xl:text-[13px]">
+        {/* Settings, as the app groups them: knobs, then modes, status last. */}
+        <div className="flex min-w-0 basis-1/2 flex-col rounded-sm border border-border">
+          <div className="border-b border-border px-3 py-1.5 text-[11px] text-muted-foreground">
+            Settings
+          </div>
+          <div className="p-3">
             {knob("[ ]", "buy", "0.05 ETH")}
             {knob("( )", "sell", "100%")}
             {knob("{ }", "slippage", "5%")}
             {knob("< >", "impact", "3%")}
-          </div>
-          <div>
+            {/* A rule between the sizes and the modes: they are set the same
+                way but they are not the same kind of thing. */}
+            <div className="my-2 border-t border-border/50" />
             {knob("[M]", "mode", "manual")}
             {knob("[g]", "guard", "OFF")}
           </div>
+          {/* Pushed to the bottom of the column, so it lines up with the foot of
+              the pool panel however tall that grows. */}
+          <div className="mt-auto flex gap-3 border-t border-border px-3 py-1.5">
+            <span className="w-[86px] shrink-0 text-brand">Status</span>
+            <span className="text-muted-foreground">Watching TRNCH / ETH on Uniswap V3</span>
+          </div>
         </div>
-        <div className="border-t border-border px-3 py-1.5">
-          <span className="mr-3 text-brand">Status</span>
-          <span className="text-muted-foreground">Watching AAPL / USDG on Uniswap V4</span>
-        </div>
+
+        <Panel title="Pool [p]" rows={pool} />
       </div>
     </div>
   );
@@ -1931,8 +1943,8 @@ function FeatureTour({ tour }: { tour: Tour }) {
     <section id="features">
       {/* Panel and scroll steps share one grid cell: the steps give the column
           its height, the panel pins inside it. */}
-      <div className="grid px-8 py-10 lg:py-0">
-        <div className="col-start-1 row-start-1">
+      <div className="grid grid-cols-[minmax(0,1fr)] px-6 py-10 sm:px-8 lg:py-0">
+        <div className="col-start-1 row-start-1 min-w-0">
           {FEATURES.map((f, i) => (
             <div
               key={f.name}
@@ -1944,20 +1956,28 @@ function FeatureTour({ tour }: { tour: Tour }) {
             >
               {/* On small screens the sticky panel is off, so each step carries
                   its own copy and image inline. */}
-              <Reveal className="lg:hidden">
+              {/* Screen first, then the words.
+              
+                  Desktop has the panel beside the copy, so both arrive at once.
+                  Stacked on a phone, copy-first means scrolling past a paragraph
+                  to reach the thing it describes — and the product is what
+                  someone came to see. */}
+              <Reveal className="min-w-0 lg:hidden">
                 <div className="mb-2 text-[11px] tracking-[0.5px] text-brand uppercase">
                   {f.name}
                 </div>
-                <p className="mb-5 text-[15px] text-muted-foreground">{f.blurb}</p>
                 <TerminalPreview title={f.chrome} src={f.src} flush>
                   {f.mock === "launches" ? (
                     <LaunchList live={false} />
                   ) : f.mock === "wallets" ? (
                     <WalletList live={false} />
+                  ) : f.mock === "themes" ? (
+                    <MockThemes live={false} />
                   ) : (
                     f.mock
                   )}
                 </TerminalPreview>
+                <p className="mt-5 text-[15px] text-muted-foreground">{f.blurb}</p>
               </Reveal>
             </div>
           ))}
@@ -1994,6 +2014,8 @@ function FeatureTour({ tour }: { tour: Tour }) {
                     <LaunchList live={i === active} />
                   ) : f.mock === "wallets" ? (
                     <WalletList live={i === active} />
+                  ) : f.mock === "themes" ? (
+                    <MockThemes live={i === active} />
                   ) : (
                     f.mock
                   )}
@@ -2081,6 +2103,9 @@ function ProtocolMarquee() {
  */
 function Gutters() {
   return (
+    // Behind everything. The rules mark the measure; they are not meant to be
+    // drawn across the content that sits on it, and the hero panel in
+    // particular should cross the line rather than be scored by it.
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[5] hidden lg:block">
       <div className="mx-auto flex h-full w-full max-w-[1388px]">
         <div className="w-[236px] shrink-0" />
@@ -2097,9 +2122,9 @@ function Gutters() {
  * travels left to right — so the label catches the light instead of blinking.
  * The second copy is `aria-hidden`, or a screen reader announces the word twice.
  */
-function Shiny({ children }: { children: string }) {
+function Shiny({ children, solid }: { children: string; solid?: boolean }) {
   return (
-    <span className="shiny">
+    <span className={`shiny${solid ? " shiny-solid" : ""}`}>
       <span>{children}</span>
       <span className="shiny-sheen" aria-hidden="true">
         {children}
@@ -2170,11 +2195,13 @@ function SidebarNav({ tour }: { tour: Tour }) {
         </div>
       </div>
 
+      {/* Primary: it is the one thing on this rail we are asking anyone to do,
+          and an outlined button beside a list of outlined links is not asking. */}
       <a
         href="#install"
-        className="mx-6 inline-flex h-9 items-center justify-center self-start rounded-sm border border-border px-4 text-sm transition-colors hover:border-brand hover:text-brand"
+        className="mx-6 inline-flex h-9 items-center justify-center self-start rounded-sm bg-foreground px-5 text-sm font-semibold text-background transition-colors hover:bg-brand"
       >
-        <Shiny>Install</Shiny>
+        <Shiny solid>Install</Shiny>
       </a>
     </nav>
   );
@@ -2433,7 +2460,12 @@ export function App() {
       <main className="relative flex min-w-0 flex-1 flex-col pt-14 lg:pt-0">
         <section
           ref={tour.hero}
-          className="scanlines snap-section relative flex min-h-[calc(100vh-3.5rem)] flex-col border-b border-border bg-background"
+          // `overflow-x-clip` at every size, and that is deliberate: the panel
+          // is meant to run off the edge of the APP, not off the edge of the
+          // browser. The section spans the 1388px canvas, so clipping here is
+          // what makes the bleed stop at the product's own boundary instead of
+          // spilling into the page margin beside it.
+          className="scanlines snap-section relative flex h-[calc(100svh-3.5rem)] flex-col overflow-x-clip border-b border-border bg-background lg:h-auto lg:min-h-[calc(100vh-3.5rem)] lg:overflow-visible"
         >
           {/* Decorative only: hidden on small screens, where it would sit under
               the copy instead of beside the preview. */}
@@ -2442,13 +2474,20 @@ export function App() {
             className="hero-glow absolute top-0 right-0 hidden h-[86%] overflow-hidden lg:left-[48%] lg:block"
           />
 
-          <div className="shell shell-pad relative z-[6] grid flex-1 grid-cols-1 items-stretch lg:grid-cols-[0.95fr_1.05fr] lg:gap-10">
-            <div className="relative z-10 flex flex-col justify-end py-16 lg:pt-10 lg:pb-14">
-              <div className="lg:w-max lg:max-w-[62vw] lg:bg-[linear-gradient(to_right,var(--background)_0%,var(--background)_84%,transparent_100%)] lg:py-4 lg:pr-10">
+          <div className="shell shell-pad relative z-[6] grid flex-1 grid-cols-1 grid-rows-1 items-stretch lg:grid-cols-[0.95fr_1.05fr] lg:gap-10">
+            {/* Pinned to the foot of the viewport on a phone: the panel takes
+                the top of the screen, the headline and its buttons sit on the
+                fold. `content-between` on the grid does the pushing. */}
+            <div className="relative z-10 col-start-1 row-start-1 flex flex-col justify-end pt-2 pb-10 lg:col-auto lg:row-auto lg:pt-10 lg:pb-14">
+              <div className="bg-[linear-gradient(to_top,var(--background)_0%,var(--background)_72%,transparent_100%)] pt-16 lg:w-max lg:max-w-[62vw] lg:bg-[linear-gradient(to_right,var(--background)_0%,var(--background)_84%,transparent_100%)] lg:pt-0 lg:py-4 lg:pr-10">
               <h1 className="m-0 max-w-[640px] text-[clamp(34px,4.6vw,50px)] leading-[1.04] lg:max-w-none">
-                <SplitText label="Trade the trenches from your terminal.">
-                  <span className="block lg:whitespace-nowrap">Trade the trenches</span>
-                  <span className="block text-brand lg:whitespace-nowrap">from your terminal.</span>
+                {/* Three lines, broken here rather than left to the browser:
+                    the measure and the clamped size would find their own break
+                    points, and they are not these. */}
+                <SplitText label="Trade Memecoins From your terminal.">
+                  <span className="block lg:whitespace-nowrap">Trade</span>
+                  <span className="block lg:whitespace-nowrap">Memecoins</span>
+                  <span className="block text-brand lg:whitespace-nowrap">From your terminal.</span>
                 </SplitText>
               </h1>
               <Reveal delay={160} className="mt-8 flex flex-wrap items-center gap-2.5">
@@ -2490,6 +2529,19 @@ export function App() {
               // where the copy column starts, and widening it last time just
               // moved the headline right without making the screenshot bigger.
               //
+              // Retuned per breakpoint, because these are absolute consequences
+              // of a relative track. `lg` starts at 1024px — an iPad Pro in
+              // portrait — where the shell is only ~790px wide and the panel's
+              // track ~360px, so the numbers that land the right edge just past
+              // the gutter on a 2000px display pushed nearly the whole panel off
+              // the screen there.
+              //
+              // Width has a floor set by CONTENT, not taste: the dashboard's
+              // three stat boxes need room, and below it they overlap into
+              // "BALANCEREALIZEDPOOLED". That is why `lg` widens rather than
+              // narrows on a small screen, and the offset grows with it to keep
+              // the extra width from arriving on the right.
+              //
               // The two numbers work together and pull opposite ways: width
               // grows the panel, and the left offset decides whether that
               // growth eats the headline or runs off the right edge. The offset
@@ -2508,10 +2560,44 @@ export function App() {
               // and neither can be tuned alone: the offset is a percentage of
               // the element's OWN width, so widening the panel also drags its
               // left edge further left unless the offset comes down to match.
-              className="relative z-0 self-center pt-2 pb-12 lg:mb-[7vh] lg:h-[56vh] lg:min-h-[390px] lg:w-[168%] lg:-translate-x-[30%] lg:self-end xl:mb-[8vh] xl:h-[63vh] xl:min-h-[460px] xl:w-[224%] xl:-translate-x-[52%]"
+              // Above the headline on a phone, beside it on a desktop.
+              //
+              // Source order puts the copy first because that is the desktop
+              // layout and the reading order; in one column that would bury the
+              // product under a paragraph. `order-first` moves the panel without
+              // moving the markup, so the heading is still the first thing in
+              // the document for anything that reads rather than looks.
+              // Left edge stays put, right edge runs off. The window frame —
+              // the traffic lights, the border — is what says "a desktop app",
+              // and it lives on the left; bleeding both sides hid the one part
+              // that carries the idea. Anchored to the content's left margin,
+              // it overflows only to the right, where there is nothing to lose.
+              // Nudged down so the sticky header does not shave the window's
+              // top edge — the traffic lights and the frame are what make it
+              // read as a desktop app, and half of one is worse than none.
+              className="relative z-0 col-start-1 row-start-1 -mr-20 mb-[14vh] h-[62vh] self-end sm:-mr-24 sm:mb-[12vh] sm:h-[64vh] lg:col-auto lg:row-auto lg:mr-0 lg:mb-[7vh] lg:h-[56vh] lg:max-h-none lg:min-h-[390px] lg:w-[920px] lg:-translate-x-[276px] lg:self-end lg:pt-2 lg:pb-12 xl:mb-[8vh] xl:h-[63vh] xl:min-h-[460px] xl:w-[1080px] xl:-translate-x-[490px]"
             >
-              <div className="hero-tilt h-full">
-                <TerminalPreview float fill />
+              {/* Laid out at a desktop width, then scaled down.
+              
+                  Letting the panel reflow into a 390px column turns it into a
+                  phone app screenshot — one column, two figures, nothing that
+                  says "terminal". Fixing the width at 1100px and scaling means
+                  the rows, the tape and the three stat boxes keep the
+                  proportions they have on a desktop, and what a phone shows is a
+                  slice of that rather than a squeezed version of it. */}
+              {/* Scaled about the top-left, so the box has to be 1/scale tall
+                  to still cover the cell — at 0.42 in a 100%-tall box it painted
+                  the top corner and left the copy sitting under it in space
+                  rather than on top of it.
+              
+                  0.78 rather than 0.42: enough that the rows, the amounts and
+                  the stat boxes are legible. Less of the 1100px layout fits, but
+                  what fits can be read, and an unreadable screenshot is not
+                  worth the width it saves. */}
+              <div className="h-[132%] w-[1100px] origin-top-left scale-[0.78] sm:h-[122%] sm:scale-[0.85] md:h-[108%] md:scale-[0.95] lg:h-full lg:w-auto lg:scale-100">
+                <div className="hero-tilt h-full">
+                  <TerminalPreview float fill />
+                </div>
               </div>
             </Reveal>
           </div>
@@ -2523,13 +2609,14 @@ export function App() {
 
         <LedBand
           items={[
-            "BE THE FIRST TRADE",
+            "START TRADING MEMECOINS LIKE A BOT",
+            "TRADE FAST",
             "TRADE LIKE A BOT",
             "PRESS B TO BUY",
             "PRESS S TO SELL",
             "TRENCHES.SH",
           ]}
-          label="Be the first trade. Trade like a bot. Press B to buy, S to sell."
+          label="Start trading memecoins like a bot. Trade fast, trade like a bot. Press B to buy, S to sell."
           height={120}
           dotSize={9}
         />
