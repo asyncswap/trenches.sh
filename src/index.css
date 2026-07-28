@@ -147,7 +147,7 @@ html::-webkit-scrollbar {
  * meant a long flick could never cross more than one. Above lg only, where the
  * sections are a full viewport tall. */
 @media (min-width: 1024px) {
-  html {
+  html.snap {
     scroll-snap-type: y proximity;
   }
 

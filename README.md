@@ -15,11 +15,12 @@ bun dev          # http://localhost:3000
 
 ```sh
 bun run build    # → dist/
-bun postbuild.ts # legal pages, headers, card image
 ```
 
-`postbuild.ts` writes `/terms`, `/privacy` and `/license` as real files, since
-static hosting has no router. Those pages render `../rust-bot/docs/*.md`,
+`build` runs `build.ts` (bundles the two HTML entries) then `postbuild.ts`,
+which writes `/terms`, `/privacy` and `/license` as real files — static hosting
+has no router, so the `Bun.serve` routes that handle them in dev do not exist in
+production. It also copies `og.png` unhashed and writes `_headers`. Those pages render `../rust-bot/docs/*.md`,
 imported as text at build time — the site and the app's own docs come from one
 source.
 

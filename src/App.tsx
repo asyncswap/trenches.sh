@@ -1371,6 +1371,13 @@ export function App() {
   const [menu, setMenu] = useState(false);
   const tour = useTour();
 
+  // Snapping belongs to this page, not the document: the legal pages share the
+  // footer, and a snap target down there hijacked their scroll.
+  useEffect(() => {
+    document.documentElement.classList.add("snap");
+    return () => document.documentElement.classList.remove("snap");
+  }, []);
+
   return (
     <div className="mx-auto flex min-h-svh w-full max-w-[1388px] flex-col lg:flex-row">
       <Gutters />

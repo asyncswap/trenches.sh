@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 import "./index.css";
 
 import license from "../../rust-bot/docs/license.md" with { type: "text" };
@@ -21,8 +23,27 @@ const PAGES: Record<string, { title: string; body: string }> = {
 const SLUGS = ["terms", "privacy", "license"] as const;
 
 export function LegalPage() {
-  const slug = location.pathname.replace(/^\/|\/$/g, "") || "terms";
+  // Real URLs, real files — and moving between them client-side. The server
+  // already serves each path its own document, so a hard load works if JS is
+  // off or a crawler asks; this just avoids re-fetching the bundle when a
+  // reader clicks between three pages that share one.
+  const [slug, setSlug] = useState(() => location.pathname.replace(/^\/|\/$/g, "") || "terms");
   const page = PAGES[slug] ?? PAGES.terms!;
+
+  useEffect(() => {
+    const onPop = () => setSlug(location.pathname.replace(/^\/|\/$/g, "") || "terms");
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  const go = (e: React.MouseEvent, next: string) => {
+    // Leave modified clicks alone — a middle-click or cmd-click means "new tab".
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    history.pushState(null, "", `/${next}`);
+    setSlug(next);
+    scrollTo({ top: 0 });
+  };
 
   return (
     <div className="mx-auto flex min-h-svh w-full max-w-[1388px] flex-col">
@@ -36,6 +57,8 @@ export function LegalPage() {
               <a
                 key={s}
                 href={`/${s}`}
+                onClick={(e) => go(e, s)}
+                aria-current={s === slug ? "page" : undefined}
                 className={s === slug ? "text-brand" : "text-muted-foreground hover:text-foreground"}
               >
                 {PAGES[s]!.title}
