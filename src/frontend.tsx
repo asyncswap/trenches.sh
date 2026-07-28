@@ -8,6 +8,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { restoreTheme } from "./themes";
+
+// A palette picked on /themes has to survive the walk back here, so the choice
+// is repainted before the first render rather than after it.
+restoreTheme();
 
 const elem = document.getElementById("root")!;
 const app = (

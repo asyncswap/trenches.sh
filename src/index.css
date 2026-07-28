@@ -69,25 +69,153 @@ html::-webkit-scrollbar {
   }
 }
 
-/* The panel's contents change as you scroll; the window frame does not. Slow
- * and softly eased — this is a dissolve between screens, not a UI element
- * snapping into place. Reduced-motion strips it below. */
-@keyframes step-in {
-  from {
-    opacity: 0;
-    transform: translateY(22px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
+/* A feature panel in the stack.
+ *
+ * The shadow is scaled by `--layer-shadow` (1 on the arriving layer, 0 once
+ * covered), set from JS as you scroll. Without that every layer painted into
+ * the same strip above the frame and eight shadows added up to one black band —
+ * the exact opposite of depth.
+ *
+ * `transform-origin: center` so a receding panel shrinks toward the middle of
+ * the screen rather than away from a corner, and `backface-visibility` to keep
+ * the scaled text from resampling on every frame in WebKit. */
+.layer {
+  --layer-shadow: 1;
+  transform-origin: center;
+  backface-visibility: hidden;
+  will-change: transform, filter;
+  box-shadow:
+    0 -1px 0 0 color-mix(in srgb, var(--border) calc(var(--layer-shadow) * 100%), transparent),
+    0 -14px 26px -16px rgb(0 0 0 / calc(var(--layer-shadow) * 0.5));
+}
+
+/* No scroll, no motion: the panels sit at their resting size and the stacking
+ * order alone tells the story. */
+@media (prefers-reduced-motion: reduce) {
+  .layer {
+    transform: none !important;
+    filter: none !important;
   }
 }
 
-.step-in {
-  /* Expo-out over nearly a second: most of the travel happens immediately, then
-   * it settles slowly into place. A longer duration on a linear-ish curve would
-   * just feel sluggish — the deceleration is what reads as smooth. */
-  animation: step-in 3000ms cubic-bezier(0.08, 1, 0.28, 1) both;
+/* A line-masked reveal: text rises into place from under its own baseline.
+ *
+ * Each WORD is its own mask rather than each line, which is what makes this
+ * work without measuring anything: words never break across lines, so a
+ * per-word clip is a per-line clip that reflows for free.
+ *
+ * No blur, deliberately. The mask and a blur fight — `overflow: hidden` clips
+ * the blur at the word's left and right edges too, and a character with sharp
+ * vertical sides and a soft top reads as a rendering bug.
+ */
+.split-word {
+  display: inline-block;
+  overflow: hidden;
+  /* Descenders (g, y, p) live below the baseline and the clip would shave them
+   * off. Pad the box down and pull the layout back up by the same amount. */
+  padding-bottom: 0.16em;
+  margin-bottom: -0.16em;
+  vertical-align: bottom;
+}
+
+.split-char {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(110%);
+  transition:
+    transform 900ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 500ms ease;
+  transition-delay: var(--d, 0ms);
+}
+
+[data-shown="true"] .split-char {
+  opacity: 1;
+  transform: none;
+}
+
+/* Reduced motion gets the text, immediately, with no stagger — the content is
+ * the point and the entrance is not. */
+@media (prefers-reduced-motion: reduce) {
+  .split-char {
+    opacity: 1;
+    transform: none;
+    transition: none;
+    transition-delay: 0ms;
+  }
+}
+
+/* The custom cursor.
+ *
+ * The `cursor: none` rule that hides the OS pointer is NOT here — it is
+ * injected by the component, so it cannot outlive the decision to run (touch
+ * and reduced-motion visitors keep their native cursor) or be beaten by a
+ * Tailwind `cursor-pointer` that happens to be later in the sheet.
+ */
+
+/* Hidden until the pointer is over the document — `--cursor-on` is set on move
+ * and cleared when it leaves the window. Opacity only: the transform is driven
+ * every frame from JS and must not be transitioned, or the spring would be
+ * fighting a CSS easing for control of the same property. */
+.cursor-follow {
+  opacity: calc(var(--cursor-on, 0));
+  transition: opacity 140ms ease;
+  will-change: transform;
+}
+
+/* Scroll without a scrollbar.
+ *
+ * The preview panels are screenshots of a terminal, and a terminal has no
+ * scrollbar — a browser one drawn down the side of a mock dashboard is the
+ * single thing that breaks the illusion. The content still scrolls; only the
+ * track is unpainted. Deliberately NOT applied to page-level scroll containers,
+ * where the bar is a real affordance.
+ */
+.no-scrollbar {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* legacy Edge */
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none; /* WebKit */
+}
+
+/* A sweeping sheen over text.
+ *
+ * Two copies of the same string: a base in the resting colour, and a bright one
+ * on top masked to a moving band, so only a slice of it is ever lit. Doing it
+ * with a mask rather than a background gradient keeps the text selectable and
+ * leaves the base colour to the theme.
+ */
+.shiny {
+  position: relative;
+  display: inline-flex;
+  white-space: nowrap;
+}
+
+.shiny-sheen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--brand);
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 30%, #000 50%, transparent 70%);
+  mask-image: linear-gradient(to right, transparent 30%, #000 50%, transparent 70%);
+  -webkit-mask-size: 150% auto;
+  mask-size: 150% auto;
+  animation: shiny-sweep 2.6s ease-in-out infinite;
+}
+
+@keyframes shiny-sweep {
+  from {
+    -webkit-mask-position: 200%;
+    mask-position: 200%;
+  }
+  to {
+    -webkit-mask-position: -100%;
+    mask-position: -100%;
+  }
 }
 
 /* Marquee: one track holding the list TWICE, translated by exactly half its

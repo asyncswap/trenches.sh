@@ -1,5 +1,5 @@
 import { Check, Copy, Menu, Monitor, Moon, Sun, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import "./index.css";
 
@@ -8,6 +8,9 @@ import pump from "./assets/pump.png";
 import robinhood from "./assets/robinhood.png";
 import solana from "./assets/solana.png";
 import uniswap from "./assets/uniswap.png";
+import { Cursor } from "./Cursor";
+import { LedTicker } from "./LedTicker";
+import { applyTheme, byId, clearTheme, DEFAULT_THEME, restoreTheme, saveTheme, savedThemeId, THEMES } from "./themes";
 
 /**
  * Fades and lifts its children the first time they scroll into view.
@@ -15,6 +18,127 @@ import uniswap from "./assets/uniswap.png";
  * Once only — content that re-animates every time it passes the viewport turns
  * a scroll back up into a light show.
  */
+/**
+ * Text that rises into place, a character at a time, from under its own line.
+ *
+ * Written against the DOM React already owns rather than with a splitter
+ * library: every one of those works by tearing the text node apart and
+ * rebuilding it as spans, which is fine for a static heading and fatal here —
+ * the hero paragraph contains live `<TradeKey>` keycaps you can press, and a
+ * library that rewrites their nodes would leave React holding references to
+ * elements that are no longer in the tree.
+ *
+ * So: string children are split here, in React. Anything that is NOT a string
+ * — a keycap, a link — passes through whole and animates as one unit, which is
+ * also what you want, since a keycap is a single object rather than a word.
+ *
+ * The stagger runs across the whole block, so a heading reads as one motion
+ * rather than each word starting over.
+ */
+function SplitText({
+  children,
+  className = "",
+  delay = 0,
+  /** Milliseconds between one character and the next. */
+  step = 18,
+  /** The full string, for anything that reads rather than looks. */
+  label,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  delay?: number;
+  step?: number;
+  label: string;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e?.isIntersecting) {
+          setShown(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "0px 0px -10% 0px", threshold: 0.05 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  // One counter across every segment, so the stagger does not restart at each
+  // coloured span or keycap.
+  let n = 0;
+  const stamp = () => ({ "--d": `${delay + n++ * step}ms` }) as React.CSSProperties;
+
+  const render = (node: React.ReactNode, key: React.Key): React.ReactNode => {
+    if (typeof node === "number") node = String(node);
+    // A plain wrapper around text — a coloured span, a forced line — is
+    // recursed into rather than swallowed: its class is what makes the second
+    // half of the heading brand-coloured, and treating it as one atom would
+    // rise those four words as a single lump instead of letter by letter.
+    //
+    // Restricted to intrinsic tags (`<span>`, `<em>`) by the `typeof type ===
+    // "string"` check. A custom component must never be rebuilt this way: its
+    // children are its own contract, and handing it a pile of per-character
+    // spans is not something it agreed to render.
+    if (
+      React.isValidElement(node) &&
+      typeof node.type === "string" &&
+      (typeof node.props.children === "string" || Array.isArray(node.props.children))
+    ) {
+      return React.cloneElement(
+        node as React.ReactElement<{ children?: React.ReactNode }>,
+        { key },
+        React.Children.map(node.props.children, (c, i) => render(c, i)),
+      );
+    }
+    if (typeof node !== "string") {
+      // Not text — animate it whole. The word wrapper still masks it, so a
+      // keycap rises out of the line like everything around it.
+      return (
+        <span key={key} className="split-word">
+          <span className="split-char" style={stamp()}>
+            {node}
+          </span>
+        </span>
+      );
+    }
+    // `split(/(\s+)/)` keeps the whitespace, so the gaps between words survive
+    // and the text still wraps where it always did.
+    return node.split(/(\s+)/).map((chunk, ci) => {
+      if (!chunk) return null;
+      if (/^\s+$/.test(chunk)) return <span key={`${key}-${ci}`}>{chunk}</span>;
+      return (
+        <span key={`${key}-${ci}`} className="split-word">
+          {[...chunk].map((ch, i) => (
+            <span key={i} className="split-char" style={stamp()}>
+              {ch}
+            </span>
+          ))}
+        </span>
+      );
+    });
+  };
+
+  return (
+    <span
+      ref={ref}
+      data-shown={shown}
+      className={className}
+      // The pieces are decoration; the label is the sentence.
+      aria-label={label}
+    >
+      <span aria-hidden="true">
+        {React.Children.map(children, (child, i) => render(child, i))}
+      </span>
+    </span>
+  );
+}
+
 function Reveal({
   children,
   delay = 0,
@@ -141,7 +265,7 @@ function Cmd({ children, tbd }: { children: string; tbd?: boolean }) {
   return (
     <code className="flex items-center gap-2.5 rounded border border-border bg-card px-3.5 py-2.5 text-[0.9rem]">
       <span className="shrink-0 text-brand">$</span>
-      <span className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap">{children}</span>
+      <span className="no-scrollbar min-w-0 flex-1 overflow-x-auto whitespace-nowrap">{children}</span>
 
       {tbd ? (
         <span className="shrink-0 rounded-sm border border-border px-1.5 py-px text-[10px] tracking-wider text-muted-foreground uppercase">
@@ -506,7 +630,7 @@ function TerminalPreview({
             className={
               fill
                 ? "flex-1 overflow-hidden"
-                : "min-h-[300px] overflow-x-auto overflow-y-hidden"
+                : "no-scrollbar min-h-[300px] overflow-x-auto overflow-y-hidden"
             }
           >
             {children}
@@ -519,34 +643,73 @@ function TerminalPreview({
   );
 }
 
-function MockVenues({
+/**
+ * The chain picker, as the app draws it.
+ *
+ * `select_table` in the TUI: a centred box, a plain list of networks on the
+ * left, and the selected one's mark filling a panel on the right. No headers —
+ * a single-column list does not need a column name, and the app skips the row
+ * rather than leaving a gap where one would have been.
+ *
+ * The venues for the selected chain sit under its mark. In the app that detail
+ * lives one screen further in, but a visitor picking between chains wants to
+ * know what each one actually gets them.
+ */
+function MockChainSelect({
   groups,
 }: {
   groups: { chain: string; src?: string; soon?: boolean; items: string[] }[];
 }) {
+  const [sel, setSel] = useState(0);
+  const active = groups[sel]!;
+
   return (
-    <div className="flex h-full flex-col gap-4 p-5">
-      {groups.map((g) => (
-        <div key={g.chain} className={`rounded-sm border border-border ${g.soon ? "opacity-45" : ""}`}>
-          <div className="flex items-center gap-2.5 border-b border-border px-4 py-2.5">
-            {g.src && <img src={g.src} alt="" className="h-4 w-4 object-contain" />}
-            <span className="text-[13px] text-foreground">{g.chain}</span>
-            {g.soon && (
-              <span className="rounded-sm border border-border px-1.5 py-px text-[10px] tracking-wider text-muted-foreground uppercase">
-                soon
-              </span>
-            )}
+    <div className="flex h-full min-h-0 items-center justify-center p-5">
+      <div className="flex w-full max-w-[620px] overflow-hidden rounded-sm border border-border">
+        {/* The list. Fixed width, like the app's 26-column track — a list that
+            resized with the longest name would jump as you moved through it. */}
+        <div className="w-[210px] shrink-0 border-r border-border">
+          <div className="border-b border-border px-4 py-2 text-[11px] tracking-wider text-brand uppercase">
+            Select chain
           </div>
-          {g.items.map((it) => (
-            <div
-              key={it}
-              className="border-b border-border/50 px-4 py-2.5 text-[13px] text-muted-foreground transition-colors last:border-0 hover:bg-foreground/[0.06] hover:text-foreground"
+          {groups.map((g, i) => (
+            <button
+              key={g.chain}
+              type="button"
+              onMouseEnter={() => setSel(i)}
+              onClick={() => setSel(i)}
+              className={`flex w-full items-center gap-2 px-4 py-[7px] text-left text-[12px] transition-colors ${
+                i === sel ? "bg-foreground/[0.08] text-foreground" : "text-muted-foreground"
+              } ${g.soon ? "opacity-50" : ""}`}
             >
-              {it}
-            </div>
+              <span className="w-2 shrink-0 text-brand">{i === sel ? "›" : ""}</span>
+              <span className="truncate">{g.chain}</span>
+              {g.soon && <span className="ml-auto shrink-0 text-[9px] tracking-wider uppercase">soon</span>}
+            </button>
           ))}
         </div>
-      ))}
+
+        {/* The mark, and what the selected chain gets you. */}
+        <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-3 px-5 py-6">
+          {active.src ? (
+            <img src={active.src} alt="" className="h-16 w-16 object-contain" />
+          ) : (
+            // No mark yet for the chains that are not live. A blank square
+            // beats borrowing another chain's logo.
+            <div className="flex h-16 w-16 items-center justify-center rounded-sm border border-dashed border-border text-[10px] text-muted-foreground">
+              soon
+            </div>
+          )}
+          <div className="text-center text-[13px] text-foreground">{active.chain}</div>
+          <ul className="m-0 flex list-none flex-col gap-1 p-0 text-center">
+            {active.items.map((it) => (
+              <li key={it} className="text-[11px] leading-relaxed text-muted-foreground">
+                {it}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
     </div>
   );
 }
@@ -557,7 +720,11 @@ function MockVenues({
  */
 function Keys({ combo }: { combo: string }) {
   return (
-    <span className="flex items-center gap-1">
+    // `inline-flex`, not `flex`: a flex container is block-level, so sitting one
+    // inside a sentence broke the line before and after it — "Press" / [T] / "to
+    // open the theme picker" on three rows. `align-middle` then sits the cap on
+    // the text's centre rather than its baseline, where the bevel hangs low.
+    <span className="inline-flex items-center gap-1 align-middle">
       {combo.split(/\s+/).map((tok, i) =>
         tok === "/" ? (
           <span key={i} className="text-muted-foreground">
@@ -579,6 +746,145 @@ function Keys({ combo }: { combo: string }) {
  * Someone reading about a keyboard-driven tool will try the key. Having it do
  * nothing on the site would be the one wrong answer.
  */
+/**
+ * The theme picker, on `T` — the same key that opens it in the terminal.
+ *
+ * A dropdown of every palette the app ships, previewing as you move through it,
+ * so the page you are reading IS the swatch. Arrow keys walk the list because
+ * this is a keyboard product and a picker you have to reach for the mouse to
+ * use would be arguing with itself.
+ */
+function ThemeMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [sel, setSel] = useState(() =>
+    Math.max(0, THEMES.findIndex((t) => t.id === (savedThemeId() ?? DEFAULT_THEME))),
+  );
+  const listRef = useRef<HTMLDivElement>(null);
+  // What to fall back to if this closes without a choice.
+  const before = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    before.current = savedThemeId();
+
+    const revert = () => {
+      const t = byId(before.current);
+      if (t) applyTheme(t);
+      else clearTheme();
+    };
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        revert();
+        onClose();
+        return;
+      }
+      // hjkl beside the arrows: this mirrors a list you drive from the home
+      // row in the app, and 39 entries is far enough that h/l earn a bigger
+      // stride rather than doing nothing in a single column.
+      const step = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1, l: 10, h: -10 }[e.key];
+      if (step !== undefined) {
+        e.preventDefault();
+        setSel((i) => {
+          const n = THEMES.length;
+          const next = (((i + step) % n) + n) % n;
+          applyTheme(THEMES[next]!);
+          return next;
+        });
+        return;
+      }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const t = THEMES[sel]!;
+        applyTheme(t);
+        saveTheme(t.id);
+        onClose();
+      }
+    };
+
+    window.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [open, onClose, sel]);
+
+  // Keep the highlighted row in view while arrowing through 39 of them.
+  useEffect(() => {
+    if (!open) return;
+    listRef.current?.querySelector<HTMLElement>('[data-sel="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [open, sel]);
+
+  if (!open) return null;
+
+  const commit = (i: number) => {
+    const t = THEMES[i]!;
+    applyTheme(t);
+    saveTheme(t.id);
+    onClose();
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Themes"
+      onClick={() => {
+        const t = byId(before.current);
+        if (t) applyTheme(t);
+        else clearTheme();
+        onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-start justify-center bg-background/70 p-4 pt-[12vh] backdrop-blur-sm"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[70vh] w-full max-w-md flex-col overflow-hidden rounded-md border border-border bg-card shadow-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-border px-4 py-2.5 text-[11px] tracking-wider text-muted-foreground uppercase">
+          <span>Theme</span>
+          <span>
+            <kbd className="keycap">↑↓</kbd> <kbd className="keycap">⏎</kbd>{" "}
+            <kbd className="keycap">esc</kbd>
+          </span>
+        </div>
+        <div ref={listRef} className="no-scrollbar min-h-0 flex-1 overflow-y-auto py-1">
+          {THEMES.map((t, i) => (
+            <button
+              key={t.id}
+              type="button"
+              data-sel={i === sel}
+              onMouseEnter={() => {
+                setSel(i);
+                applyTheme(t);
+              }}
+              onClick={() => commit(i)}
+              className={`flex w-full items-center gap-3 px-4 py-1.5 text-left text-[12px] transition-colors ${
+                i === sel ? "bg-foreground/[0.08] text-foreground" : "text-muted-foreground"
+              }`}
+            >
+              <span className="flex shrink-0 gap-[3px]">
+                {[t.bg, t.brand, t.accent, t.good, t.bad].map((c, j) => (
+                  <span
+                    key={j}
+                    className="size-3 rounded-[2px] border border-border"
+                    style={{ background: c }}
+                  />
+                ))}
+              </span>
+              <span className="truncate">{t.name}</span>
+              <span className="ml-auto shrink-0 text-[10px] opacity-60">
+                {t.light ? "light" : "dark"}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ShortcutsOverlay({ open, onClose }: { open: boolean; onClose: () => void }) {
   useEffect(() => {
     if (!open) return;
@@ -613,7 +919,7 @@ function ShortcutsOverlay({ open, onClose }: { open: boolean; onClose: () => voi
             <kbd className="keycap">esc</kbd> to close
           </span>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto p-4">
           {KEYS.map(([k, d]) => (
             <div
               key={k}
@@ -659,8 +965,9 @@ const KEYS: string[][] = [
           ["P", "auto priority on / off · Solana"],
           ["l", "cycle trades · orders · logs"],
           ["c", "visualize the buyers on a chart · EVM"],
+          ["L", "PnL calendar — daily profit, winners and losers"],
           ["R", "force a price refresh · EVM"],
-          ["T", "theme picker"],
+          ["T", "theme picker — works on this page too"],
           ["D", "docs, in the app"],
           ["?", "shortcuts overlay"],
           ["W", "change wallet, same chain"],
@@ -675,7 +982,7 @@ function MockKeys({ keys }: { keys: string[][] }) {
     <div className="flex h-full min-h-0 flex-col p-5">
       {/* One column, scrolled inside the frame: the full set is long, and
           splitting it into columns made it read as a table of contents. */}
-      <div className="min-h-0 flex-1 overflow-y-auto rounded-sm border border-border">
+      <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto rounded-sm border border-border">
         {keys.map(([k, d]) => (
           <div
             key={k}
@@ -687,6 +994,348 @@ function MockKeys({ keys }: { keys: string[][] }) {
             <span className="text-muted-foreground">{d}</span>
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The PnL calendar, as the app draws it.
+ *
+ * The same shape as the TUI's `L` screen: totals across the top, a Monday-first
+ * month grid with the day's dollars under its date, then the winners and losers
+ * that made it up. A day with no trades shows a rule rather than "$0" — a flat
+ * day and a day you sat out are different facts, and the grid is the one place
+ * that distinction is visible at a glance.
+ */
+/** July 2026, day 1 → 31. `null` is a day with no trades, which is not $0. */
+const PNL_DAYS: (number | null)[] = [
+  null, 84, -37, 0, 412, -128, 51,
+  903, null, -64, 1240, 77, null, null,
+  -212, 38, 466, -19, 1810, 95, null,
+  -340, 604, 128, null, 2140, -76, 44,
+  null, 318, -155,
+];
+
+/** July 2026 opens on a Wednesday; Monday-first, that is two leading blanks. */
+const PNL_LEAD = 2;
+
+/** The same compact dollars the calendar cells use. */
+function money(v: number) {
+  const sign = v < 0 ? "-" : "";
+  const a = Math.abs(v);
+  if (a >= 1000) return `${sign}$${(a / 1000).toFixed(1)}K`;
+  if (a >= 1) return `${sign}$${a.toFixed(0)}`;
+  return "$0";
+}
+
+function pnlClass(v: number) {
+  return v > 0 ? "text-[var(--good)]" : v < 0 ? "text-[var(--bad)]" : "text-muted-foreground";
+}
+
+function MockPnl() {
+  // The 3rd: a real day with both a winner and a loser on it, so the panels
+  // below show something that agrees with the cell above.
+  const [sel, setSel] = useState<number | null>(3);
+
+  const total = PNL_DAYS.reduce<number>((a, d) => a + (d ?? 0), 0);
+  const traded = PNL_DAYS.filter((d) => d !== null).length;
+
+  // `day` is the date, and each day's rows add up to that date's cell above.
+  const TRADES: { day: number; sym: string; usd: number; ret: number; native: string }[] = [
+    { day: 3, sym: "WIF", usd: 214, ret: 184, native: "0.1189 ETH" },
+    { day: 3, sym: "MOG", usd: 41, ret: 22, native: "0.0228 ETH" },
+    { day: 3, sym: "TURBO", usd: -192, ret: -61, native: "-0.1067 ETH" },
+    { day: 3, sym: "BRETT", usd: -100, ret: -33, native: "-0.0556 ETH" },
+    { day: 19, sym: "PEPE", usd: 1904, ret: 340, native: "1.0578 ETH" },
+    { day: 19, sym: "POPCAT", usd: -94, ret: -18, native: "-0.0522 ETH" },
+  ];
+
+  const shown = sel === null ? TRADES : TRADES.filter((t) => t.day === sel);
+  const wins = shown.filter((t) => t.usd > 0).sort((a, b) => b.usd - a.usd);
+  const losses = shown.filter((t) => t.usd < 0).sort((a, b) => a.usd - b.usd);
+
+  const scope = sel === null ? "July 2026" : `${sel} July 2026`;
+
+  const list = (rows: typeof TRADES, what: string) => (
+    <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
+      {rows.length === 0 ? (
+        <div className="px-3 py-1.5 text-[11px] text-muted-foreground">
+          no {what} in {scope}
+        </div>
+      ) : (
+        rows.map((t) => (
+          <div key={t.sym} className="flex gap-2 px-3 py-[3px] text-[11px]">
+            <span className="w-14 shrink-0 truncate text-foreground">{t.sym}</span>
+            <span className={`w-14 shrink-0 text-right ${pnlClass(t.usd)}`}>{money(t.usd)}</span>
+            <span className={`w-12 shrink-0 text-right ${pnlClass(t.usd)}`}>
+              {t.ret > 0 ? "+" : ""}
+              {t.ret}%
+            </span>
+            <span className="ml-auto hidden truncate text-muted-foreground sm:block">{t.native}</span>
+          </div>
+        ))
+      )}
+    </div>
+  );
+
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-2 p-4 text-[12px]">
+      {/* Totals. The range figure and the month figure answer different
+          questions, so they sit side by side rather than one replacing the other. */}
+      <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 rounded-sm border border-border px-3 py-2">
+        <span className="text-muted-foreground">7D</span>
+        <span className="font-semibold text-[var(--good)]">$3.1K</span>
+        <span className="text-muted-foreground">5/7 won</span>
+        <span className="ml-auto text-muted-foreground">MONTH</span>
+        <span className={`font-semibold ${pnlClass(total)}`}>{money(total)}</span>
+        <span className="text-muted-foreground">{traded} days traded</span>
+      </div>
+
+      {/* The grid. */}
+      <div className="min-h-0 rounded-sm border border-border p-2">
+        <div className="grid grid-cols-7 gap-[2px]">
+          {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
+            <div key={d} className="pb-1 text-center text-[10px] text-muted-foreground">
+              {d}
+            </div>
+          ))}
+          {/* The leading blanks are cells with no date at all — the month does
+              not start on a Monday, and the grid has to say so. */}
+          {Array.from({ length: PNL_LEAD }, (_, i) => (
+            <div key={`lead-${i}`} />
+          ))}
+          {PNL_DAYS.map((v, i) => {
+            const date = i + 1;
+            const on = sel === date;
+            return (
+              <button
+                key={date}
+                type="button"
+                onClick={() => setSel(on ? null : date)}
+                className={`flex flex-col items-center rounded-[2px] py-[3px] transition-colors ${
+                  on ? "bg-foreground/10" : "hover:bg-foreground/[0.06]"
+                }`}
+              >
+                <span
+                  className={`text-[10px] ${on ? "font-semibold text-foreground" : v === null ? "text-muted-foreground/60" : "text-foreground/80"}`}
+                >
+                  {date}
+                </span>
+                <span className={`text-[10px] font-semibold ${v === null ? "text-muted-foreground/40" : pnlClass(v)}`}>
+                  {v === null ? "·" : money(v)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Winners and losers for whatever the grid is pointed at. */}
+      <div className="grid min-h-0 flex-1 grid-cols-2 gap-2">
+        <div className="flex min-h-0 flex-col rounded-sm border border-border">
+          <div className="border-b border-border px-3 py-1 text-[10px] tracking-wider text-muted-foreground uppercase">
+            Winners — {scope}
+          </div>
+          {list(wins, "winners")}
+        </div>
+        <div className="flex min-h-0 flex-col rounded-sm border border-border">
+          <div className="border-b border-border px-3 py-1 text-[10px] tracking-wider text-muted-foreground uppercase">
+            Losers — {scope}
+          </div>
+          {list(losses, "losers")}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+        <span>
+          <Keys combo="h j k l" /> day
+        </span>
+        <span>
+          <Keys combo="← →" /> month
+        </span>
+        <span>
+          <Keys combo="1" /> <Keys combo="2" /> <Keys combo="3" /> 1D 7D 30D
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The theme picker, as the app draws it — and a working one.
+ *
+ * A screenshot of a theme browser is the one screenshot that cannot do its job:
+ * the whole point is what the colours do to a screen you are looking at. So
+ * this list actually repaints the page, and the panel it sits in is the proof.
+ *
+ * Two modes, because the two questions are different. The list is the app's own
+ * picker — names, scanned quickly, five swatches each. The grid answers "what
+ * does it actually look like" without making you try all 39 one at a time.
+ */
+function ThemeSwatches({ t }: { t: (typeof THEMES)[number] }) {
+  return (
+    <span className="flex shrink-0 gap-[3px]">
+      {[t.bg, t.brand, t.accent, t.good, t.bad].map((c, j) => (
+        <span key={j} className="size-3 rounded-[2px] border border-border" style={{ background: c }} />
+      ))}
+    </span>
+  );
+}
+
+/** A miniature of the app, drawn entirely from one palette's own colours. */
+function ThemeCard({ t }: { t: (typeof THEMES)[number] }) {
+  return (
+    <div
+      className="overflow-hidden rounded-[3px] border font-mono text-[8px] leading-[1.5]"
+      style={{ background: t.bg, borderColor: t.border, color: t.dim }}
+    >
+      <div
+        className="flex items-center gap-1.5 border-b px-1.5 py-[3px]"
+        style={{ borderColor: t.border, background: t.card }}
+      >
+        <span style={{ color: t.brand }}>▚</span>
+        <span style={{ color: t.fg }}>trenches</span>
+        <span className="ml-auto" style={{ color: t.accent }}>
+          21418045
+        </span>
+      </div>
+      <div className="px-1.5 py-1">
+        <div className="flex justify-between">
+          <span>ETH</span>
+          <span style={{ color: t.fg }}>1.284</span>
+        </div>
+        <div className="flex justify-between">
+          <span>PnL</span>
+          <span style={{ color: t.good }}>+0.44</span>
+        </div>
+        <div className="flex justify-between">
+          <span>sell</span>
+          <span style={{ color: t.bad }}>-0.08</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MockThemes() {
+  const [active, setActive] = useState(() => savedThemeId() ?? DEFAULT_THEME);
+  const [mode, setMode] = useState<"list" | "grid">("list");
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  const choose = (t: (typeof THEMES)[number]) => {
+    applyTheme(t);
+    saveTheme(t.id);
+    setActive(t.id);
+  };
+
+  // hjkl, the way the app's own lists move. The grid's row stride is measured
+  // off what was rendered rather than assumed — the column count is a
+  // responsive breakpoint, and a hardcoded number jumps wrong on every screen
+  // but one.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = document.activeElement;
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!"hjkl".includes(e.key)) return;
+
+      const cells = Array.from(
+        boxRef.current?.querySelectorAll<HTMLButtonElement>("button[data-id]") ?? [],
+      );
+      if (!cells.length) return;
+      // Only steer when this panel is the one on screen — the tour has other
+      // lists, and hijacking j/k from all of them would be worse than nothing.
+      const box = boxRef.current!.getBoundingClientRect();
+      if (box.bottom < 0 || box.top > innerHeight) return;
+
+      const cols = new Set(cells.map((c) => c.offsetLeft)).size || 1;
+      const at = Math.max(0, cells.findIndex((c) => c.dataset.id === active));
+      const step = { l: 1, h: -1, j: cols, k: -cols }[e.key] ?? 0;
+      if (!step) return;
+
+      e.preventDefault();
+      const next = Math.min(cells.length - 1, Math.max(0, at + step));
+      const t = THEMES[next];
+      if (!t) return;
+      choose(t);
+      cells[next]?.scrollIntoView({ block: "nearest" });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [active]);
+
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-3 p-5">
+      <div className="flex items-center justify-between gap-3 text-[12px]">
+        <span className="whitespace-nowrap text-muted-foreground">
+          Press <Keys combo="T" /> to open the theme picker
+        </span>
+        <span className="flex shrink-0 gap-1">
+          {(["list", "grid"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setMode(m)}
+              aria-pressed={mode === m}
+              className={`rounded-[3px] border px-2 py-[2px] text-[11px] capitalize transition-colors ${
+                mode === m
+                  ? "border-brand text-brand"
+                  : "border-border text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {m}
+            </button>
+          ))}
+        </span>
+      </div>
+
+      <div
+        ref={boxRef}
+        className={`no-scrollbar min-h-0 flex-1 overflow-y-auto rounded-sm border border-border ${
+          mode === "grid" ? "grid grid-cols-2 content-start gap-2 p-2 sm:grid-cols-3 lg:grid-cols-4" : ""
+        }`}
+      >
+        {THEMES.map((t) => {
+          const on = t.id === active;
+          return mode === "grid" ? (
+            <button
+              key={t.id}
+              type="button"
+              data-id={t.id}
+              onClick={() => choose(t)}
+              className={`flex flex-col gap-1 rounded-[3px] border p-1 text-left transition-colors ${
+                on ? "border-brand" : "border-transparent hover:border-border"
+              }`}
+            >
+              <ThemeCard t={t} />
+              <span
+                className={`truncate px-[2px] text-[10px] ${on ? "text-brand" : "text-muted-foreground"}`}
+              >
+                {t.name}
+              </span>
+            </button>
+          ) : (
+            <button
+              key={t.id}
+              type="button"
+              data-id={t.id}
+              onClick={() => choose(t)}
+              className={`flex w-full items-center gap-3 border-b border-border/50 px-4 py-[5px] text-left text-[12px] transition-colors last:border-0 ${
+                on
+                  ? "bg-foreground/[0.08] text-foreground"
+                  : "text-muted-foreground hover:bg-foreground/[0.06]"
+              }`}
+            >
+              <span className="w-3 shrink-0 text-brand">{on ? "›" : ""}</span>
+              <ThemeSwatches t={t} />
+              <span className="truncate">{t.name}</span>
+              <span className="ml-auto shrink-0 text-[10px] opacity-60">
+                {t.light ? "light" : "dark"}
+              </span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -723,37 +1372,12 @@ const FEATURES: {
   mock: React.ReactNode | "launches" | "wallets";
 }[] = [
   {
-    name: "Shortcuts",
-    id: "keys",
-    blurb: "Press [?] for help with keyboard shortcuts and settings.",
-    chrome: "trenches — shortcuts",
-    mock: (
-      <MockKeys keys={KEYS} />
-    ),
-  },
-  {
-    name: "Wallets",
-    id: "wallets",
-    blurb:
-      "Press [W] to switch wallets, with keys kept in a password-encrypted keystore on your own device.",
-    chrome: "trenches — wallets",
-    mock: "wallets",
-  },
-  {
-    name: "Pools",
-    id: "pool",
-    blurb:
-      "Press [p] to switch pools or add one by CA, with price, liquidity and your position on one screen.",
-    chrome: "trenches — pool",
-    mock: <PoolPanels />,
-  },
-  {
     name: "Chains",
     id: "venues",
     blurb: "Press [C] to change chain — Robinhood Chain and Solana, five venues, and the same keys on each.",
     chrome: "trenches — venues",
     mock: (
-      <MockVenues
+      <MockChainSelect
         groups={[
           {
             chain: "Robinhood Chain",
@@ -789,6 +1413,22 @@ const FEATURES: {
     ),
   },
   {
+    name: "Accounts",
+    id: "wallets",
+    blurb:
+      "Press [W] to switch accounts, with keys kept in a password-encrypted keystore on your own device.",
+    chrome: "trenches — accounts",
+    mock: "wallets",
+  },
+  {
+    name: "Pools",
+    id: "pool",
+    blurb:
+      "Press [p] to switch pools or add one by CA, with price, liquidity and your position on one screen.",
+    chrome: "trenches — pool",
+    mock: <PoolPanels />,
+  },
+  {
     name: "Trades",
     id: "tape",
     blurb:
@@ -809,12 +1449,28 @@ const FEATURES: {
     ),
   },
   {
+    name: "PnL",
+    id: "pnl",
+    blurb:
+      "Press [L] for the calendar — every day you traded, what it made in dollars, and the trades behind it.",
+    chrome: "trenches — pnl",
+    mock: <MockPnl />,
+  },
+  {
     name: "Trenches",
     id: "trenches",
     blurb:
       "Press [f] to catch pools as they are deployed, straight off the chain rather than an aggregator.",
     chrome: "trenches — live launches",
     mock: "launches",
+  },
+  {
+    name: "Themes",
+    id: "themes",
+    blurb:
+      "Press [T] to change theme — 39 of them, and the one you pick here follows you around this site.",
+    chrome: "trenches — themes",
+    mock: <MockThemes />,
   },
   {
     name: "Install",
@@ -830,6 +1486,15 @@ const FEATURES: {
         ]}
         note="Configuration lives in ~/.config/trenches/, cache and logs in ~/.trenches/. Press D in the app for the full docs, including wallet setup."
       />
+    ),
+  },
+  {
+    name: "Shortcuts",
+    id: "keys",
+    blurb: "Press [?] for help with keyboard shortcuts and settings.",
+    chrome: "trenches — shortcuts",
+    mock: (
+      <MockKeys keys={KEYS} />
     ),
   },
 ];
@@ -1203,10 +1868,64 @@ type Tour = ReturnType<typeof useTour>;
 
 /** The scrolling steps and the sticky panel. The index is in the sidebar. */
 function FeatureTour({ tour }: { tour: Tour }) {
+  // Below zero means the hero is on screen. Only the panel the reader is
+  // actually on runs its live tickers — the stack renders all of them, and
+  // eight simulated tapes would be eight timers for seven screens nobody is
+  // looking at.
   const { active, steps } = tour;
-  // Below zero means the hero is on screen; the panel shows the first step,
-  // ready for when the reader arrives.
-  const feature = FEATURES[Math.max(0, active)]!;
+  const panels = useRef<(HTMLDivElement | null)[]>([]);
+
+  // Depth, not a pile.
+  //
+  // Every layer painted its own shadow into the same 32px strip above the
+  // frame, so N layers meant N shadows in one place and the stack read as one
+  // very dark band. Two fixes, both driven off how far the NEXT panel has risen
+  // over this one:
+  //
+  //   - the shadow fades as a panel is covered, so only the arriving layer
+  //     contributes one;
+  //   - the covered panel scales down, drifts back and dims, so it reads as
+  //     receding rather than being buried.
+  //
+  // Written on a rAF-throttled scroll listener rather than a scroll-driven CSS
+  // animation: `animation-timeline: view()` is still uneven across browsers, and
+  // this has to be right on the first paint after a resize too.
+  useEffect(() => {
+    let raf = 0;
+
+    const update = () => {
+      raf = 0;
+      const vh = innerHeight || 1;
+      const els = panels.current;
+      for (let i = 0; i < els.length; i++) {
+        const el = els[i];
+        const inner = el?.firstElementChild as HTMLElement | undefined;
+        if (!el || !inner) continue;
+        const next = els[i + 1];
+        // 0 = nothing over this panel, 1 = fully covered by the next one.
+        const p = next ? Math.min(1, Math.max(0, 1 - next.getBoundingClientRect().top / vh)) : 0;
+        // Eased, so the recede happens mostly as the cover begins and then
+        // settles — a linear scale reads as a mechanical shrink.
+        const e = p * p * (3 - 2 * p);
+        inner.style.transform = `scale(${1 - 0.08 * e}) translateY(${-26 * e}px)`;
+        inner.style.filter = `brightness(${1 - 0.45 * e})`;
+        inner.style.setProperty("--layer-shadow", String(1 - e));
+      }
+    };
+
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    };
+
+    update();
+    addEventListener("scroll", onScroll, { passive: true });
+    addEventListener("resize", onScroll);
+    return () => {
+      removeEventListener("scroll", onScroll);
+      removeEventListener("resize", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
 
   return (
     <section id="features">
@@ -1244,25 +1963,90 @@ function FeatureTour({ tour }: { tour: Tour }) {
           ))}
         </div>
 
+        {/* One sticky panel PER feature, stacked.
+        
+            Every panel pins to the top of the viewport and the next one rides up
+            over it, so the screens layer instead of one panel swapping its
+            insides. The swap was a cut between two frames; this is continuous —
+            you can see the next screen arriving, and the one you just read stays
+            underneath rather than vanishing.
+        
+            They share this grid cell with the scroll steps opposite, which is
+            what gives the column its height and what the sidebar's index
+            observes. */}
         <div className="col-start-1 row-start-1 hidden lg:block">
-          {/* Pins for the whole scroll and fills the screen: at a third of the
-              viewport the panel read as a thumbnail, not a dashboard. */}
-          <div className="sticky top-0 flex h-svh flex-col justify-center py-8">
-            <div key={active} className="step-in h-full">
-              <TerminalPreview title={feature.chrome} src={feature.src} flush fill>
-                {feature.mock === "launches" ? (
-                  <LaunchList live />
-                ) : feature.mock === "wallets" ? (
-                  <WalletList live />
-                ) : (
-                  feature.mock
-                )}
-              </TerminalPreview>
+          {FEATURES.map((f, i) => (
+            <div
+              key={f.name}
+              ref={(el) => {
+                panels.current[i] = el;
+              }}
+              // Later panels must paint over earlier ones — without the rising
+              // z-index the first one drawn wins and nothing appears to move.
+              style={{ zIndex: i + 1 }}
+              className="sticky top-0 flex h-svh flex-col justify-center py-8"
+            >
+              {/* Opaque, and the reason the layering reads at all: a
+                  transparent panel would show the stack piling up behind it. */}
+              <div className="layer h-full bg-background">
+                <TerminalPreview title={f.chrome} src={f.src} flush fill>
+                  {f.mock === "launches" ? (
+                    <LaunchList live={i === active} />
+                  ) : f.mock === "wallets" ? (
+                    <WalletList live={i === active} />
+                  ) : (
+                    f.mock
+                  )}
+                </TerminalPreview>
+              </div>
             </div>
-          </div>
+          ))}
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * The board, between the tour and the footer.
+ *
+ * A trading floor's ticker, which is the one place a dot-matrix display is not
+ * decoration — it is what this product is a terminal for. Sits where the tour
+ * ends so the last thing before the footer is the pitch, moving.
+ */
+function LedBand({
+  items,
+  label,
+  height = 64,
+  dotSize = 5,
+  dotQuantity = 9,
+  className = "border-y border-border bg-card/40 py-6",
+}: {
+  items: string[];
+  /** The same message as words, for anything that reads rather than looks. */
+  label: string;
+  /** Glyph height in CSS pixels — the board is this tall. */
+  height?: number;
+  dotSize?: number;
+  dotQuantity?: number;
+  className?: string;
+}) {
+  return (
+    <div className={className}>
+      <div style={{ height }} className="w-full">
+        <LedTicker
+          items={items}
+          separator="★"
+          speed={26}
+          textSize={height}
+          dotSize={dotSize}
+          dotQuantity={dotQuantity}
+          spread={1}
+        />
+      </div>
+      {/* The canvas is `aria-hidden` — it is pixels, not text. */}
+      <p className="sr-only">{label}</p>
+    </div>
   );
 }
 
@@ -1306,6 +2090,24 @@ function Gutters() {
   );
 }
 
+/**
+ * Text with a sheen sweeping across it.
+ *
+ * A bright copy of the same string sits over the base, masked to a band that
+ * travels left to right — so the label catches the light instead of blinking.
+ * The second copy is `aria-hidden`, or a screen reader announces the word twice.
+ */
+function Shiny({ children }: { children: string }) {
+  return (
+    <span className="shiny">
+      <span>{children}</span>
+      <span className="shiny-sheen" aria-hidden="true">
+        {children}
+      </span>
+    </span>
+  );
+}
+
 /** Desktop: a persistent rail. Everything global lives here, not in a bar. */
 function SidebarNav({ tour }: { tour: Tour }) {
   const { active, goTo } = tour;
@@ -1332,9 +2134,6 @@ function SidebarNav({ tour }: { tour: Tour }) {
         </a>
 
         <div>
-          <div className="mb-3 px-6 text-[11px] tracking-[0.5px] text-brand uppercase">
-            Features
-          </div>
           <div className="relative">
             <span
               aria-hidden="true"
@@ -1375,7 +2174,7 @@ function SidebarNav({ tour }: { tour: Tour }) {
         href="#install"
         className="mx-6 inline-flex h-9 items-center justify-center self-start rounded-sm border border-border px-4 text-sm transition-colors hover:border-brand hover:text-brand"
       >
-        Install
+        <Shiny>Install</Shiny>
       </a>
     </nav>
   );
@@ -1436,6 +2235,9 @@ function MobileHeader({
 /** Three-way theme control: follow the OS, or override it either way. */
 function ThemeToggle() {
   const [mode, setMode] = useState<"system" | "light" | "dark">("system");
+  // A palette from /themes owns the page's colours AND its light/dark class, so
+  // this switch stands down while one is active rather than half-overriding it.
+  const [themed, setThemed] = useState(false);
 
   useEffect(() => {
     let saved: string | null = null;
@@ -1443,9 +2245,11 @@ function ThemeToggle() {
       saved = localStorage.getItem("theme");
     } catch {}
     if (saved === "light" || saved === "dark") setMode(saved);
+    setThemed(savedThemeId() !== null);
   }, []);
 
   useEffect(() => {
+    if (themed) return;
     const dark =
       mode === "dark" ||
       (mode === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
@@ -1454,7 +2258,16 @@ function ThemeToggle() {
       if (mode === "system") localStorage.removeItem("theme");
       else localStorage.setItem("theme", mode);
     } catch {}
-  }, [mode]);
+  }, [mode, themed]);
+
+  // Picking here means picking the default look — so the palette goes.
+  const pick = (key: "system" | "light" | "dark") => {
+    if (themed) {
+      clearTheme();
+      setThemed(false);
+    }
+    setMode(key);
+  };
 
   const opts = [
     { key: "system", icon: Monitor, label: "System theme" },
@@ -1470,10 +2283,12 @@ function ThemeToggle() {
           key={key}
           type="button"
           aria-label={label}
-          aria-pressed={mode === key}
-          onClick={() => setMode(key)}
+          aria-pressed={!themed && mode === key}
+          onClick={() => pick(key)}
           className={`flex size-7 items-center justify-center rounded-sm transition-colors ${
-            mode === key ? "bg-foreground/10 text-foreground" : "text-muted-foreground hover:text-foreground"
+            !themed && mode === key
+              ? "bg-foreground/10 text-foreground"
+              : "text-muted-foreground hover:text-foreground"
           }`}
         >
           <Icon className="size-4" />
@@ -1495,7 +2310,7 @@ const FOOTER_COLS: { title: string; links: { label: string; href: string; ext?: 
   {
     title: "Docs",
     links: [
-      { label: "Wallets", href: "#wallets" },
+      { label: "Accounts", href: "#wallets" },
       { label: "Pools", href: "#pool" },
       { label: "Trades", href: "#tape" },
     ],
@@ -1571,6 +2386,7 @@ export function SiteFooter() {
 export function App() {
   const [menu, setMenu] = useState(false);
   const [help, setHelp] = useState(false);
+  const [themeMenu, setThemeMenu] = useState(false);
   const tour = useTour();
 
   useEffect(() => {
@@ -1580,6 +2396,12 @@ export function App() {
       if (e.key === "?") {
         e.preventDefault();
         setHelp((v) => !v);
+        return;
+      }
+      // `T` is the theme picker, the same key it is in the app.
+      if (e.key === "T") {
+        e.preventDefault();
+        setThemeMenu((v) => !v);
         return;
       }
       // `x` dumps the position, the same key it is in the app. `b` and `s`
@@ -1602,7 +2424,9 @@ export function App() {
   return (
     <div className="mx-auto flex min-h-svh w-full max-w-[1388px] flex-col lg:flex-row">
       <Gutters />
+      <Cursor />
       <ShortcutsOverlay open={help} onClose={() => setHelp(false)} />
+      <ThemeMenu open={themeMenu} onClose={() => setThemeMenu(false)} />
       <MobileHeader menu={menu} setMenu={setMenu} goTo={tour.goTo} />
       <SidebarNav tour={tour} />
 
@@ -1620,12 +2444,13 @@ export function App() {
 
           <div className="shell shell-pad relative z-[6] grid flex-1 grid-cols-1 items-stretch lg:grid-cols-[0.95fr_1.05fr] lg:gap-10">
             <div className="relative z-10 flex flex-col justify-end py-16 lg:pt-10 lg:pb-14">
-              <div className="lg:bg-[linear-gradient(to_right,var(--background)_0%,var(--background)_74%,transparent_100%)] lg:py-4">
-              <Reveal>
-                <h1 className="m-0 max-w-[640px] text-[clamp(34px,4.6vw,56px)] leading-[1.04]">
-                  Trade the trenches <span className="text-brand">from your terminal.</span>
-                </h1>
-              </Reveal>
+              <div className="lg:w-max lg:max-w-[62vw] lg:bg-[linear-gradient(to_right,var(--background)_0%,var(--background)_84%,transparent_100%)] lg:py-4 lg:pr-10">
+              <h1 className="m-0 max-w-[640px] text-[clamp(34px,4.6vw,50px)] leading-[1.04] lg:max-w-none">
+                <SplitText label="Trade the trenches from your terminal.">
+                  <span className="block lg:whitespace-nowrap">Trade the trenches</span>
+                  <span className="block text-brand lg:whitespace-nowrap">from your terminal.</span>
+                </SplitText>
+              </h1>
               <Reveal delay={160} className="mt-8 flex flex-wrap items-center gap-2.5">
                 <a
                   href="#install"
@@ -1640,19 +2465,50 @@ export function App() {
                   See the shortcuts
                 </a>
               </Reveal>
-              <Reveal delay={240}>
-                <p className="mt-9 max-w-[56ch] border-l-2 border-brand py-0.5 pl-4 text-[0.95rem] text-muted-foreground">
-                  Start trading memecoins like a bot. Trade fast, trade
-                  like a bot — press <TradeKey k="b" side="buy" /> to buy,{" "}
-                  <TradeKey k="s" side="sell" /> to sell.
-                </p>
-                </Reveal>
+              <p className="mt-9 max-w-[56ch] border-l-2 border-brand py-0.5 pl-4 text-[0.95rem] text-muted-foreground">
+                <SplitText
+                  delay={520}
+                  step={7}
+                  label="Start trading memecoins like a bot. Trade fast, trade like a bot — press b to buy, s to sell."
+                >
+                  {"Start trading memecoins like a bot. Trade fast, trade like a bot — press "}
+                  <TradeKey k="b" side="buy" />
+                  {" to buy, "}
+                  <TradeKey k="s" side="sell" />
+                  {" to sell."}
+                </SplitText>
+              </p>
               </div>
             </div>
 
             <Reveal
               delay={120}
-              className="relative z-0 self-center pt-2 pb-12 lg:h-[58vh] lg:min-h-[400px] lg:w-[132%] lg:-translate-x-[14%] xl:h-[74vh] xl:min-h-[560px] xl:w-[168%] xl:-translate-x-[26%]"
+              // Grown to roughly eight tenths of the content measure.
+              //
+              // Done with the panel's OWN width and offset rather than by
+              // giving its grid track a bigger share — the track also sets
+              // where the copy column starts, and widening it last time just
+              // moved the headline right without making the screenshot bigger.
+              //
+              // The two numbers work together and pull opposite ways: width
+              // grows the panel, and the left offset decides whether that
+              // growth eats the headline or runs off the right edge. The offset
+              // is tuned to hold the LEFT edge roughly where it was, so the
+              // extra width all goes rightward into space the panel already
+              // bleeds into, instead of sliding over the copy.
+              // Short, wide, sitting in the lower two thirds: left edge about
+              // where the headline's first word ends, right edge spilling past
+              // the gutter rule.
+              //
+              // Three numbers, and they only work together. Height is tuned
+              // apart from width because the same growth applied vertically
+              // pushes the panel past the fold and squashes the copy under it.
+              // `self-end` plus the bottom margin is what drops it down the
+              // row. The offset and the width set the two edges between them,
+              // and neither can be tuned alone: the offset is a percentage of
+              // the element's OWN width, so widening the panel also drags its
+              // left edge further left unless the offset comes down to match.
+              className="relative z-0 self-center pt-2 pb-12 lg:mb-[7vh] lg:h-[56vh] lg:min-h-[390px] lg:w-[168%] lg:-translate-x-[30%] lg:self-end xl:mb-[8vh] xl:h-[63vh] xl:min-h-[460px] xl:w-[224%] xl:-translate-x-[52%]"
             >
               <div className="hero-tilt h-full">
                 <TerminalPreview float fill />
@@ -1664,6 +2520,19 @@ export function App() {
         </section>
 
         <FeatureTour tour={tour} />
+
+        <LedBand
+          items={[
+            "BE THE FIRST TRADE",
+            "TRADE LIKE A BOT",
+            "PRESS B TO BUY",
+            "PRESS S TO SELL",
+            "TRENCHES.SH",
+          ]}
+          label="Be the first trade. Trade like a bot. Press B to buy, S to sell."
+          height={120}
+          dotSize={9}
+        />
 
         <SiteFooter />
       </main>

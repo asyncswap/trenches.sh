@@ -7,13 +7,11 @@
  * references are rewritten from relative to absolute — a copy living one
  * directory down would otherwise look for its bundle in that directory.
  */
-const SLUGS = ["terms", "privacy", "license"];
+const abs = async (file: string) => (await Bun.file(file).text()).replaceAll('="./', '="/');
 
-const legal = await Bun.file("dist/legal.html").text();
-const html = legal.replaceAll('="./', '="/');
-
-for (const slug of SLUGS) {
-  await Bun.write(`dist/${slug}/index.html`, html);
+const legal = await abs("dist/legal.html");
+for (const slug of ["terms", "privacy", "license"]) {
+  await Bun.write(`dist/${slug}/index.html`, legal);
   console.log(`  dist/${slug}/index.html`);
 }
 
