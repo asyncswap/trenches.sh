@@ -1,0 +1,267 @@
+@import "../styles/globals.css";
+
+/* `clip`, not `hidden`: it stops the tilted hero panel from creating a
+ * horizontal scrollbar when it crosses the content boundary, WITHOUT turning
+ * the page into a scroll container (which would break `position: sticky`). */
+html,
+body {
+  overflow-x: clip;
+}
+
+/* No page scrollbar. The gutter rules mark the measure, and a scrollbar
+ * appearing over them breaks that line — the page still scrolls exactly as
+ * before, the track is just not painted. */
+html {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* legacy Edge */
+}
+
+html::-webkit-scrollbar {
+  display: none; /* WebKit */
+}
+
+@layer base {
+  :root {
+    /* Mono everywhere by default — this is a terminal product, and a UI sans
+     * body would undercut the whole thing. Headings opt into the pixel face. */
+    @apply font-mono;
+  }
+
+  body {
+    @apply min-w-[320px] min-h-screen relative m-0 bg-background text-foreground antialiased;
+    font-size: 15px;
+    line-height: 1.65;
+  }
+
+  h1,
+  h2,
+  h3,
+  .display {
+    @apply font-display font-normal text-foreground;
+    /* Pixel faces carry their own sidebearings, so the browser's default word
+     * gap reads as a hole. Same correction the TUI's headers use. */
+    word-spacing: -0.22em;
+  }
+}
+
+/* Reveal on scroll. A transition rather than an animation, deliberately: the
+ * hidden state lives in CSS, and `prefers-reduced-motion` below strips
+ * animations with `!important` — which would leave animation-hidden content
+ * stuck at zero opacity forever. A transition just snaps to the shown state. */
+.reveal {
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 520ms ease,
+    transform 520ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.reveal[data-shown="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+/* The panel's contents change as you scroll; the window frame does not. Slow
+ * and softly eased — this is a dissolve between screens, not a UI element
+ * snapping into place. Reduced-motion strips it below. */
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.step-in {
+  /* Expo-out over nearly a second: most of the travel happens immediately, then
+   * it settles slowly into place. A longer duration on a linear-ish curve would
+   * just feel sluggish — the deceleration is what reads as smooth. */
+  animation: step-in 3000ms cubic-bezier(0.08, 1, 0.28, 1) both;
+}
+
+/* Marquee: one track holding the list TWICE, translated by exactly half its
+ * width. At -50% the second copy sits precisely where the first began, so the
+ * loop point is invisible without measuring anything in JS. */
+.marquee {
+  overflow: hidden;
+  /* Fade both edges so items enter and leave instead of being guillotined. */
+  mask-image: linear-gradient(to right, transparent, black 4%, black 96%, transparent);
+}
+
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marquee 42s linear infinite;
+}
+
+/* Hovering to read a name should not be a chase. */
+.marquee:hover .marquee-track {
+  animation-play-state: paused;
+}
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* One measure for the whole page. Section backgrounds, borders and the marquee
+ * band still run edge to edge; the CONTENT inside them lines up on this shell,
+ * so nothing drifts to the far corners of a wide display. */
+.shell {
+  width: 100%;
+  /* One number governs the whole page. The nav, hero, marquee, tour and every
+   * section below share it, so nothing sits at a different measure. */
+  max-width: 1152px;
+  margin-inline: auto;
+  /* No padding here on purpose: the gutter rules are drawn on THIS box, so
+   * anything padded at the shell level would sit outside its own line. Inner
+   * padding belongs to the content (`.shell-pad`). */
+}
+
+/* The standard breathing room inside the rules. */
+.shell-pad {
+  padding-inline: 32px;
+}
+
+/* Scroll snapping — `proximity`, not `mandatory`: a section settles to the top
+ * when you scroll near it, and otherwise you scroll freely. Mandatory pulled at
+ * every wheel tick, which is the difference between a page that guides you and
+ * one that grabs you.
+ *
+ * `scroll-snap-stop` is deliberately absent: forcing a stop at every section
+ * meant a long flick could never cross more than one. Above lg only, where the
+ * sections are a full viewport tall. */
+@media (min-width: 1024px) {
+  html {
+    scroll-snap-type: y proximity;
+  }
+
+  .snap-section {
+    scroll-snap-align: start;
+    /* Clear the sticky header, so a snapped section starts below it. */
+    scroll-margin-top: 3.5rem;
+  }
+}
+
+/* Anchor links land below the header rather than under it. */
+:target {
+  scroll-margin-top: 4rem;
+}
+
+/* A figure that just changed. The brief colour lift is what makes a number
+ * read as "ticked" rather than "different from last time you looked". */
+@keyframes stat-tick {
+  0% {
+    color: var(--brand);
+    transform: translateY(-2px);
+  }
+  100% {
+    color: var(--foreground);
+    transform: none;
+  }
+}
+
+.stat-tick {
+  animation: stat-tick 700ms ease-out;
+}
+
+/* A trade arriving on the tape. Only new rows animate: the element is new, so
+ * the animation runs once as it is inserted, and the rows below simply shift. */
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.tape-row {
+  animation: row-in 380ms ease-out both;
+}
+
+/* The hero panel: tilted in 3D and pushed left so it slides UNDER the copy,
+ * which buys back the part that was spilling off the right edge.
+ *
+ * Desktop only. The offsets that make the tilt work (152% width, pushed left,
+ * rotated about its left edge) are all `lg:` utilities; leaving the ROTATION
+ * unscoped meant a phone got the turn without the layout that framed it — a
+ * panel lying diagonally across the page.
+ */
+@media (min-width: 1024px) {
+  .hero-tilt {
+    /* The resting pose. A real declaration, not just a keyframe, so that
+     * `prefers-reduced-motion` — which kills the animation — leaves the panel
+     * tilted rather than flat. */
+    transform: perspective(1800px) rotateY(-12deg) rotateX(3deg);
+    transform-origin: left center;
+    will-change: transform;
+    /* Always drifting, slowly. A panel that only moves on hover looks broken
+     * until you touch it. */
+    animation: sway 9s ease-in-out infinite;
+  }
+
+  .hero-tilt {
+    transition: filter 400ms ease;
+  }
+
+  .hero-tilt:hover {
+    filter: brightness(1.07);
+  }
+}
+
+@keyframes sway {
+  0%,
+  100% {
+    transform: perspective(1800px) rotateY(-12deg) rotateX(3deg) translateY(0);
+  }
+  50% {
+    transform: perspective(1800px) rotateY(-8deg) rotateX(1deg) translateY(-14px);
+  }
+}
+
+/* Scanlines, scoped to the hero rather than the whole page: as a background it
+ * is texture, but behind body copy it is just noise. */
+.scanlines {
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0 5px,
+    color-mix(in srgb, var(--color-foreground) 3.5%, transparent) 5px,
+    color-mix(in srgb, var(--color-foreground) 3.5%, transparent) 6px
+  );
+}
+
+/* The accent wash behind the preview. Clipped to a wedge so it reads as light
+ * falling across the panel, not a rectangle someone forgot to crop. */
+.hero-glow {
+  clip-path: polygon(0 0, 100% 0, 100% 72%, 0 100%);
+  background:
+    radial-gradient(at 78% 12%, color-mix(in srgb, var(--brand) 42%, transparent) 0%, transparent 52%),
+    radial-gradient(at 30% 30%, color-mix(in srgb, var(--brand) 18%, transparent) 0%, transparent 58%),
+    radial-gradient(at 92% 62%, color-mix(in srgb, var(--brand) 28%, transparent) 0%, transparent 55%);
+}
+
+@media (prefers-reduced-motion) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+  }
+}
