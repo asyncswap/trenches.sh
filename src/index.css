@@ -267,9 +267,26 @@ html::-webkit-scrollbar {
    * padding belongs to the content (`.shell-pad`). */
 }
 
-/* The standard breathing room inside the rules. */
+/* The standard breathing room inside the rules.
+ *
+ * Narrower on small screens. Thirty-two points either side of a 375px phone is
+ * seventeen per cent of the width spent on nothing, and the measure is already
+ * short enough there — the padding should keep the content off the edge, not
+ * compete with it for room. */
 .shell-pad {
-  padding-inline: 32px;
+  padding-inline: 20px;
+}
+
+@media (min-width: 640px) {
+  .shell-pad {
+    padding-inline: 24px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .shell-pad {
+    padding-inline: 32px;
+  }
 }
 
 /* Scroll snapping — `proximity`, not `mandatory`: a section settles to the top

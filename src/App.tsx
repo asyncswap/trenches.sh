@@ -2141,7 +2141,7 @@ function LedBand({
 function ProtocolMarquee() {
   return (
     <div className="shell flex items-stretch border-y border-border">
-      <span className="z-[1] flex shrink-0 items-center whitespace-nowrap border-r border-border bg-background py-2 pr-[22px] pl-8 text-[11px] tracking-[0.1em] text-muted-foreground uppercase">
+      <span className="z-[1] flex shrink-0 items-center whitespace-nowrap border-r border-border bg-background py-2 pr-[22px] pl-5 text-[11px] sm:pl-6 lg:pl-8 tracking-[0.1em] text-muted-foreground uppercase">
         Supported protocols
       </span>
       <div className="marquee flex-1">
@@ -2777,12 +2777,13 @@ export function App() {
                 it: the copy is what the band is captioning, so the gap between
                 them should read as a join, not as empty space.
 
-                Flush with the gutter rule, not inset from it. The shell's 32px
-                of inner padding is right for body copy; the hero is the one
-                place where the line and the first letter should agree, so this
-                column steps back out of it. Desktop only — below lg there is no
-                rule to line up with and the padding is just breathing room. */}
-            <div className="relative z-10 col-start-1 row-start-1 flex flex-col justify-end pt-2 pb-10 lg:col-auto lg:row-auto lg:-ml-8 lg:pt-10 lg:pb-5">
+                Left edge matches the band below it. "Supported protocols" sits
+                at pl-8 and the shell's inner padding is the same 32px, so the
+                hero lines up with it by leaving that padding alone. Pulling the
+                column out to the rule itself put the headline 32px left of the
+                caption underneath, which reads as a mistake rather than as
+                deliberate. */}
+            <div className="relative z-10 col-start-1 row-start-1 flex flex-col justify-end pt-2 pb-10 lg:col-auto lg:row-auto lg:pt-10 lg:pb-5">
               <div className="bg-[linear-gradient(to_top,var(--background)_0%,var(--background)_72%,transparent_100%)] pt-16 lg:w-max lg:max-w-[62vw] lg:bg-[linear-gradient(to_right,var(--background)_0%,var(--background)_84%,transparent_100%)] lg:pt-0 lg:py-4">
               <h1 className="m-0 max-w-[640px] text-[clamp(34px,4.6vw,50px)] leading-[1.04] lg:max-w-none">
                 {/* Three lines, broken here rather than left to the browser:
