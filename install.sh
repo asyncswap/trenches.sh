@@ -23,6 +23,41 @@ BIN_DIR="${TRENCHES_BIN_DIR:-$HOME/.local/bin}"
 BIN="trenches"
 
 say() { printf '%s\n' "$*"; }
+
+# Colour, only where it will land.
+#
+# A terminal that is not a TTY is a pipe or a CI log, and escape codes there are
+# noise in someone's build output. NO_COLOR is honoured because it is the one
+# convention people actually set. Everything degrades to plain text.
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != "dumb" ]; then
+  AMBER=$(printf '\033[38;5;215m')
+  DIM=$(printf '\033[38;5;244m')
+  OFF=$(printf '\033[0m')
+else
+  AMBER=""
+  DIM=""
+  OFF=""
+fi
+
+# A step, stamped.
+#
+# Installing a binary that will hold keys is not a moment to be vague about what
+# happened when — if it hangs, the stamps say on which step, and a pasted log
+# says it to us too. Prose keeps out of it: only the things that DID something
+# are stamped, so the timestamps mark progress rather than decorate paragraphs.
+step() { printf '  %s[%s]%s %s\n' "$DIM" "$(date +%H:%M:%S)" "$OFF" "$*"; }
+
+# The mark from the favicon — two pixel bars, the same shape the app wears in
+# its own header. Blocks rather than art: it is legible in any font that has
+# U+2588, which is every font a terminal ships with.
+banner() {
+  printf '\n'
+  printf '  %s█████%s\n' "$AMBER" "$OFF"
+  printf '  %s█████%s      %sT R E N C H E S . S H%s\n' "$AMBER" "$OFF" "$AMBER" "$OFF"
+  printf '       %s█████%s   %sa terminal bot for memecoins%s\n' "$AMBER" "$OFF" "$DIM" "$OFF"
+  printf '       %s█████%s\n' "$AMBER" "$OFF"
+  printf '\n'
+}
 die() {
   printf '\n  %s\n\n' "$*" >&2
   exit 1
@@ -75,8 +110,8 @@ else
   api="https://api.github.com/repos/$REPO/releases/tags/$VERSION"
 fi
 
-say ""
-say "  Trenches — looking for $target"
+banner
+step "Looking for $target"
 
 # The tag, pulled out of the API response without jq: grepping a JSON field is
 # crude, but jq is not on a fresh machine and requiring it would defeat the
@@ -101,7 +136,7 @@ tmp="$(mktemp -d 2>/dev/null || mktemp -d -t trenches)"
 # Cleaned up whether this succeeds, fails, or is interrupted.
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
-say "  Downloading $tag"
+step "Downloading $tag"
 download "$url" "$tmp/$asset" 2>/dev/null ||
   die "No $asset in $tag. Open an issue at https://github.com/$REPO/issues"
 
@@ -122,7 +157,7 @@ if download "https://github.com/$REPO/releases/download/$tag/SHA256SUMS" "$tmp/S
     if [ -n "$want" ] && [ "$sum" != "$want" ]; then
       die "Checksum mismatch for $asset. Not installing. Please report this at https://github.com/$REPO/issues"
     fi
-    [ -n "$want" ] && say "  Checksum ok"
+    [ -n "$want" ] && step "Checksum ok"
   fi
 fi
 
@@ -138,7 +173,7 @@ chmod +x "$BIN_DIR/.$BIN.new"
 mv "$BIN_DIR/.$BIN.new" "$BIN_DIR/$BIN"
 
 say ""
-say "  Installed $tag to $BIN_DIR/$BIN"
+step "Installed $tag to $BIN_DIR/$BIN"
 
 # Write the config and state directories now, so a fresh machine has both before
 # the app is first opened. The binary does it — the starter config has exactly
