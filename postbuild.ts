@@ -45,6 +45,11 @@ console.log("  dist/_headers");
 await Bun.write("dist/config.schema.json", Bun.file("config.schema.json"));
 console.log("  dist/config.schema.json");
 
+// Setup notes for assistants, at the conventional path. Same reason the schema
+// is served: the useful thing is a URL something else can fetch.
+await Bun.write("dist/llms.txt", Bun.file("llms.txt"));
+console.log("  dist/llms.txt");
+
 // The installer, at the path the site tells people to curl.
 //
 // The landing page offers `curl -fsSL https://trenches.sh/install | sh` as a

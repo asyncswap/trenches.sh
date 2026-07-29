@@ -1386,7 +1386,7 @@ function MockInstall({ cmd, note, tbd }: { cmd: string; note: string; tbd?: bool
         <p className="mb-2 text-center text-[11px] text-muted-foreground">
           It writes a starter <code className="text-foreground">config.json</code> — yours to edit:
         </p>
-        <pre className="m-0 max-h-[190px] overflow-auto rounded-sm border border-border bg-background/60 p-3 text-left text-[11px] leading-relaxed text-muted-foreground">
+        <pre className="no-scrollbar m-0 max-h-[190px] overflow-auto rounded-sm border border-border bg-background/60 p-3 text-left text-[11px] leading-relaxed text-muted-foreground">
           <code>{EXAMPLE_CONFIG}</code>
         </pre>
         <p className="mt-2 text-center text-[11px] text-muted-foreground">
@@ -2373,7 +2373,7 @@ function MobileHeader({
           </button>
         </div>
         {menu && (
-          <nav id="mobile-nav" className="max-h-[70svh] overflow-y-auto border-t border-border bg-background">
+          <nav id="mobile-nav" className="no-scrollbar max-h-[70svh] overflow-y-auto border-t border-border bg-background">
             {FEATURES.map((f, i) => (
               <button
                 key={f.name}
@@ -2474,6 +2474,9 @@ const FOOTER_COLS: { title: string; links: { label: string; href: string; ext?: 
   {
     title: "Docs",
     links: [
+      // Configuration is documentation, not a legal notice — it was filed with
+      // the terms, which is where nobody looks for setup instructions.
+      { label: "Configuration", href: "/config" },
       { label: "Accounts", href: "#wallets" },
       { label: "Pools", href: "#pool" },
       { label: "Trades", href: "#tape" },
@@ -2489,7 +2492,6 @@ const FOOTER_COLS: { title: string; links: { label: string; href: string; ext?: 
   {
     title: "Legal",
     links: [
-      { label: "Configuration", href: "/config" },
       { label: "Terms", href: "/terms" },
       { label: "Privacy", href: "/privacy" },
       { label: "Licence", href: "/license" },

@@ -20,6 +20,12 @@ const server = serve({
 
     // Extensionless legal pages, all served by one document that picks its
     // content from the path.
+    // For assistants helping someone install and configure this. Markdown at a
+    // conventional path, so it can be fetched without scraping the site.
+    "/llms.txt": new Response(Bun.file("llms.txt"), {
+      headers: { "content-type": "text/plain; charset=utf-8" },
+    }),
+
     "/config": legal,
     "/terms": legal,
     "/privacy": legal,

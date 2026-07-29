@@ -419,6 +419,15 @@ html::-webkit-scrollbar {
   padding: 14px 16px;
   margin: 0 0 1.25rem;
   overflow-x: auto;
+  /* Scrolls, without drawing the bar. A bright system scrollbar under a code
+     block is the loudest thing on the page and it is chrome, not content — the
+     block still scrolls by wheel, trackpad, touch and keyboard. */
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* old Edge */
+}
+
+.legal pre::-webkit-scrollbar {
+  display: none;
 }
 
 .legal pre code {

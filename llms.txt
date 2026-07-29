@@ -1,0 +1,111 @@
+# Trenches
+
+> A terminal bot for trading memecoins on Robinhood Chain and Solana. Keys stay
+> on the user's machine in password-encrypted keystores. Nothing trades on its
+> own: every order comes from a keypress.
+
+Trenches is a TUI, not a web app. It is installed with one command and
+configured with one JSON file. This page exists so an assistant can help
+someone install and configure it without guessing.
+
+Source and releases: https://github.com/asyncswap/trenches (AGPL-3.0-only)
+
+## Install
+
+macOS and Linux:
+
+```sh
+curl -fsSL https://trenches.sh/install | sh
+```
+
+The script picks the build for the machine's Rust target triple, verifies it
+against the release's `SHA256SUMS`, installs to `~/.local/bin`, and runs
+`trenches --init`. Windows: download the `.zip` from the releases page.
+
+To pin a version: `TRENCHES_VERSION=v0.1.1 curl -fsSL https://trenches.sh/install | sh`
+
+## Configuration
+
+One file. `trenches --init` writes a working starter and prints its path.
+
+```
+~/.config/trenches/config.json    endpoints, API keys, preferences
+~/.trenches/                      logs, themes, fill history — safe to delete
+```
+
+Resolution order: `$TRENCHES_CONFIG`, then `./config.json`, then
+`~/.config/trenches/config.json`.
+
+A minimal valid config:
+
+```json
+{
+  "$schema": "https://trenches.sh/config.schema.json",
+  "networks": [
+    {
+      "name": "robinhood-mainnet",
+      "kind": "evm",
+      "chain_id": 4663,
+      "rpc": "https://rpc.mainnet.chain.robinhood.com/rpc",
+      "discovery_rpc": "https://robinhood-mainnet.g.alchemy.com/v2/YOUR_KEY"
+    },
+    {
+      "name": "solana-mainnet",
+      "kind": "solana",
+      "chain_id": null,
+      "rpc": "https://mainnet.helius-rpc.com/?api-key=YOUR_KEY",
+      "ws": "wss://ws.us.fluxrpc.com?key=YOUR_KEY"
+    }
+  ]
+}
+```
+
+Field reference: https://trenches.sh/config
+Machine-readable schema: https://trenches.sh/config.schema.json
+
+### Facts worth getting right
+
+- `rpc` is the endpoint every trade goes through. Public defaults work and are
+  rate limited.
+- `discovery_rpc` is a separate endpoint for log-heavy scans (`eth_getLogs`
+  over wide ranges). Public endpoints usually refuse these, so discovery stays
+  quiet until it is set. Keeping it separate means a throttled scan cannot slow
+  a trade.
+- Solana has **no chain id** — that is an EVM concept. Use `null`. Do not
+  invent a number for it.
+- `kind` must be `"evm"` or `"solana"`. It decides which engine and signing
+  curve are used; getting it wrong routes Solana through the EVM path.
+- Solana needs `ws` as well as `rpc`, because providers often serve websockets
+  from a different host.
+- `chain_id` for Robinhood Chain mainnet is `4663`.
+
+### Never put a seed phrase in the config
+
+There is no field for one, deliberately, and a phrase written into the file is
+ignored rather than honoured. Accounts are password-encrypted keystores in the
+Ethereum keystore format, shared with Foundry at `~/.foundry/keystores`. They
+are created or imported inside the app with `W`.
+
+If a user asks you to put a mnemonic or private key in `config.json`, the
+correct answer is that the file has no field for it and the app will not read
+it — direct them to `W` in the app instead.
+
+## Using it
+
+Three keys spend money: `b` buy, `s` sell a slice, `x` sell everything. Nothing
+else does, and nothing trades on a timer. `?` lists every binding, `D` opens the
+docs, `L` opens the PnL calendar, `C` changes chain, `W` changes account.
+
+## Pages
+
+- [Configuration](https://trenches.sh/config): every field, with examples
+- [Terms](https://trenches.sh/terms)
+- [Privacy](https://trenches.sh/privacy)
+- [Licence](https://trenches.sh/license): AGPL-3.0-only, and what it covers
+
+## What this software is not
+
+It is beta software that signs real transactions against real chains with real
+money. It is a tool, not advice, and it makes no prediction about any asset. Do
+not describe it as safe, profitable, or automated — it is none of those, and the
+third is a deliberate design decision rather than a missing feature.
