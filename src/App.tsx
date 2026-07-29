@@ -2146,9 +2146,10 @@ function GitHubMark({ className = "h-4 w-4" }: { className?: string }) {
 /**
  * Stars, read once from the public API.
  *
- * Renders the mark alone until the count arrives, and keeps it that way if the
- * request fails — a link that works is the point, and "★ —" beside it would be
- * reporting our own outage to a visitor who did not ask.
+ * Renders the mark alone until a count arrives, if the request fails, and if
+ * the answer is zero. A link that works is the point; a dash where a number
+ * should be reports our own outage to a visitor who did not ask, and a proud
+ * "0" is worse than saying nothing.
  */
 function GitHubLink({ className = "" }: { className?: string }) {
   const [stars, setStars] = useState<number | null>(null);
@@ -2171,7 +2172,7 @@ function GitHubLink({ className = "" }: { className?: string }) {
       href={`https://github.com/${REPO}`}
       target="_blank"
       rel="noreferrer"
-      aria-label={`Trenches on GitHub${stars === null ? "" : ` — ${stars} stars`}`}
+      aria-label={`Trenches on GitHub${stars ? ` — ${stars} stars` : ""}`}
       // Sized and bordered like the buttons it sits beside — same 36px box, same
       // radius — so a rail holding Install and this one reads as a row of
       // controls rather than a button with a link stuck to it. Secondary
@@ -2179,11 +2180,54 @@ function GitHubLink({ className = "" }: { className?: string }) {
       className={`inline-flex h-9 items-center gap-2 rounded-sm border border-border px-3 text-muted-foreground no-underline transition-colors hover:border-foreground/30 hover:bg-foreground/5 hover:text-foreground ${className}`}
     >
       <GitHubMark />
-      {stars !== null && (
+      {/* Only once there are some. A count of nothing is worse than no count:
+          it draws the eye to the number and then reports zero. Just the digits
+          — the mark beside them already says what is being counted. */}
+      {stars !== null && stars > 0 && (
         <span className="text-[13px] leading-none tabular-nums">
-          ★ {stars >= 1000 ? `${(stars / 1000).toFixed(1)}k` : stars}
+          {stars >= 1000 ? `${(stars / 1000).toFixed(1)}k` : stars}
         </span>
       )}
+    </a>
+  );
+}
+
+/**
+ * The latest published version, from the releases API.
+ *
+ * The list endpoint, not `/latest` — while this is a beta the releases are
+ * marked pre-release, and `/latest` skips those. Same reason the installer
+ * reads the list, and the same trap: the endpoint that sounds right reports
+ * nothing for a release that exists.
+ *
+ * Renders nothing until it has an answer, and nothing if it never gets one.
+ */
+function ReleaseTag() {
+  const [tag, setTag] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    fetch(`https://api.github.com/repos/${REPO}/releases?per_page=1`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const t = Array.isArray(d) ? d[0]?.tag_name : null;
+        if (live && typeof t === "string") setTag(t);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  if (!tag) return null;
+  return (
+    <a
+      href={`https://github.com/${REPO}/releases/latest`}
+      target="_blank"
+      rel="noreferrer"
+      className="pointer-events-auto text-[13px] tabular-nums text-muted-foreground no-underline transition-colors hover:text-foreground"
+    >
+      {tag}
     </a>
   );
 }
@@ -2543,14 +2587,19 @@ export function App() {
   }, []);
 
   return (
-    <div className="mx-auto flex min-h-svh w-full max-w-[1388px] flex-col lg:flex-row">
+    // `relative` so the corner below anchors to the top of the page rather
+    // than to the viewport.
+    <div className="relative mx-auto flex min-h-svh w-full max-w-[1388px] flex-col lg:flex-row">
       <Gutters />
 
-      {/* Top right, above the gutter rule and pinned to the same measure as
-          everything else. Desktop only: below lg the header owns that corner
-          and a second control in it would crowd the menu button. */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-20 hidden lg:block">
-        <div className="mx-auto flex w-full max-w-[1388px] justify-end px-10 pt-5">
+      {/* Top right, on the same measure as everything else. Absolute rather
+          than fixed: it belongs to the top of the page, not to the viewport, so
+          it scrolls away instead of riding over the tour. Desktop only — below
+          lg the header owns that corner and a second control would crowd the
+          menu button. */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 hidden lg:block">
+        <div className="mx-auto flex w-full max-w-[1388px] items-center justify-end gap-3 px-10 pt-5">
+          <ReleaseTag />
           <GitHubLink className="pointer-events-auto" />
         </div>
       </div>
