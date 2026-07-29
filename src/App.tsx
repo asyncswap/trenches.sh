@@ -508,10 +508,16 @@ function LiveDashboard() {
     return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m`;
   };
 
+  // Which venue the header is showing, so the balances can be quoted in its own
+  // currency. It lives here rather than inside the header because two parts of
+  // the panel have to agree about it.
+  const [venueIdx, setVenueIdx] = useState(0);
+  const quote = VENUES[venueIdx]!.quote;
+
   return (
     <div className="flex h-full min-h-[380px] flex-col gap-3 p-4 text-[12px] leading-relaxed xl:min-h-[520px] xl:p-6 xl:text-[13px]">
       <div className="flex items-start justify-between gap-3">
-        <VenueFlip />
+        <VenueFlip i={venueIdx} setI={setVenueIdx} />
         {/* Latency over block height — the two numbers you actually watch. */}
         <span className="text-right leading-tight">
           <span className={`block ${ms < 200 ? "text-good" : "text-brand"}`}>{ms}ms</span>
@@ -521,9 +527,9 @@ function LiveDashboard() {
 
       <div className="grid grid-cols-3 gap-2">
         {[
-          ["Balance", `${balance.toFixed(3)} ETH`],
-          ["Realized", `${realized >= 0 ? "+" : ""}${realized.toFixed(4)} ETH`],
-          ["Pooled", `${pooled.toFixed(2)} ETH`],
+          ["Balance", `${balance.toFixed(3)} ${quote}`],
+          ["Realized", `${realized >= 0 ? "+" : ""}${realized.toFixed(4)} ${quote}`],
+          ["Pooled", `${pooled.toFixed(2)} ${quote}`],
         ].map(([k, v]) => (
           <div key={k} className="rounded-sm border border-border px-3 py-2">
             <div className="mb-1 text-[10px] tracking-wider text-muted-foreground uppercase">{k}</div>
@@ -2264,16 +2270,19 @@ function ReleaseTag() {
 }
 
 /** Every venue the bot trades, in the order it learned them. */
-const VENUES: { name: string; src: string }[] = [
-  { name: "ROBINHOOD", src: robinhood },
-  { name: "PONS.FAMILY", src: pons },
+const VENUES: { name: string; src: string; quote: string }[] = [
+  { name: "ROBINHOOD", src: robinhood, quote: "ETH" },
+  { name: "PONS.FAMILY", src: pons, quote: "ETH" },
   // The two Uniswaps are separate venues with separate plumbing — different
   // routers, different pool identity — so they are listed apart even though
   // they wear the same mark.
-  { name: "UNISWAP V3", src: uniswap },
-  { name: "UNISWAP V4", src: uniswap },
-  { name: "SOLANA", src: solana },
-  { name: "PUMP.FUN", src: pump },
+  { name: "UNISWAP V3", src: uniswap, quote: "ETH" },
+  { name: "UNISWAP V4", src: uniswap, quote: "ETH" },
+  // The Solana venues are quoted in SOL, and the panel says so — a balance
+  // labelled ETH under a pump.fun header is the kind of small lie that makes
+  // someone doubt the numbers that are real.
+  { name: "SOLANA", src: solana, quote: "SOL" },
+  { name: "PUMP.FUN", src: pump, quote: "SOL" },
 ];
 
 /**
@@ -2289,8 +2298,7 @@ const VENUES: { name: string; src: string }[] = [
  * SplitText — a paid plugin — to express an opacity, a translate and a blur on
  * a delay.
  */
-function VenueFlip() {
-  const [i, setI] = useState(0);
+function VenueFlip({ i, setI }: { i: number; setI: React.Dispatch<React.SetStateAction<number>> }) {
   const [out, setOut] = useState(false);
   const venue = VENUES[i]!;
 
@@ -2305,7 +2313,7 @@ function VenueFlip() {
     // without the spinning.
     const still = matchMedia("(prefers-reduced-motion: reduce)");
     if (still.matches) {
-      const t = setInterval(() => setI((n) => (n + 1) % VENUES.length), HOLD);
+      const t = setInterval(() => setI((n: number) => (n + 1) % VENUES.length), HOLD);
       return () => clearInterval(t);
     }
 
@@ -2313,7 +2321,7 @@ function VenueFlip() {
     // Swap at the far end of the stagger, when the last character has turned.
     const swap = setTimeout(
       () => {
-        setI((n) => (n + 1) % VENUES.length);
+        setI((n: number) => (n + 1) % VENUES.length);
         setOut(false);
       },
       HOLD + FLIP + venue.name.length * STAGGER,
@@ -2322,7 +2330,7 @@ function VenueFlip() {
       clearTimeout(hold);
       clearTimeout(swap);
     };
-  }, [i, venue.name.length]);
+  }, [i, venue.name.length, setI]);
 
   return (
     <span className="flex items-center gap-2.5">
