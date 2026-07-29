@@ -2773,8 +2773,13 @@ export function App() {
             {/* Pinned to the foot of the viewport on a phone: the panel takes
                 the top of the screen, the headline and its buttons sit on the
                 fold. `content-between` on the grid does the pushing. */}
-            <div className="relative z-10 col-start-1 row-start-1 flex flex-col justify-end pt-2 pb-10 lg:col-auto lg:row-auto lg:pt-10 lg:pb-14">
-              <div className="bg-[linear-gradient(to_top,var(--background)_0%,var(--background)_72%,transparent_100%)] pt-16 lg:w-max lg:max-w-[62vw] lg:bg-[linear-gradient(to_right,var(--background)_0%,var(--background)_84%,transparent_100%)] lg:pt-0 lg:py-4 lg:pr-10">
+            {/* Flush with the gutter rule, not inset from it. The shell's 32px
+                of inner padding is right for body copy; the hero is the one
+                place where the line and the first letter should agree, so this
+                column steps back out of it. Desktop only — below lg there is no
+                rule to line up with and the padding is just breathing room. */}
+            <div className="relative z-10 col-start-1 row-start-1 flex flex-col justify-end pt-2 pb-10 lg:col-auto lg:row-auto lg:-ml-8 lg:pt-10 lg:pb-14">
+              <div className="bg-[linear-gradient(to_top,var(--background)_0%,var(--background)_72%,transparent_100%)] pt-16 lg:w-max lg:max-w-[62vw] lg:bg-[linear-gradient(to_right,var(--background)_0%,var(--background)_84%,transparent_100%)] lg:pt-0 lg:py-4">
               <h1 className="m-0 max-w-[640px] text-[clamp(34px,4.6vw,50px)] leading-[1.04] lg:max-w-none">
                 {/* Three lines, broken here rather than left to the browser:
                     the measure and the clamped size would find their own break
