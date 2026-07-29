@@ -17,18 +17,21 @@ for (const slug of ["config", "terms", "privacy", "license"]) {
 
 // Same headers the site would want anywhere.
 //
-// `no-cache` on everything by default means "revalidate before serving", not
-// "do not store" — the documents are small and the bundles they point at are
-// content-hashed. Without it Cloudflare cached the HTML at the edge and kept
-// serving a build whose chunk names no longer existed, so a deploy looked like
-// it had not happened. The hashed chunks keep their immutable year.
+// `no-store` on the documents, not `no-cache`.
+//
+// `no-cache` asks for revalidation and the edge kept serving a stale copy
+// anyway — twice, each time pointing at content-hashed chunks that no longer
+// existed, which is a blank page rather than an old one. The documents are a
+// kilobyte and name the bundle they need, so there is nothing to gain by
+// storing them and a broken site to lose. The hashed chunks keep their
+// immutable year, which is what makes that safe.
 await Bun.write(
   "dist/_headers",
   `/*
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
-  Cache-Control: no-cache
+  Cache-Control: no-store
 
 /chunk-*
   Cache-Control: public, max-age=31536000, immutable
