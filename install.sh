@@ -16,10 +16,11 @@ set -eu
 
 # ── Where the releases live. One line to change if the repo moves. ────────────
 REPO="${TRENCHES_REPO:-asyncswap/trenches}"
-# The release signing key. Empty until the keypair exists; while empty this
-# falls back to the checksum and says so, rather than implying a guarantee it
-# cannot make.
-MINISIGN_PUBKEY=""
+# The release signing key — the public half, which is meant to be read. An
+# unsigned release is refused outright now that this is set; where `minisign` is
+# not installed the signature is fetched but cannot be checked, and that is said
+# rather than glossed over.
+MINISIGN_PUBKEY="RWT4IzhkR+s9ogBA7iYghVU2KONHSS2FPvRtGHzoRr6/dESB8D5U4lUU"
 # Override to install a specific tag: TRENCHES_VERSION=v0.2.0 curl … | sh
 VERSION="${TRENCHES_VERSION:-latest}"
 # Where the binary lands. Chosen because it needs no sudo.
