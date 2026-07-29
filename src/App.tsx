@@ -2256,7 +2256,11 @@ function ReleaseTag() {
   if (!tag) return null;
   return (
     <a
-      href={`https://github.com/${REPO}/releases/latest`}
+      // The tag itself, not /releases/latest. That path excludes pre-releases,
+      // and while every release here is one it redirects to the release index —
+      // so the version you are looking at linked to a list rather than to
+      // itself. Same trap the installer and the update check both hit.
+      href={`https://github.com/${REPO}/releases/tag/${tag}`}
       target="_blank"
       rel="noreferrer"
       // The display face, at a size that reads as a label rather than as fine
