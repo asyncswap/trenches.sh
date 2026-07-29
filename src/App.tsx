@@ -2791,14 +2791,19 @@ export function App() {
                   steps out to the line and puts the padding back on the inside,
                   which keeps the headline level with "Supported protocols"
                   underneath while the dark reaches the edge. */}
-              <div className="relative bg-[linear-gradient(to_top,var(--background)_0%,var(--background)_72%,transparent_100%)] pt-16 lg:-ml-8 lg:w-max lg:max-w-[62vw] lg:bg-none lg:py-6 lg:pl-8">
+              <div className="relative bg-[linear-gradient(to_top,var(--background)_0%,var(--background)_72%,transparent_100%)] pt-16 lg:-ml-8 lg:w-full lg:max-w-none lg:bg-none lg:py-6 lg:pl-8 xl:w-max xl:max-w-[62vw]">
                 {/* The backdrop is its own layer so the mask can fade it out
                     without taking the type with it.
                     Blur does the work, not colour: at a quarter tint the tape
                     still shows through with its greens and reds, it is simply
                     out of focus — which reads as depth, where a heavier fill
                     read as a panel laid on top. No border either: an edge drawn
-                    on something whose whole point is that it has no edge. */}
+                    on something whose whole point is that it has no edge.
+
+                    Full column width until xl, then only as wide as it needs.
+                    Sized to its text on a 1024px screen, the fade began part
+                    way along the headline and the right edge read as clipped —
+                    there is no room to be narrower than the column there. */}
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-0 hidden lg:block lg:bg-background/25 lg:backdrop-blur-lg lg:[mask-image:linear-gradient(to_right,black_0%,black_58%,transparent_100%)]"
