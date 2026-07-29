@@ -145,6 +145,16 @@ step "Downloading $tag"
 download "$url" "$tmp/$asset" 2>/dev/null ||
   die "No $asset in $tag. Open an issue at https://github.com/$REPO/issues"
 
+# ── The checksums, which everything below is about ─────────────────────────────
+#
+# Downloaded before either check, because both are checks OF this file. The
+# signature step used to run first and verify a path that did not exist yet, so
+# minisign failed and a perfectly good release was refused.
+have_sums=no
+if download "https://github.com/$REPO/releases/download/$tag/SHA256SUMS" "$tmp/SHA256SUMS" 2>/dev/null; then
+  have_sums=yes
+fi
+
 # ── Verify who published it ──────────────────────────────────────────────────
 #
 # The checksums file lives in the same release as the files it describes, so
@@ -175,7 +185,7 @@ fi
 # Absent checksums are not fatal — an early release may not have them — but a
 # published file that does not match IS. This script downloads a binary over the
 # network and marks it executable, which is precisely the step worth guarding.
-if download "https://github.com/$REPO/releases/download/$tag/SHA256SUMS" "$tmp/SHA256SUMS" 2>/dev/null; then
+if [ "$have_sums" = yes ]; then
   if command -v shasum >/dev/null 2>&1; then
     sum="$(shasum -a 256 "$tmp/$asset" | cut -d' ' -f1)"
   elif command -v sha256sum >/dev/null 2>&1; then
