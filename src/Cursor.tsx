@@ -114,16 +114,14 @@ export function Cursor() {
     // — hence "sometimes".
     //
     // Setting a cursor on <body> and clearing it on the next frame is the
-    // cheapest thing that counts as a change to re-resolve. Done once here, and
-    // again on the first real pointer event, which is when a returning
-    // bfcache'd page needs it.
-    const kick = () => {
-      document.body.style.cursor = "default";
-      requestAnimationFrame(() => document.body.style.removeProperty("cursor"));
-    };
-    kick();
-    addEventListener("pointerover", kick, { once: true });
-    addEventListener("pageshow", kick);
+    // cheapest thing that counts as a change to re-resolve.
+    //
+    // Once, on mount, and never again. Re-running it on pointer movement did
+    // fix more cases, and it flashed the default arrow while you were moving —
+    // which is the same fault it was chasing, just deliberate. A cursor that
+    // occasionally doubles in one browser beats one that blinks in every.
+    document.body.style.cursor = "default";
+    requestAnimationFrame(() => document.body.style.removeProperty("cursor"));
 
     // Off-screen to start, so the springs do not fly in from the corner.
     const target = { x: -9999, y: -9999 };
@@ -212,9 +210,6 @@ export function Cursor() {
 
     return () => {
       cancelAnimationFrame(raf);
-      // `pointerover` was registered with `once`, so it removes itself; this one
-      // outlives the effect otherwise and would fire against a dead component.
-      removeEventListener("pageshow", kick);
       removeEventListener("mousemove", onMove);
       removeEventListener("mouseout", onOut);
       removeEventListener("mousedown", down);
