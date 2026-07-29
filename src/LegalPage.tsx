@@ -91,6 +91,15 @@ export function LegalPage() {
                 );
               })}
             </div>
+
+            {/* Set apart from the four documents: it is a file for machines,
+                not another page to read. */}
+            <a
+              href="/llms.txt"
+              className="mt-4 border-l-2 border-transparent py-2 pr-6 pl-[22px] text-sm text-muted-foreground no-underline transition-colors hover:text-foreground"
+            >
+              llms.txt
+            </a>
           </div>
 
           <a

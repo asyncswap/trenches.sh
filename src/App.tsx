@@ -1935,6 +1935,25 @@ function FeatureTour({ tour }: { tour: Tour }) {
   // this has to be right on the first paint after a resize too.
   useEffect(() => {
     let raf = 0;
+    // Desktop only.
+    //
+    // The effect measures against `innerHeight`, and on a phone that is not a
+    // constant: the browser's own chrome collapses and expands as you scroll,
+    // which fires `resize` and re-derives every panel's transform mid-gesture.
+    // The page appears to shift under your thumb. The stacking reads as decor
+    // on a small screen anyway, where panels are nowhere near a viewport tall,
+    // so it is not worth paying for.
+    const desktop = matchMedia("(min-width: 1024px)");
+
+    const clear = () => {
+      for (const el of panels.current) {
+        const inner = el?.firstElementChild as HTMLElement | undefined;
+        if (!inner) continue;
+        inner.style.transform = "";
+        inner.style.filter = "";
+        inner.style.removeProperty("--layer-shadow");
+      }
+    };
 
     const update = () => {
       raf = 0;
@@ -1960,10 +1979,26 @@ function FeatureTour({ tour }: { tour: Tour }) {
       if (!raf) raf = requestAnimationFrame(update);
     };
 
-    update();
-    addEventListener("scroll", onScroll, { passive: true });
-    addEventListener("resize", onScroll);
+    // Attached and detached with the breakpoint, so rotating a phone or
+    // dragging a window across it settles into the right behaviour either way.
+    const apply = () => {
+      removeEventListener("scroll", onScroll);
+      removeEventListener("resize", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      if (!desktop.matches) {
+        clear();
+        return;
+      }
+      update();
+      addEventListener("scroll", onScroll, { passive: true });
+      addEventListener("resize", onScroll);
+    };
+
+    apply();
+    desktop.addEventListener("change", apply);
     return () => {
+      desktop.removeEventListener("change", apply);
       removeEventListener("scroll", onScroll);
       removeEventListener("resize", onScroll);
       if (raf) cancelAnimationFrame(raf);
@@ -2477,6 +2512,8 @@ const FOOTER_COLS: { title: string; links: { label: string; href: string; ext?: 
       // Configuration is documentation, not a legal notice — it was filed with
       // the terms, which is where nobody looks for setup instructions.
       { label: "Configuration", href: "/config" },
+      // For anyone pointing an assistant at this.
+      { label: "llms.txt", href: "/llms.txt", ext: true },
       { label: "Accounts", href: "#wallets" },
       { label: "Pools", href: "#pool" },
       { label: "Trades", href: "#tape" },
