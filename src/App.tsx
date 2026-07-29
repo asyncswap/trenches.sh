@@ -1355,6 +1355,20 @@ function MockThemes({ live }: { live: boolean }) {
  * prerequisite; an installer that fetches the right binary for the machine it
  * is run on is one line you can paste without reading.
  */
+/** What a config actually looks like, next to the command that writes one. */
+const EXAMPLE_CONFIG = `{
+  "$schema": "https://trenches.sh/config.schema.json",
+  "networks": [
+    {
+      "name": "robinhood-mainnet",
+      "kind": "evm",
+      "chain_id": 4663,
+      "rpc": "https://rpc.mainnet.chain.robinhood.com/rpc",
+      "discovery_rpc": "https://…alchemy.com/v2/YOUR_KEY"
+    }
+  ]
+}`;
+
 function MockInstall({ cmd, note, tbd }: { cmd: string; note: string; tbd?: boolean }) {
   return (
     <div className="flex h-full min-h-0 flex-col items-center justify-center gap-4 p-5">
@@ -1364,6 +1378,23 @@ function MockInstall({ cmd, note, tbd }: { cmd: string; note: string; tbd?: bool
       <p className="m-0 max-w-[420px] text-center text-[12px] leading-relaxed text-muted-foreground">
         {note}
       </p>
+
+      {/* The installer writes this for you and it works as-is. It is here
+          because "what does it configure?" is the next question, and answering
+          it with a shape is faster than answering it with prose. */}
+      <div className="w-full max-w-[460px]">
+        <p className="mb-2 text-center text-[11px] text-muted-foreground">
+          It writes a starter <code className="text-foreground">config.json</code> — yours to edit:
+        </p>
+        <pre className="m-0 max-h-[190px] overflow-auto rounded-sm border border-border bg-background/60 p-3 text-left text-[11px] leading-relaxed text-muted-foreground">
+          <code>{EXAMPLE_CONFIG}</code>
+        </pre>
+        <p className="mt-2 text-center text-[11px] text-muted-foreground">
+          <a href="/config" className="text-brand no-underline hover:underline">
+            All the fields →
+          </a>
+        </p>
+      </div>
     </div>
   );
 }
@@ -2101,6 +2132,62 @@ function ProtocolMarquee() {
  * section backgrounds (which are opaque) but below the sticky header, and never
  * takes a click.
  */
+const REPO = "asyncswap/trenches";
+
+/** GitHub's mark, inline so the page makes no third-party requests for it. */
+function GitHubMark({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor" className={className}>
+      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+    </svg>
+  );
+}
+
+/**
+ * Stars, read once from the public API.
+ *
+ * Renders the mark alone until the count arrives, and keeps it that way if the
+ * request fails — a link that works is the point, and "★ —" beside it would be
+ * reporting our own outage to a visitor who did not ask.
+ */
+function GitHubLink({ className = "" }: { className?: string }) {
+  const [stars, setStars] = useState<number | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    fetch(`https://api.github.com/repos/${REPO}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (live && typeof d?.stargazers_count === "number") setStars(d.stargazers_count);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  return (
+    <a
+      href={`https://github.com/${REPO}`}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={`Trenches on GitHub${stars === null ? "" : ` — ${stars} stars`}`}
+      // Sized and bordered like the buttons it sits beside — same 36px box, same
+      // radius — so a rail holding Install and this one reads as a row of
+      // controls rather than a button with a link stuck to it. Secondary
+      // styling on purpose: Install is the ask, this is the aside.
+      className={`inline-flex h-9 items-center gap-2 rounded-sm border border-border px-3 text-muted-foreground no-underline transition-colors hover:border-foreground/30 hover:bg-foreground/5 hover:text-foreground ${className}`}
+    >
+      <GitHubMark />
+      {stars !== null && (
+        <span className="text-[13px] leading-none tabular-nums">
+          ★ {stars >= 1000 ? `${(stars / 1000).toFixed(1)}k` : stars}
+        </span>
+      )}
+    </a>
+  );
+}
+
 export function Gutters() {
   return (
     // Behind everything. The rules mark the measure; they are not meant to be
@@ -2197,12 +2284,15 @@ function SidebarNav({ tour }: { tour: Tour }) {
 
       {/* Primary: it is the one thing on this rail we are asking anyone to do,
           and an outlined button beside a list of outlined links is not asking. */}
-      <a
-        href="#install"
-        className="mx-6 inline-flex h-9 items-center justify-center self-start rounded-sm bg-foreground px-5 text-sm font-semibold text-background transition-colors hover:bg-brand"
-      >
-        <Shiny solid>Install</Shiny>
-      </a>
+      <div className="mx-6 flex items-center gap-4">
+        <a
+          href="#install"
+          className="inline-flex h-9 items-center justify-center rounded-sm bg-foreground px-5 text-sm font-semibold text-background transition-colors hover:bg-brand"
+        >
+          <Shiny solid>Install</Shiny>
+        </a>
+        <GitHubLink />
+      </div>
     </nav>
   );
 }
@@ -2344,7 +2434,10 @@ const FOOTER_COLS: { title: string; links: { label: string; href: string; ext?: 
   },
   {
     title: "Socials",
-    links: [{ label: "X (@msakiart)", href: "https://x.com/msakiart", ext: true }],
+    links: [
+      { label: "GitHub", href: `https://github.com/${REPO}`, ext: true },
+      { label: "X (@msakiart)", href: "https://x.com/msakiart", ext: true },
+    ],
   },
   {
     title: "Legal",
@@ -2452,6 +2545,16 @@ export function App() {
   return (
     <div className="mx-auto flex min-h-svh w-full max-w-[1388px] flex-col lg:flex-row">
       <Gutters />
+
+      {/* Top right, above the gutter rule and pinned to the same measure as
+          everything else. Desktop only: below lg the header owns that corner
+          and a second control in it would crowd the menu button. */}
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-20 hidden lg:block">
+        <div className="mx-auto flex w-full max-w-[1388px] justify-end px-10 pt-5">
+          <GitHubLink className="pointer-events-auto" />
+        </div>
+      </div>
+
       <Cursor />
       <ShortcutsOverlay open={help} onClose={() => setHelp(false)} />
       <ThemeMenu open={themeMenu} onClose={() => setThemeMenu(false)} />

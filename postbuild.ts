@@ -15,14 +15,20 @@ for (const slug of ["config", "terms", "privacy", "license"]) {
   console.log(`  dist/${slug}/index.html`);
 }
 
-// Same headers the site would want anywhere: no third-party requests are made,
-// so the policy can stay tight.
+// Same headers the site would want anywhere.
+//
+// `no-cache` on everything by default means "revalidate before serving", not
+// "do not store" — the documents are small and the bundles they point at are
+// content-hashed. Without it Cloudflare cached the HTML at the edge and kept
+// serving a build whose chunk names no longer existed, so a deploy looked like
+// it had not happened. The hashed chunks keep their immutable year.
 await Bun.write(
   "dist/_headers",
   `/*
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
+  Cache-Control: no-cache
 
 /chunk-*
   Cache-Control: public, max-age=31536000, immutable
