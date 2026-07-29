@@ -1,3 +1,4 @@
+import { Menu, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import "./index.css";
@@ -35,6 +36,7 @@ export function LegalPage() {
   // off or a crawler asks; this just avoids re-fetching the bundle when a
   // reader clicks between three pages that share one.
   const [slug, setSlug] = useState(() => location.pathname.replace(/^\/|\/$/g, "") || "terms");
+  const [menu, setMenu] = useState(false);
   const page = PAGES[slug] ?? PAGES.terms!;
 
   useEffect(() => {
@@ -113,27 +115,58 @@ export function LegalPage() {
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Below lg there is no room for a rail, so the links stay in the
               header — the same arrangement the landing page uses. */}
+          {/* The same bar the landing page uses. Four titles laid out inline
+              crowded a phone header and only got worse as pages were added —
+              Configuration alone is thirteen characters. A sheet holds any
+              number of them and reads the same as the rest of the site. */}
           <header className="sticky top-0 z-10 border-b border-border bg-background/90 backdrop-blur lg:hidden">
             <div className="flex h-14 items-center justify-between gap-4 px-6">
               <a href="/" className="font-display text-[1.05rem] no-underline">
                 <span className="text-brand">▚ </span>Trenches.sh
               </a>
-              <nav aria-label="Legal" className="flex gap-5 text-[0.85rem]">
+              <button
+                type="button"
+                onClick={() => setMenu(!menu)}
+                aria-expanded={menu}
+                aria-controls="legal-nav"
+                aria-label={menu ? "Close menu" : "Open menu"}
+                className="-mr-2 p-2"
+              >
+                {menu ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+              </button>
+            </div>
+            {menu && (
+              <nav
+                id="legal-nav"
+                aria-label="Documents"
+                className="no-scrollbar max-h-[70svh] overflow-y-auto border-t border-border bg-background"
+              >
                 {SLUGS.map((sl) => (
                   <a
                     key={sl}
                     href={`/${sl}`}
-                    onClick={(e) => go(e, sl)}
+                    // Closing on tap: leaving the sheet over the page you just
+                    // asked for hides the thing you came to read.
+                    onClick={(e) => {
+                      setMenu(false);
+                      go(e, sl);
+                    }}
                     aria-current={sl === slug ? "page" : undefined}
-                    className={
-                      sl === slug ? "text-brand" : "text-muted-foreground hover:text-foreground"
-                    }
+                    className={`block w-full border-b border-border/50 px-6 py-3.5 text-left text-sm no-underline last:border-0 ${
+                      sl === slug ? "text-brand" : "hover:text-brand"
+                    }`}
                   >
                     {PAGES[sl]!.title}
                   </a>
                 ))}
+                <a
+                  href="/llms.txt"
+                  className="block w-full border-t border-border/50 px-6 py-3.5 text-left text-sm text-muted-foreground no-underline hover:text-brand"
+                >
+                  llms.txt
+                </a>
               </nav>
-            </div>
+            )}
           </header>
 
           <main className="flex-1 px-6 py-12 lg:px-10 lg:py-16">
