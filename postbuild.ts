@@ -9,6 +9,9 @@
  */
 const abs = async (file: string) => (await Bun.file(file).text()).replaceAll('="./', '="/');
 
+/** Every path that serves a document rather than an asset. */
+const DOCS = ["/", "/config/", "/terms/", "/privacy/", "/license/", "/install", "/llms.txt"];
+
 const legal = await abs("dist/legal.html");
 for (const slug of ["config", "terms", "privacy", "license"]) {
   await Bun.write(`dist/${slug}/index.html`, legal);
@@ -17,7 +20,15 @@ for (const slug of ["config", "terms", "privacy", "license"]) {
 
 // Same headers the site would want anywhere.
 //
-// `no-store` on the documents, not `no-cache`.
+// `no-store` on the documents, listed one by one rather than as `/*`.
+//
+// These rules MERGE; they do not override. A blanket `/* Cache-Control:
+// no-store` was being appended to the chunk rule, so the bundles came back as
+// `no-store, public, max-age=31536000, immutable` — contradictory, with
+// no-store winning, which meant the content-hashed files nobody ever needs to
+// revalidate were not cached at all.
+//
+// The original reason for no-store stands:
 //
 // `no-cache` asks for revalidation and the edge kept serving a stale copy
 // anyway — twice, each time pointing at content-hashed chunks that no longer
@@ -31,10 +42,11 @@ await Bun.write(
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
-  Cache-Control: no-store
 
 /chunk-*
   Cache-Control: public, max-age=31536000, immutable
+
+${DOCS.map((path) => `${path}\n  Cache-Control: no-store`).join("\n\n")}
 `,
 );
 console.log("  dist/_headers");
