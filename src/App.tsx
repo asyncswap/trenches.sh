@@ -2791,7 +2791,7 @@ export function App() {
                   steps out to the line and puts the padding back on the inside,
                   which keeps the headline level with "Supported protocols"
                   underneath while the dark reaches the edge. */}
-              <div className="relative bg-[linear-gradient(to_top,var(--background)_0%,var(--background)_72%,transparent_100%)] pt-16 lg:-ml-8 lg:w-max lg:max-w-[62vw] lg:bg-none lg:pt-0 lg:pb-6 lg:pl-8">
+              <div className="relative bg-[linear-gradient(to_top,var(--background)_0%,var(--background)_72%,transparent_100%)] pt-16 lg:-ml-8 lg:w-max lg:max-w-[62vw] lg:bg-none lg:py-6 lg:pl-8">
                 {/* The backdrop is its own layer so the mask can fade it out
                     without taking the type with it.
                     A heavy blur rather than a solid fill: the tape is still
