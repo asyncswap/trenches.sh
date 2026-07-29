@@ -74,5 +74,9 @@ console.log("  dist/install");
 // The card image is referenced by absolute URL from the meta tags, so it has to
 // land at the root of the output with its name intact — not hashed like a
 // bundled asset.
-await Bun.write("dist/og.png", Bun.file("og.png"));
-console.log("  dist/og.png");
+// The card image, at the URL the meta tags name. Padded to 1200x628 rather
+// than cropped: X renders `summary_large_image` at about 1.91:1, and a centre
+// crop of the full-size artwork cut the second line of the blurb off the
+// bottom. The full-resolution original is kept beside it as the source.
+await Bun.write("dist/trenches-robinhood-og.png", Bun.file("trenches-robinhood-og.png"));
+console.log("  dist/trenches-robinhood-og.png");
