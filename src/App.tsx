@@ -2784,7 +2784,14 @@ export function App() {
                 caption underneath, which reads as a mistake rather than as
                 deliberate. */}
             <div className="relative z-10 col-start-1 row-start-1 flex flex-col justify-end pt-2 pb-10 lg:col-auto lg:row-auto lg:pt-10 lg:pb-5">
-              <div className="bg-[linear-gradient(to_top,var(--background)_0%,var(--background)_72%,transparent_100%)] pt-16 lg:w-max lg:max-w-[62vw] lg:bg-[linear-gradient(to_right,var(--background)_0%,var(--background)_84%,transparent_100%)] lg:pt-0 lg:py-4">
+              {/* The panel reaches the rule; the type does not.
+                  It is a backdrop — its job is to darken what the terminal is
+                  doing behind the words, and stopping 32px short left a lit
+                  strip down the left edge with nothing in it. So the block
+                  steps out to the line and puts the padding back on the inside,
+                  which keeps the headline level with "Supported protocols"
+                  underneath while the dark reaches the edge. */}
+              <div className="bg-[linear-gradient(to_top,var(--background)_0%,var(--background)_72%,transparent_100%)] pt-16 lg:-ml-8 lg:w-max lg:max-w-[62vw] lg:bg-[linear-gradient(to_right,var(--background)_0%,var(--background)_84%,transparent_100%)] lg:pt-0 lg:py-4 lg:pl-8">
               <h1 className="m-0 max-w-[640px] text-[clamp(34px,4.6vw,50px)] leading-[1.04] lg:max-w-none">
                 {/* Three lines, broken here rather than left to the browser:
                     the measure and the clamped size would find their own break
