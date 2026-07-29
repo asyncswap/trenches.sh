@@ -2791,7 +2791,7 @@ export function App() {
                   steps out to the line and puts the padding back on the inside,
                   which keeps the headline level with "Supported protocols"
                   underneath while the dark reaches the edge. */}
-              <div className="bg-[linear-gradient(to_top,var(--background)_0%,var(--background)_72%,transparent_100%)] pt-16 lg:-ml-8 lg:w-max lg:max-w-[62vw] lg:bg-[linear-gradient(to_right,var(--background)_0%,var(--background)_84%,transparent_100%)] lg:pt-0 lg:py-4 lg:pl-8">
+              <div className="bg-[linear-gradient(to_top,var(--background)_0%,var(--background)_72%,transparent_100%)] pt-16 lg:-ml-8 lg:w-max lg:max-w-[62vw] lg:rounded-sm lg:border lg:border-border lg:bg-[linear-gradient(to_right,color-mix(in_oklab,var(--background)_88%,transparent)_0%,color-mix(in_oklab,var(--background)_88%,transparent)_72%,transparent_100%)] lg:py-5 lg:pt-0 lg:pr-16 lg:pl-8 lg:backdrop-blur-[2px]">
               <h1 className="m-0 max-w-[640px] text-[clamp(34px,4.6vw,50px)] leading-[1.04] lg:max-w-none">
                 {/* Three lines, broken here rather than left to the browser:
                     the measure and the clamped size would find their own break
