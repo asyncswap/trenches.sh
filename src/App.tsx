@@ -2580,25 +2580,26 @@ function ThemeToggle() {
 }
 
 const FOOTER_COLS: { title: string; links: { label: string; href: string; ext?: boolean }[] }[] = [
+  // What the app does, and where to read about using it. The split is by
+  // question rather than by destination: "what is this" on the left, "how do I
+  // set it up" on the right.
   {
     title: "Trenches",
     links: [
+      { label: "Accounts", href: "#wallets" },
       { label: "Chains", href: "#venues" },
-      { label: "Shortcuts", href: "#keys" },
-      { label: "Install", href: "#install" },
+      { label: "Pools", href: "#pool" },
+      { label: "Trades", href: "#tape" },
     ],
   },
   {
     title: "Docs",
     links: [
-      // Configuration is documentation, not a legal notice — it was filed with
-      // the terms, which is where nobody looks for setup instructions.
+      { label: "Install", href: "#install" },
       { label: "Configuration", href: "/config" },
+      { label: "Shortcuts", href: "#keys" },
       // For anyone pointing an assistant at this.
       { label: "llms.txt", href: "/llms.txt", ext: true },
-      { label: "Accounts", href: "#wallets" },
-      { label: "Pools", href: "#pool" },
-      { label: "Trades", href: "#tape" },
     ],
   },
   {
