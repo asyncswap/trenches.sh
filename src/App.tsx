@@ -2783,7 +2783,7 @@ export function App() {
                 column out to the rule itself put the headline 32px left of the
                 caption underneath, which reads as a mistake rather than as
                 deliberate. */}
-            <div className="relative z-10 col-start-1 row-start-1 flex flex-col justify-end pt-2 pb-10 lg:col-auto lg:row-auto lg:pt-10 lg:pb-5">
+            <div className="relative z-10 col-start-1 row-start-1 flex flex-col justify-end pt-2 pb-10 lg:col-auto lg:row-auto lg:pt-10 lg:pb-0">
               {/* The panel reaches the rule; the type does not.
                   It is a backdrop — its job is to darken what the terminal is
                   doing behind the words, and stopping 32px short left a lit
@@ -2791,7 +2791,20 @@ export function App() {
                   steps out to the line and puts the padding back on the inside,
                   which keeps the headline level with "Supported protocols"
                   underneath while the dark reaches the edge. */}
-              <div className="bg-[linear-gradient(to_top,var(--background)_0%,var(--background)_72%,transparent_100%)] pt-16 lg:-ml-8 lg:w-max lg:max-w-[62vw] lg:rounded-sm lg:border lg:border-border lg:bg-[linear-gradient(to_right,color-mix(in_oklab,var(--background)_88%,transparent)_0%,color-mix(in_oklab,var(--background)_88%,transparent)_72%,transparent_100%)] lg:py-5 lg:pt-0 lg:pr-16 lg:pl-8 lg:backdrop-blur-[2px]">
+              <div className="relative bg-[linear-gradient(to_top,var(--background)_0%,var(--background)_72%,transparent_100%)] pt-16 lg:-ml-8 lg:w-max lg:max-w-[62vw] lg:bg-none lg:pt-0 lg:pb-6 lg:pl-8">
+                {/* The backdrop is its own layer so the mask can fade it out
+                    without taking the type with it.
+                    A heavy blur rather than a solid fill: the tape is still
+                    visible through it, just unreadable, which is what makes the
+                    words sit in front of something rather than on top of a
+                    rectangle. The mask fades the blur, the tint and the border
+                    together, so the panel dissolves toward the terminal instead
+                    of ending on a line drawn across it. */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 hidden lg:block lg:rounded-sm lg:border lg:border-border lg:bg-background/55 lg:backdrop-blur-md lg:[mask-image:linear-gradient(to_right,black_0%,black_58%,transparent_100%)]"
+                />
+                <div className="relative">
               <h1 className="m-0 max-w-[640px] text-[clamp(34px,4.6vw,50px)] leading-[1.04] lg:max-w-none">
                 {/* Three lines, broken here rather than left to the browser:
                     the measure and the clamped size would find their own break
@@ -2829,6 +2842,7 @@ export function App() {
                   {" to sell."}
                 </SplitText>
               </p>
+                </div>
               </div>
             </div>
 
