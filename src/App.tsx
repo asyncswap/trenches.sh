@@ -1362,8 +1362,10 @@ const EXAMPLE_CONFIG = `{
       "name": "robinhood-mainnet",
       "kind": "evm",
       "chain_id": 4663,
-      "rpc": "https://rpc.mainnet.chain.robinhood.com/rpc",
-      "discovery_rpc": "https://…alchemy.com/v2/YOUR_KEY"
+      "rpc": [
+        "https://rpc.mainnet.chain.robinhood.com/rpc",
+        "https://…alchemy.com/v2/YOUR_KEY"
+      ]
     }
   ]
 }`;

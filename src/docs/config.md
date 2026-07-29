@@ -37,32 +37,32 @@ rather than memorising.
 
 ## The fields that matter
 
-**`rpc`** — the endpoint every trade goes through. This is the one that decides
-how fast you are. The defaults are public and rate limited; under real load they
-will refuse you, and a refused read is a trade you did not make.
+**`rpc`** — where every request goes. One URL as a string, or several as a
+list; either shape parses. All of them form one pool: requests go to whichever
+answers fastest, a rate-limited endpoint is rested for exactly as long as its
+reply says the window needs to reset, and log-heavy scans are steered to
+endpoints that allow them. The defaults are public and rate limited; adding
+one key-bearing URL to the list is the single biggest speed upgrade.
 
 ```json
 {
   "name": "robinhood-mainnet",
   "chain_id": 4663,
-  "rpc": "https://rpc.mainnet.chain.robinhood.com/rpc"
+  "rpc": [
+    "https://rpc.mainnet.chain.robinhood.com/rpc",
+    "https://robinhood-mainnet.g.alchemy.com/v2/YOUR_KEY"
+  ]
 }
 ```
 
-**`discovery_rpc`** — a separate endpoint for log-heavy scans: new pools, buyer
-charts, leaderboards. These ask for logs across wide block ranges, which public
-endpoints usually refuse, so discovery stays quiet until you set one.
-
-```json
-"discovery_rpc": "https://robinhood-mainnet.g.alchemy.com/v2/YOUR_KEY"
-```
-
-Alchemy, Helius, QuickNode and Ankr all work. Keeping it separate is the point:
-a scan that gets rate limited should never be able to slow down a trade.
+Alchemy, Helius, QuickNode and Ankr all work. Older configs with `rpcs` or
+`discovery_rpc` still parse — those fields are read and merged into the same
+pool, so there is nothing to migrate.
 
 **Solana** wants a websocket too, because providers often serve WS on a
-different host than HTTP. It has no chain id — that is an EVM idea — so the
-field stays `null`.
+different host than HTTP. `ws` takes a string or a list, same as `rpc` — the
+launch feed hops to the next entry when a socket drops. Solana has no chain
+id — that is an EVM idea — so the field stays `null`.
 
 ```json
 {

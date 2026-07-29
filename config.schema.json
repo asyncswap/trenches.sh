@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trenches.sh/config.schema.json",
   "title": "Trenches configuration",
-  "description": "Configuration for the Trenches trading bot. Lives at ~/.config/trenches/config.json. Holds endpoints, API keys and preferences \u2014 never a seed phrase: accounts are password-encrypted keystores and the app has no field for a mnemonic.",
+  "description": "Configuration for the Trenches trading bot. Lives at ~/.config/trenches/config.json. Holds endpoints, API keys and preferences — never a seed phrase: accounts are password-encrypted keystores and the app has no field for a mnemonic.",
   "type": "object",
   "additionalProperties": true,
   "properties": {
@@ -11,7 +11,7 @@
       "description": "This schema, so an editor can validate and complete the file."
     },
     "_help": {
-      "description": "Free notes. Ignored by the app \u2014 JSON has no comments, so this is where they go.",
+      "description": "Free notes. Ignored by the app — JSON has no comments, so this is where they go.",
       "oneOf": [
         {
           "type": "string"
@@ -30,7 +30,7 @@
     },
     "accounts": {
       "type": "array",
-      "description": "Known accounts. Added by the app when you create or import a keystore (press W) \u2014 there is nothing to fill in here.",
+      "description": "Known accounts. Added by the app when you create or import a keystore (press W) — there is nothing to fill in here.",
       "items": {
         "type": "object",
         "required": [
@@ -61,7 +61,6 @@
         "type": "object",
         "required": [
           "name",
-          "chain_id",
           "rpc"
         ],
         "additionalProperties": true,
@@ -76,44 +75,75 @@
             ]
           },
           "chain_id": {
-            "type": "integer",
-            "description": "EVM chain id. Solana has none; use any unique number the app can key on.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "EVM chain id. Solana has none — null (as the starter config writes) or absent are both fine there.",
             "examples": [
               4663,
               46630,
-              900
+              null
             ]
           },
           "rpc": {
-            "type": "string",
-            "description": "The endpoint every trade goes through. This is the one that matters for speed \u2014 the public defaults are rate limited, and a datacentre IP on a free tier will see 429s under load.",
-            "format": "uri",
+            "description": "RPC endpoint(s): one URL as a string, or several as a list, first is primary. All of them form one pool — requests rotate to whichever answers fastest, a rate-limited endpoint is rested for as long as its reply says the window needs to reset, and wide log scans are steered to endpoints that allow them. The public defaults are rate limited; adding one key-bearing URL here is the single biggest speed upgrade.",
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "uri"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            ],
             "examples": [
               "https://rpc.mainnet.chain.robinhood.com/rpc",
-              "https://mainnet.helius-rpc.com/?api-key=YOUR_KEY"
+              [
+                "https://rpc.mainnet.chain.robinhood.com/rpc",
+                "https://robinhood-mainnet.g.alchemy.com/v2/YOUR_KEY"
+              ]
             ]
           },
           "rpcs": {
             "type": "array",
-            "description": "Fallbacks, tried in order when the primary fails.",
+            "description": "LEGACY — extra endpoints from older configs. Still read and merged into the same pool as rpc; new configs put a list in rpc instead.",
             "items": {
               "type": "string",
               "format": "uri"
-            }
+            },
+            "deprecated": true
           },
           "ws": {
-            "type": "string",
-            "description": "Websocket endpoint. Optional; used for live subscriptions where polling would be slower.",
+            "description": "Websocket endpoint(s), Solana only: a string or a list, same union as rpc. The live launch feed rotates to the next on a drop or error. Providers often serve WS on a different host than HTTP, which is why it is not derived.",
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "uri"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            ],
             "examples": [
               "wss://mainnet.helius-rpc.com/?api-key=YOUR_KEY"
             ]
           },
           "discovery_rpc": {
             "type": "string",
-            "description": "Endpoint for log-heavy scans \u2014 new pools, buyer charts, leaderboards. These call eth_getLogs over wide block ranges and public endpoints usually refuse them, so discovery stays quiet until this is set. Alchemy, Helius, QuickNode and Ankr all work.",
+            "description": "LEGACY — the old separate discovery endpoint. Still read and merged into the same pool as rpc; the app now decides per request which endpoint serves a log-heavy scan, so a separate field is no longer needed.",
             "examples": [
               "https://robinhood-mainnet.g.alchemy.com/v2/YOUR_KEY"
-            ]
+            ],
+            "deprecated": true
           },
           "explorer": {
             "type": "string",
@@ -122,7 +152,7 @@
           },
           "tokens": {
             "type": "array",
-            "description": "Tokens pinned by hand. Coins the app discovers are NOT written here \u2014 those go to ~/.trenches/tokens-<chain_id>.json, so this file stays something you can read.",
+            "description": "Tokens pinned by hand. Coins the app discovers are NOT written here — those go to ~/.trenches/tokens-<chain_id>.json, so this file stays something you can read.",
             "items": {
               "$ref": "#/$defs/token"
             }
@@ -139,7 +169,7 @@
     },
     "rugcheck": {
       "type": "object",
-      "description": "Token risk scoring. Advisory only \u2014 it never blocks a trade, it colours a warning.",
+      "description": "Token risk scoring. Advisory only — it never blocks a trade, it colours a warning.",
       "additionalProperties": false,
       "properties": {
         "enabled": {
@@ -157,7 +187,7 @@
             "string",
             "null"
           ],
-          "description": "Full API key. Optional \u2014 it raises rate limits, it does not unlock anything."
+          "description": "Full API key. Optional — it raises rate limits, it does not unlock anything."
         },
         "shield_key": {
           "type": [
@@ -243,7 +273,7 @@
         },
         "currency0": {
           "type": "string",
-          "description": "The quote side \u2014 ETH (zero address) or a stablecoin."
+          "description": "The quote side — ETH (zero address) or a stablecoin."
         },
         "currency1": {
           "type": "string",

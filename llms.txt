@@ -46,8 +46,10 @@ A minimal valid config:
       "name": "robinhood-mainnet",
       "kind": "evm",
       "chain_id": 4663,
-      "rpc": "https://rpc.mainnet.chain.robinhood.com/rpc",
-      "discovery_rpc": "https://robinhood-mainnet.g.alchemy.com/v2/YOUR_KEY"
+      "rpc": [
+        "https://rpc.mainnet.chain.robinhood.com/rpc",
+        "https://robinhood-mainnet.g.alchemy.com/v2/YOUR_KEY"
+      ]
     },
     {
       "name": "solana-mainnet",
@@ -65,12 +67,14 @@ Machine-readable schema: https://trenches.sh/config.schema.json
 
 ### Facts worth getting right
 
-- `rpc` is the endpoint every trade goes through. Public defaults work and are
-  rate limited.
-- `discovery_rpc` is a separate endpoint for log-heavy scans (`eth_getLogs`
-  over wide ranges). Public endpoints usually refuse these, so discovery stays
-  quiet until it is set. Keeping it separate means a throttled scan cannot slow
-  a trade.
+- `rpc` takes one URL as a string, or several as a list. All of them form one
+  pool: requests rotate to whichever answers fastest, a rate-limited endpoint
+  is rested, and wide log scans are steered to endpoints that allow them.
+  Public defaults work and are rate limited; add one keyed URL to the list.
+- `ws` takes a string or a list too — the launch feed hops to the next entry
+  when a socket drops.
+- Older configs with `rpcs` / `discovery_rpc` still parse; those fields are
+  merged into the same pool. New configs should just use the `rpc` list.
 - Solana has **no chain id** — that is an EVM concept. Use `null`. Do not
   invent a number for it.
 - `kind` must be `"evm"` or `"solana"`. It decides which engine and signing
