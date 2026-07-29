@@ -2267,21 +2267,27 @@ function ReleaseTag() {
 const VENUES: { name: string; src: string }[] = [
   { name: "ROBINHOOD", src: robinhood },
   { name: "PONS.FAMILY", src: pons },
-  { name: "UNISWAP", src: uniswap },
+  // The two Uniswaps are separate venues with separate plumbing — different
+  // routers, different pool identity — so they are listed apart even though
+  // they wear the same mark.
+  { name: "UNISWAP V3", src: uniswap },
+  { name: "UNISWAP V4", src: uniswap },
   { name: "SOLANA", src: solana },
   { name: "PUMP.FUN", src: pump },
 ];
 
 /**
- * The venue name, flipping a character at a time.
+ * The venue name, revealed left to right.
  *
- * Written in CSS rather than with an animation library: the effect is a
- * per-character rotateX with a staggered delay, which is two properties and a
- * transition — a library for it would cost more bytes than the entire hero.
+ * Each character arrives from slightly left of where it belongs, out of focus,
+ * on a stagger — so the name reads as being wiped in rather than assembled from
+ * moving parts. The old one leaves the way it came, and the swap happens while
+ * nothing is on screen, so no character is caught being substituted and nothing
+ * needs measuring or padding for names of different lengths.
  *
- * Each character owns one face. It rotates away, the text is swapped while it
- * is edge-on and unreadable, and it rotates back — so nothing is ever seen
- * mid-substitution, and the name never has to be measured or padded.
+ * Written in CSS. The reference implementation wanted framer-motion, GSAP and
+ * SplitText — a paid plugin — to express an opacity, a translate and a blur on
+ * a delay.
  */
 function VenueFlip() {
   const [i, setI] = useState(0);
@@ -2291,8 +2297,8 @@ function VenueFlip() {
   // Long enough to read the name, short enough that the panel never looks
   // frozen while someone is scrolling past it.
   const HOLD = 2600;
-  const FLIP = 260;
-  const STAGGER = 28;
+  const FLIP = 300;
+  const STAGGER = 26;
 
   useEffect(() => {
     // Motion here is decoration. Anyone who has asked for less gets the names
@@ -2319,17 +2325,16 @@ function VenueFlip() {
   }, [i, venue.name.length]);
 
   return (
-    <span className="flex items-center gap-2.5" style={{ perspective: 600 }}>
+    <span className="flex items-center gap-2.5">
       <img
         src={venue.src}
         alt=""
         className="h-[18px] w-[18px] shrink-0 object-contain transition-[transform,opacity] duration-300 xl:h-6 xl:w-6"
-        style={{ transform: out ? "rotateX(90deg)" : "none", opacity: out ? 0 : 1 }}
+        style={{ transform: out ? "translateX(-10px)" : "none", opacity: out ? 0 : 1 }}
       />
       <span
         aria-label={venue.name}
-        className="font-display text-[22px] text-foreground xl:text-[30px]"
-        style={{ transformStyle: "preserve-3d" }}
+        className="font-display text-[22px] whitespace-pre text-foreground xl:text-[30px]"
       >
         {venue.name.split("").map((ch, n) => (
           <span
@@ -2337,11 +2342,11 @@ function VenueFlip() {
             aria-hidden="true"
             className="inline-block"
             style={{
-              transformOrigin: "50% 50%",
-              transition: `transform ${FLIP}ms ease-in, opacity ${FLIP}ms ease-in`,
+              transition: `transform ${FLIP}ms ease-out, opacity ${FLIP}ms ease-out, filter ${FLIP}ms ease-out`,
               transitionDelay: `${n * STAGGER}ms`,
-              transform: out ? "rotateX(-90deg)" : "rotateX(0deg)",
+              transform: out ? "translateX(-10px)" : "translateX(0)",
               opacity: out ? 0 : 1,
+              filter: out ? "blur(6px)" : "blur(0)",
             }}
           >
             {ch}
