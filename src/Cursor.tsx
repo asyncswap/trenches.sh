@@ -104,6 +104,27 @@ export function Cursor() {
     `;
     if (!sheet.isConnected) document.head.appendChild(sheet);
 
+    // Make Chrome look again.
+    //
+    // Chrome resolves the cursor for the element under the pointer once and
+    // keeps painting it: a rule injected after that element was hit does not
+    // take effect until something forces a re-resolve. Firefox and Safari
+    // re-read it immediately, which is why this only ever showed up in Chrome,
+    // and only when the pointer happened to be over the page as the script ran
+    // — hence "sometimes".
+    //
+    // Setting a cursor on <body> and clearing it on the next frame is the
+    // cheapest thing that counts as a change to re-resolve. Done once here, and
+    // again on the first real pointer event, which is when a returning
+    // bfcache'd page needs it.
+    const kick = () => {
+      document.body.style.cursor = "default";
+      requestAnimationFrame(() => document.body.style.removeProperty("cursor"));
+    };
+    kick();
+    addEventListener("pointerover", kick, { once: true });
+    addEventListener("pageshow", kick);
+
     // Off-screen to start, so the springs do not fly in from the corner.
     const target = { x: -9999, y: -9999 };
     const ax: Spring = { pos: -9999, vel: 0 };
@@ -191,6 +212,9 @@ export function Cursor() {
 
     return () => {
       cancelAnimationFrame(raf);
+      // `pointerover` was registered with `once`, so it removes itself; this one
+      // outlives the effect otherwise and would fire against a dead component.
+      removeEventListener("pageshow", kick);
       removeEventListener("mousemove", onMove);
       removeEventListener("mouseout", onOut);
       removeEventListener("mousedown", down);

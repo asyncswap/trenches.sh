@@ -9,6 +9,7 @@ import privacy from "./docs/privacy.md" with { type: "text" };
 import terms from "./docs/terms.md" with { type: "text" };
 
 import { Gutters, SiteFooter } from "./App";
+import { Cursor } from "./Cursor";
 import { renderMarkdown } from "./markdown";
 
 /**
@@ -59,6 +60,12 @@ export function LegalPage() {
       {/* The same rules as the landing page. They mark the measure, so a page
           without them reads as a different site. */}
       <Gutters />
+
+      {/* And the same pointer. These pages are a separate entry point, so they
+          rendered the OS cursor while the landing page rendered ours — the site
+          appeared to change its mind about which cursor it had, depending on
+          which page you were on. */}
+      <Cursor />
 
       <div className="mx-auto flex min-h-svh w-full max-w-[1388px] flex-col lg:flex-row">
         {/* Above lg this is the rail from the landing page: same width, same
