@@ -2101,7 +2101,7 @@ function ProtocolMarquee() {
  * section backgrounds (which are opaque) but below the sticky header, and never
  * takes a click.
  */
-function Gutters() {
+export function Gutters() {
   return (
     // Behind everything. The rules mark the measure; they are not meant to be
     // drawn across the content that sits on it, and the hero panel in
