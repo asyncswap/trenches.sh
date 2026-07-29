@@ -66,7 +66,11 @@ asset="trenches-${target}.tar.gz"
 
 # ── Find the release ─────────────────────────────────────────────────────────
 if [ "$VERSION" = "latest" ]; then
-  api="https://api.github.com/repos/$REPO/releases/latest"
+  # The list, not /releases/latest. While Trenches is in beta its releases are
+  # marked pre-release, and /releases/latest skips those — so the endpoint that
+  # sounds right reports "no published release yet" for a release that exists
+  # and has assets attached. The list is newest-first and includes them.
+  api="https://api.github.com/repos/$REPO/releases?per_page=1"
 else
   api="https://api.github.com/repos/$REPO/releases/tags/$VERSION"
 fi

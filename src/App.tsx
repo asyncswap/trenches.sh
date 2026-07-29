@@ -2349,6 +2349,7 @@ const FOOTER_COLS: { title: string; links: { label: string; href: string; ext?: 
   {
     title: "Legal",
     links: [
+      { label: "Configuration", href: "/config" },
       { label: "Terms", href: "/terms" },
       { label: "Privacy", href: "/privacy" },
       { label: "Licence", href: "/license" },

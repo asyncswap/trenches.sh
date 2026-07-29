@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import "./index.css";
 
+import config from "./docs/config.md" with { type: "text" };
 import license from "./docs/license.md" with { type: "text" };
 import privacy from "./docs/privacy.md" with { type: "text" };
 import terms from "./docs/terms.md" with { type: "text" };
@@ -18,12 +19,15 @@ import { renderMarkdown } from "./markdown";
  * is already running it.
  */
 const PAGES: Record<string, { title: string; body: string }> = {
+  config: { title: "Configuration", body: config },
   terms: { title: "Terms", body: terms },
   privacy: { title: "Privacy", body: privacy },
   license: { title: "Licence", body: license },
 };
 
-const SLUGS = ["terms", "privacy", "license"] as const;
+// Configuration first: it is the one page here someone arrives at with a
+// question rather than an obligation.
+const SLUGS = ["config", "terms", "privacy", "license"] as const;
 
 export function LegalPage() {
   // Real URLs, real files — and moving between them client-side. The server
@@ -59,7 +63,7 @@ export function LegalPage() {
             border, same logo — the three documents index each other instead of
             hiding in a corner of the header. */}
         <nav
-          aria-label="Legal"
+          aria-label="Documents"
           className="sticky top-0 hidden h-svh w-[236px] shrink-0 flex-col justify-between self-start border-r border-border py-6 lg:flex"
         >
           <div className="flex min-h-0 flex-col gap-7">

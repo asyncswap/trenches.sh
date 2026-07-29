@@ -20,6 +20,7 @@ const server = serve({
 
     // Extensionless legal pages, all served by one document that picks its
     // content from the path.
+    "/config": legal,
     "/terms": legal,
     "/privacy": legal,
     "/license": legal,

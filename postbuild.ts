@@ -10,7 +10,7 @@
 const abs = async (file: string) => (await Bun.file(file).text()).replaceAll('="./', '="/');
 
 const legal = await abs("dist/legal.html");
-for (const slug of ["terms", "privacy", "license"]) {
+for (const slug of ["config", "terms", "privacy", "license"]) {
   await Bun.write(`dist/${slug}/index.html`, legal);
   console.log(`  dist/${slug}/index.html`);
 }

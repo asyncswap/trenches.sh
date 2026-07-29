@@ -1,7 +1,7 @@
 # Licence
 
 Trenches
-Copyright (C) 2026 AsyncSwap Labs
+Copyright (C) 2026 AsyncSwap Labs, Inc.
 
 Trenches is licensed under the **GNU Affero General Public License v3.0**
 (AGPL-3.0-only). The full text is at
@@ -52,12 +52,12 @@ calls is not.
 
 ## Trademarks
 
-"Trenches", "AsyncSwap" and trenches.sh are trademarks of AsyncSwap Labs, held
+"Trenches", "AsyncSwap" and trenches.sh are trademarks of AsyncSwap Labs, Inc., held
 separately from the code licence. The AGPL grants rights in the software; it
 grants none in the name.
 
 Fork it freely, and say your fork is based on Trenches. Do not ship it *as*
-Trenches, or imply AsyncSwap Labs published or endorses it.
+Trenches, or imply AsyncSwap Labs, Inc. published or endorses it.
 
 ## Contributing
 
