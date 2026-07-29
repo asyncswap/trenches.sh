@@ -2228,7 +2228,7 @@ function ReleaseTag() {
       // The display face, at a size that reads as a label rather than as fine
       // print. It is the one piece of version information on the page, and the
       // pixel type is what the rest of the site sounds like.
-      className="pointer-events-auto font-display text-[15px] text-muted-foreground no-underline transition-colors hover:text-foreground"
+      className="pointer-events-auto font-display text-[17px] font-semibold text-muted-foreground no-underline transition-colors hover:text-foreground"
     >
       {tag}
     </a>
