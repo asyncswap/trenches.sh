@@ -511,14 +511,7 @@ function LiveDashboard() {
   return (
     <div className="flex h-full min-h-[380px] flex-col gap-3 p-4 text-[12px] leading-relaxed xl:min-h-[520px] xl:p-6 xl:text-[13px]">
       <div className="flex items-start justify-between gap-3">
-        <span className="flex items-center gap-2.5">
-          <img
-            src={robinhood}
-            alt=""
-            className="h-[18px] w-[18px] shrink-0 object-contain xl:h-6 xl:w-6"
-          />
-          <span className="font-display text-[22px] text-foreground xl:text-[30px]">ROBINHOOD</span>
-        </span>
+        <VenueFlip />
         {/* Latency over block height — the two numbers you actually watch. */}
         <span className="text-right leading-tight">
           <span className={`block ${ms < 200 ? "text-good" : "text-brand"}`}>{ms}ms</span>
@@ -2267,6 +2260,95 @@ function ReleaseTag() {
     >
       {tag}
     </a>
+  );
+}
+
+/** Every venue the bot trades, in the order it learned them. */
+const VENUES: { name: string; src: string }[] = [
+  { name: "ROBINHOOD", src: robinhood },
+  { name: "PONS.FAMILY", src: pons },
+  { name: "UNISWAP", src: uniswap },
+  { name: "SOLANA", src: solana },
+  { name: "PUMP.FUN", src: pump },
+];
+
+/**
+ * The venue name, flipping a character at a time.
+ *
+ * Written in CSS rather than with an animation library: the effect is a
+ * per-character rotateX with a staggered delay, which is two properties and a
+ * transition — a library for it would cost more bytes than the entire hero.
+ *
+ * Each character owns one face. It rotates away, the text is swapped while it
+ * is edge-on and unreadable, and it rotates back — so nothing is ever seen
+ * mid-substitution, and the name never has to be measured or padded.
+ */
+function VenueFlip() {
+  const [i, setI] = useState(0);
+  const [out, setOut] = useState(false);
+  const venue = VENUES[i]!;
+
+  // Long enough to read the name, short enough that the panel never looks
+  // frozen while someone is scrolling past it.
+  const HOLD = 2600;
+  const FLIP = 260;
+  const STAGGER = 28;
+
+  useEffect(() => {
+    // Motion here is decoration. Anyone who has asked for less gets the names
+    // without the spinning.
+    const still = matchMedia("(prefers-reduced-motion: reduce)");
+    if (still.matches) {
+      const t = setInterval(() => setI((n) => (n + 1) % VENUES.length), HOLD);
+      return () => clearInterval(t);
+    }
+
+    const hold = setTimeout(() => setOut(true), HOLD);
+    // Swap at the far end of the stagger, when the last character has turned.
+    const swap = setTimeout(
+      () => {
+        setI((n) => (n + 1) % VENUES.length);
+        setOut(false);
+      },
+      HOLD + FLIP + venue.name.length * STAGGER,
+    );
+    return () => {
+      clearTimeout(hold);
+      clearTimeout(swap);
+    };
+  }, [i, venue.name.length]);
+
+  return (
+    <span className="flex items-center gap-2.5" style={{ perspective: 600 }}>
+      <img
+        src={venue.src}
+        alt=""
+        className="h-[18px] w-[18px] shrink-0 object-contain transition-[transform,opacity] duration-300 xl:h-6 xl:w-6"
+        style={{ transform: out ? "rotateX(90deg)" : "none", opacity: out ? 0 : 1 }}
+      />
+      <span
+        aria-label={venue.name}
+        className="font-display text-[22px] text-foreground xl:text-[30px]"
+        style={{ transformStyle: "preserve-3d" }}
+      >
+        {venue.name.split("").map((ch, n) => (
+          <span
+            key={`${i}-${n}`}
+            aria-hidden="true"
+            className="inline-block"
+            style={{
+              transformOrigin: "50% 50%",
+              transition: `transform ${FLIP}ms ease-in, opacity ${FLIP}ms ease-in`,
+              transitionDelay: `${n * STAGGER}ms`,
+              transform: out ? "rotateX(-90deg)" : "rotateX(0deg)",
+              opacity: out ? 0 : 1,
+            }}
+          >
+            {ch}
+          </span>
+        ))}
+      </span>
+    </span>
   );
 }
 
