@@ -16,6 +16,10 @@ set -eu
 
 # ── Where the releases live. One line to change if the repo moves. ────────────
 REPO="${TRENCHES_REPO:-asyncswap/trenches}"
+# The release signing key. Empty until the keypair exists; while empty this
+# falls back to the checksum and says so, rather than implying a guarantee it
+# cannot make.
+MINISIGN_PUBKEY=""
 # Override to install a specific tag: TRENCHES_VERSION=v0.2.0 curl … | sh
 VERSION="${TRENCHES_VERSION:-latest}"
 # Where the binary lands. Chosen because it needs no sudo.
@@ -139,6 +143,32 @@ trap 'rm -rf "$tmp"' EXIT INT TERM
 step "Downloading $tag"
 download "$url" "$tmp/$asset" 2>/dev/null ||
   die "No $asset in $tag. Open an issue at https://github.com/$REPO/issues"
+
+# ── Verify who published it ──────────────────────────────────────────────────
+#
+# The checksums file lives in the same release as the files it describes, so
+# anything able to replace one can replace both. The signature over it is what
+# makes the release answer for itself.
+#
+# Needs `minisign`, which is not on most machines. Where it is missing this says
+# so and continues on the checksum: refusing to install on a stock box would
+# push people to `curl | sh` something worse. Where it IS present, a bad
+# signature stops everything.
+if [ -n "$MINISIGN_PUBKEY" ]; then
+  if download "https://github.com/$REPO/releases/download/$tag/SHA256SUMS.minisig" "$tmp/SHA256SUMS.minisig" 2>/dev/null; then
+    if command -v minisign >/dev/null 2>&1; then
+      if minisign -V -q -P "$MINISIGN_PUBKEY" -x "$tmp/SHA256SUMS.minisig" -m "$tmp/SHA256SUMS" >/dev/null 2>&1; then
+        step "Signature ok"
+      else
+        die "The signature on this release does not verify. Not installing. Please report this at https://github.com/$REPO/issues"
+      fi
+    else
+      step "Signature present (install 'minisign' to check it)"
+    fi
+  else
+    die "This release is not signed. Not installing. Please report this at https://github.com/$REPO/issues"
+  fi
+fi
 
 # ── Verify, when the release ships checksums ─────────────────────────────────
 # Absent checksums are not fatal — an early release may not have them — but a
