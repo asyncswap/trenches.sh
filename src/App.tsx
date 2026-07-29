@@ -2794,15 +2794,14 @@ export function App() {
               <div className="relative bg-[linear-gradient(to_top,var(--background)_0%,var(--background)_72%,transparent_100%)] pt-16 lg:-ml-8 lg:w-max lg:max-w-[62vw] lg:bg-none lg:py-6 lg:pl-8">
                 {/* The backdrop is its own layer so the mask can fade it out
                     without taking the type with it.
-                    A heavy blur rather than a solid fill: the tape is still
-                    visible through it, just unreadable, which is what makes the
-                    words sit in front of something rather than on top of a
-                    rectangle. The mask fades the blur, the tint and the border
-                    together, so the panel dissolves toward the terminal instead
-                    of ending on a line drawn across it. */}
+                    Blur does the work, not colour: at a quarter tint the tape
+                    still shows through with its greens and reds, it is simply
+                    out of focus — which reads as depth, where a heavier fill
+                    read as a panel laid on top. No border either: an edge drawn
+                    on something whose whole point is that it has no edge. */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 hidden lg:block lg:rounded-sm lg:border lg:border-border lg:bg-background/55 lg:backdrop-blur-md lg:[mask-image:linear-gradient(to_right,black_0%,black_58%,transparent_100%)]"
+                  className="pointer-events-none absolute inset-0 hidden lg:block lg:bg-background/25 lg:backdrop-blur-lg lg:[mask-image:linear-gradient(to_right,black_0%,black_58%,transparent_100%)]"
                 />
                 <div className="relative">
               <h1 className="m-0 max-w-[640px] text-[clamp(34px,4.6vw,50px)] leading-[1.04] lg:max-w-none">
