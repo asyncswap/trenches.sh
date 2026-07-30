@@ -586,44 +586,19 @@ function heroSimMark(venue: number, buy: boolean) {
   else s.lines.sell = c;
 }
 
-/** A fill or a P&L moment, popping off the chart and dissolving. */
-type ChaPop = { id: number; x: number; y: number; text: string; kind: "buy" | "sell" | "profit" | "loss" };
+/** A realized P&L, popping off the chart and dissolving. */
+type ChaPop = { id: number; x: number; y: number; text: string; kind: "profit" | "loss" };
 let chaId = 0;
+
+/** The sim's trader, one per venue, module-level like the sim itself: a
+ *  position taken at a real price, held through real ticks, closed by real
+ *  rules — take profit at +8%, stop at −5%, give up after twelve ticks. */
+const heroTraders = new Map<number, { pos: { p: number; ticks: number } | null; cool: number }>();
 
 function HeroChart({ venue }: { venue: number }) {
   const sim = heroSimFor(venue);
   const [, redraw] = useState(0);
   const [pops, setPops] = useState<ChaPop[]>([]);
-  const chaStep = useRef(0);
-
-  // The cha-ching: the simulation trades, and you see it get paid. A buy
-  // fill, a sell fill, then the number that matters zooms in and floats
-  // off — 85% winners (it is marketing), the odd red loss (it is honest).
-  useEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const t = setInterval(() => {
-      const s = heroSimFor(venue);
-      const cs = s.candles;
-      const lastC = cs[cs.length - 1]!;
-      const h = Math.max(...cs.map((c) => c.h));
-      const l = Math.min(...cs.map((c) => c.l));
-      const py = ((h - lastC.c) / Math.max(1e-9, h - l)) * 84 + 6;
-      const n = chaStep.current++;
-      const x = 16 + Math.random() * 52;
-      const yy = Math.min(80, Math.max(12, py + (Math.random() * 16 - 8)));
-      let pop: ChaPop;
-      if (n % 3 === 0) pop = { id: chaId++, x, y: yy, text: venue === 1 ? "BUY 0.5 SOL" : "BUY 0.05 ETH", kind: "buy" };
-      else if (n % 3 === 1) pop = { id: chaId++, x, y: yy, text: "SELL 100%", kind: "sell" };
-      else {
-        const win = Math.random() < 0.85;
-        const amt = win ? 40 + Math.random() * 1800 : 8 + Math.random() * 160;
-        pop = { id: chaId++, x, y: yy, text: `${win ? "+" : "−"}$${Math.round(amt).toLocaleString()}`, kind: win ? "profit" : "loss" };
-      }
-      setPops((ps) => [...ps.slice(-4), pop]);
-      setTimeout(() => setPops((ps) => ps.filter((q) => q.id !== pop.id)), 2000);
-    }, 2600);
-    return () => clearInterval(t);
-  }, [venue]);
 
   // The forming candle ticks several times a second and SEALS roughly every
   // five — highs and lows carve themselves onto the live candle before the
@@ -641,6 +616,40 @@ function HeroChart({ venue }: { venue: number }) {
         s.ticksLeft -= 1;
         s.candles = [...s.candles.slice(0, -1), tickHeroCandle(last, s.regime)];
       }
+
+      // The trade is part of the tick: the buy line goes down at a real
+      // price, the position rides real candles, and the number that pops
+      // is exactly the distance between the two lines on a $2,000 stake.
+      const tr = heroTraders.get(venue) ?? { pos: null, cool: 6 };
+      heroTraders.set(venue, tr);
+      const price = s.candles[s.candles.length - 1]!.c;
+      if (tr.pos) {
+        tr.pos.ticks += 1;
+        const pnl = (price - tr.pos.p) / tr.pos.p;
+        if (pnl >= 0.08 || pnl <= -0.05 || tr.pos.ticks >= 12) {
+          s.lines.sell = price;
+          const dollars = Math.round(2000 * pnl);
+          const h2 = Math.max(...s.candles.map((c) => c.h));
+          const l2 = Math.min(...s.candles.map((c) => c.l));
+          const yy = Math.min(66, Math.max(20, ((h2 - price) / Math.max(1e-9, h2 - l2)) * 84 + 6));
+          const pop: ChaPop = {
+            id: chaId++,
+            x: 46,
+            y: yy,
+            text: `${dollars >= 0 ? "+" : "−"}$${Math.abs(dollars).toLocaleString()}`,
+            kind: dollars >= 0 ? "profit" : "loss",
+          };
+          setPops((ps) => [...ps.slice(-2), pop]);
+          setTimeout(() => setPops((ps) => ps.filter((q) => q.id !== pop.id)), 2100);
+          tr.pos = null;
+          tr.cool = 6 + Math.floor(Math.random() * 6);
+        }
+      } else if (tr.cool-- <= 0 && Math.random() < 0.3) {
+        s.lines.buy = price;
+        s.lines.sell = undefined;
+        tr.pos = { p: price, ticks: 0 };
+      }
+
       redraw((n) => n + 1);
     }, 420);
     return () => clearInterval(t);
@@ -659,13 +668,7 @@ function HeroChart({ venue }: { venue: number }) {
       {pops.map((p) => (
         <span
           key={p.id}
-          className={`cha absolute ${
-            p.kind === "profit"
-              ? "cha-big text-good"
-              : p.kind === "loss"
-                ? "cha-big text-bad"
-                : `cha-fill ${p.kind === "buy" ? "text-good" : "text-bad"}`
-          }`}
+          className={`cha cha-big absolute ${p.kind === "profit" ? "text-good" : "text-bad"}`}
           style={{ left: `${p.x}%`, top: `${p.y}%` }}
         >
           {p.text}
@@ -690,7 +693,11 @@ function HeroChart({ venue }: { venue: number }) {
           <div
             key={side}
             className="rule-in absolute right-0 left-0 flex items-center gap-2"
-            style={{ top: `${y(p)}%`, transform: "translateY(-50%)", animationDelay: `${HERO_CANDLES * 22 + 400}ms` }}
+            style={{
+              top: `${y(p)}%`,
+              transform: "translateY(-50%)",
+              animationDelay: Date.now() - sim.bornAt < 3500 ? `${HERO_CANDLES * 22 + 400}ms` : "0ms",
+            }}
           >
             <div className={`flex-1 border-t border-dashed opacity-60 ${good ? "border-good" : "border-bad"}`} />
             <span className={`pr-1 text-[10px] leading-none ${good ? "text-good" : "text-bad"}`}>{side}</span>
