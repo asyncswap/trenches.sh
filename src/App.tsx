@@ -3271,7 +3271,10 @@ export function App() {
                   <span className="max-w-0 overflow-hidden text-[1.15em] font-bold opacity-0 transition-all duration-300 group-hover:ml-2 group-hover:max-w-[6em] group-hover:opacity-100">
                     $119/mo
                   </span>
-                  <span aria-hidden="true" className="ml-2 text-[0.85em]">
+                  <span
+                    aria-hidden="true"
+                    className="max-w-0 overflow-hidden text-[1.15em] opacity-0 transition-all duration-300 group-hover:ml-2 group-hover:max-w-[1.5em] group-hover:opacity-100"
+                  >
                     ↗
                   </span>
                 </a>
