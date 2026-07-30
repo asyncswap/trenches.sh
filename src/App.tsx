@@ -1062,7 +1062,7 @@ function TerminalPreview({
             {children}
           </div>
         ) : (
-          <LiveDashboard onView={(v) => setLiveTitle(`trenches — ${v === "chart" ? "candlestick chart" : "trades"}`)} />
+          <LiveDashboard onView={(v) => setLiveTitle(v === "chart" ? "Candlestick Chart" : "Trades")} />
         )}
       </div>
     </div>
@@ -1849,7 +1849,7 @@ const FEATURES: {
     name: "Install",
     id: "install",
     blurb: "Install with curl, for configuration setting press D in the app for the full docs.",
-    chrome: "trenches — install",
+    chrome: "Install",
     mock: (
       <MockInstall
         cmd="curl -fsSL https://trenches.sh/install | sh"
@@ -1862,7 +1862,7 @@ const FEATURES: {
     id: "venues",
     blurb:
       "Press [C] to change chain — Robinhood Chain and Solana today, Base, BNB and Hyperliquid next, and the same keys on every one.",
-    chrome: "trenches — venues",
+    chrome: "Venues",
     mock: (
       <MockChainSelect
         groups={[
@@ -1880,7 +1880,7 @@ const FEATURES: {
     id: "wallets",
     blurb:
       "Press [W] to switch accounts, with keys kept in a password-encrypted keystore on your own device.",
-    chrome: "trenches — accounts",
+    chrome: "Accounts",
     mock: "wallets",
   },
   {
@@ -1888,7 +1888,7 @@ const FEATURES: {
     id: "pool",
     blurb:
       "Press [p] to switch pools or add one by CA, with price, liquidity and your position on one screen.",
-    chrome: "trenches — pool",
+    chrome: "Pool",
     mock: <PoolPanels />,
   },
   {
@@ -1896,7 +1896,7 @@ const FEATURES: {
     id: "tape",
     blurb:
       "Press [b] to buy or [x] to dump it all, signed locally and out on the wire.",
-    chrome: "trenches — trades",
+    chrome: "Trades",
     mock: (
       <MockRows
         head={["age", "action", "amount SOL", "trader"]}
@@ -1916,7 +1916,7 @@ const FEATURES: {
     id: "pnl",
     blurb:
       "Press [L] for the calendar — every day you traded, what it made in dollars, and the trades behind it.",
-    chrome: "trenches — pnl",
+    chrome: "PnL",
     mock: <MockPnl />,
   },
   {
@@ -1924,7 +1924,7 @@ const FEATURES: {
     id: "chart",
     blurb:
       "Press [c] for candlesticks — 1s to 1d intervals, a week of history per coin, and your own buys and sells ruled across at the price they filled.",
-    chrome: "trenches — candlestick chart",
+    chrome: "Candlestick Chart",
     mock: <MockCandles />,
   },
   {
@@ -1932,7 +1932,7 @@ const FEATURES: {
     id: "trenches",
     blurb:
       "Press [f] to catch pools as they are deployed, straight off the chain rather than an aggregator.",
-    chrome: "trenches — live launches",
+    chrome: "Live Launches",
     mock: "launches",
   },
   {
@@ -1940,14 +1940,14 @@ const FEATURES: {
     id: "themes",
     blurb:
       "Press [T] to change theme — 39 of them, and the one you pick here follows you around this site.",
-    chrome: "trenches — themes",
+    chrome: "Themes",
     mock: "themes",
   },
   {
     name: "Shortcuts",
     id: "keys",
     blurb: "Press [?] for help with keyboard shortcuts and settings.",
-    chrome: "trenches — shortcuts",
+    chrome: "Shortcuts",
     mock: (
       <MockKeys keys={KEYS} />
     ),
