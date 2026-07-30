@@ -3268,7 +3268,7 @@ export function App() {
                   className="group inline-flex h-[41px] items-center justify-center rounded-sm border border-brand px-8 text-[15px] font-semibold whitespace-nowrap text-brand transition-colors hover:bg-brand hover:text-background"
                 >
                   Trenches RPC
-                  <span className="max-w-0 overflow-hidden text-[0.8em] font-medium opacity-0 transition-all duration-300 group-hover:ml-2 group-hover:max-w-[5em] group-hover:opacity-80">
+                  <span className="max-w-0 overflow-hidden opacity-0 transition-all duration-300 group-hover:ml-2 group-hover:max-w-[6em] group-hover:opacity-100">
                     $119/mo
                   </span>
                   <span aria-hidden="true" className="ml-2 text-[0.85em]">
