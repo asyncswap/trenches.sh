@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
   <rect width="16" height="16" fill="#0e1117"/>
-  <!-- Two pixel bars, the ▚ from the wordmark — corner-touching, as the glyph is. -->
-  <rect x="2" y="3" width="6" height="5" fill="#ffb454"/>
-  <rect x="8" y="8" width="6" height="5" fill="#ffb454"/>
+  <!-- The ▚ from the wordmark: two equal squares, quadrant to quadrant. -->
+  <rect x="3" y="3" width="5" height="5" fill="#ffb454"/>
+  <rect x="8" y="8" width="5" height="5" fill="#ffb454"/>
 </svg>
