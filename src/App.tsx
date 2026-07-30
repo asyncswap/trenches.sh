@@ -749,17 +749,19 @@ function LiveDashboard({ onView }: { onView?: (v: "tape" | "chart") => void }) {
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-sm border border-border">
-        <div className="flex gap-4 border-b border-border px-2.5 py-1.5 text-[10px] tracking-wider uppercase">
+        <div className="flex gap-4 border-b border-border px-2.5 py-1.5 text-[10px] tracking-wider">
+          {/* No uppercase transform: the key IS lowercase — [t], [c] — and a
+              tab that shouts [T] teaches the wrong key. */}
           {(["tape", "chart"] as const).map((v) => (
             <button
               key={v}
               type="button"
               onClick={() => pick(v)}
-              className={`cursor-pointer tracking-wider uppercase ${
+              className={`cursor-pointer tracking-wider ${
                 view === v ? "text-brand" : "text-muted-foreground"
               }`}
             >
-              [{v === "tape" ? "t" : "c"}] {v === "tape" ? "Trades" : "Chart"}
+              [{v === "tape" ? "t" : "c"}] {v === "tape" ? "TRADES" : "CHART"}
             </button>
           ))}
         </div>
