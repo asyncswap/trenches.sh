@@ -3250,19 +3250,22 @@ export function App() {
                 </SplitText>
               </h1>
               <Reveal delay={160} className="mt-8 flex flex-wrap items-center gap-2.5">
+                {/* The pair prices itself: the terminal is free, the
+                    endpoint is the product. Superscripts, so the labels
+                    stay labels and the numbers stay whispers. */}
                 <a
                   href="#install"
                   className="inline-flex h-[41px] items-center justify-center rounded-sm bg-foreground px-8 text-[15px] font-semibold whitespace-nowrap text-background transition-colors hover:bg-brand hover:text-background"
                 >
                   Install
+                  <sup className="ml-1 text-[0.62em] font-medium opacity-70">free</sup>
                 </a>
-                {/* The hosted endpoint has a home now — the console at
-                    rpc.trenches.sh sells itself. */}
                 <a
                   href="https://rpc.trenches.sh"
                   className="inline-flex h-[41px] items-center justify-center rounded-sm border border-brand px-8 text-[15px] font-semibold whitespace-nowrap text-brand transition-colors hover:bg-brand hover:text-background"
                 >
                   Trenches RPC
+                  <sup className="ml-1 text-[0.62em] font-medium opacity-70">$119/mo</sup>
                 </a>
               </Reveal>
               <p className="mt-9 max-w-[56ch] border-l-2 border-brand py-0.5 pl-4 text-[0.95rem] text-muted-foreground">
