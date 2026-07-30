@@ -595,12 +595,11 @@ html::-webkit-scrollbar {
   }
 }
 
-/* The cha-ching, Mario-coin edition: the realized P&L is born down in the
-   market, its digits springing in out of a blur, while the whole figure
-   flies up — a little drift, a little tilt — and lands just under the
-   [t]/[c] bar. It holds a beat, then the exit: a dramatic zoom to 2.5x
-   as it fades. The rise and the zoom live on separate elements so each
-   keeps its own easing. */
+/* The cha-ching, casino edition: the realized P&L rises in one clean
+   vertical line — quick off the mark, a soft six-pixel overshoot, then
+   still, landed just under the [t]/[c] bar. No drift, no tilt: the
+   smoothness IS the reactivity. Digits spring in out of a blur during
+   the rise; the exit is the drama — a 2.5x zoom dissolving to nothing. */
 @keyframes cha-char-in {
   0% { opacity: 0; transform: scale(1.45); filter: blur(12px); }
   55% { opacity: 1; transform: scale(0.96); filter: blur(0); }
@@ -608,8 +607,9 @@ html::-webkit-scrollbar {
   100% { opacity: 1; transform: scale(1); filter: blur(0); }
 }
 @keyframes cha-rise {
-  from { transform: translate(-50%, 64px) rotate(0deg); }
-  to { transform: translate(calc(-50% + var(--dx, 0px)), 0) rotate(var(--rot, 0deg)); }
+  0% { transform: translate(-50%, 72px); }
+  70% { transform: translate(-50%, -6px); }
+  100% { transform: translate(-50%, 0); }
 }
 @keyframes cha-zoom {
   from { opacity: 1; transform: scale(1); }
@@ -619,7 +619,7 @@ html::-webkit-scrollbar {
   pointer-events: none;
   z-index: 6;
   white-space: nowrap;
-  animation: cha-rise 0.9s cubic-bezier(0.18, 0.89, 0.35, 1) both;
+  animation: cha-rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .cha .cha-zoom {
   display: inline-block;

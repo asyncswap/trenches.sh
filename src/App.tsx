@@ -678,14 +678,7 @@ function HeroChart({ venue }: { venue: number }) {
         <span
           key={p.id}
           className="cha absolute"
-          style={
-            {
-              left: `${p.x}%`,
-              top: `${p.y}%`,
-              "--dx": `${(Math.random() * 40 - 20).toFixed(0)}px`,
-              "--rot": `${(Math.random() * 10 - 5).toFixed(1)}deg`,
-            } as React.CSSProperties
-          }
+          style={{ left: `${p.x}%`, top: `${p.y}%` }}
         >
           <span className={`cha-zoom cha-big ${p.kind === "profit" ? "text-good" : "text-bad"}`}>
             {p.text.split("").map((ch, i, arr) => (
