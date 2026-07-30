@@ -595,25 +595,35 @@ html::-webkit-scrollbar {
   }
 }
 
-/* The cha-ching: a realized P&L resolves on the hero chart — each digit
-   scales down out of a blur, staggered from the center, holds a beat,
-   then the whole number scales up a touch and fades. No bounce. */
+/* The cha-ching, Mario-coin edition: the realized P&L is born down in the
+   market, its digits springing in out of a blur, while the whole figure
+   flies up — a little drift, a little tilt — and lands just under the
+   [t]/[c] bar. It holds a beat, then the exit: a dramatic zoom to 2.5x
+   as it fades. The rise and the zoom live on separate elements so each
+   keeps its own easing. */
 @keyframes cha-char-in {
   0% { opacity: 0; transform: scale(1.45); filter: blur(12px); }
   55% { opacity: 1; transform: scale(0.96); filter: blur(0); }
   78% { transform: scale(1.02); }
   100% { opacity: 1; transform: scale(1); filter: blur(0); }
 }
-@keyframes cha-out {
-  from { opacity: 1; transform: translate(-50%, 0) scale(1); }
-  to { opacity: 0; transform: translate(-50%, -6px) scale(1.1); }
+@keyframes cha-rise {
+  from { transform: translate(-50%, 64px) rotate(0deg); }
+  to { transform: translate(calc(-50% + var(--dx, 0px)), 0) rotate(var(--rot, 0deg)); }
+}
+@keyframes cha-zoom {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(2.5); }
 }
 .cha {
   pointer-events: none;
   z-index: 6;
   white-space: nowrap;
-  transform: translate(-50%, 0);
-  animation: cha-out 0.5s ease-in 1.5s both;
+  animation: cha-rise 0.9s cubic-bezier(0.18, 0.89, 0.35, 1) both;
+}
+.cha .cha-zoom {
+  display: inline-block;
+  animation: cha-zoom 0.45s ease-in 1.55s both;
 }
 .cha .cha-ch {
   display: inline-block;

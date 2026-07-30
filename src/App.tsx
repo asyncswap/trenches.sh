@@ -635,12 +635,14 @@ function HeroChart({ venue }: { venue: number }) {
           const dollars = Math.round(2000 * pnl);
           const h2 = Math.max(...s.candles.map((c) => c.h));
           const l2 = Math.min(...s.candles.map((c) => c.l));
-          // Pinned to the middle half of the panel: near the action, never
-          // clipped by the frame, never covering the header readouts.
-          const yy = Math.min(58, Math.max(34, ((h2 - price) / Math.max(1e-9, h2 - l2)) * 84 + 6));
+          // Destination: just under the [t] TRADES [c] CHART bar — the coin
+          // flies up from the market and lands there, every time.
+          void h2;
+          void l2;
+          const yy = 13;
           const pop: ChaPop = {
             id: chaId++,
-            x: 50,
+            x: 44 + Math.random() * 12,
             y: yy,
             text: `${dollars >= 0 ? "+" : "−"}$${Math.abs(dollars).toLocaleString()}`,
             kind: dollars >= 0 ? "profit" : "loss",
@@ -675,18 +677,27 @@ function HeroChart({ venue }: { venue: number }) {
       {pops.map((p) => (
         <span
           key={p.id}
-          className={`cha cha-big absolute ${p.kind === "profit" ? "text-good" : "text-bad"}`}
-          style={{ left: `${p.x}%`, top: `${p.y}%` }}
+          className="cha absolute"
+          style={
+            {
+              left: `${p.x}%`,
+              top: `${p.y}%`,
+              "--dx": `${(Math.random() * 40 - 20).toFixed(0)}px`,
+              "--rot": `${(Math.random() * 10 - 5).toFixed(1)}deg`,
+            } as React.CSSProperties
+          }
         >
-          {p.text.split("").map((ch, i, arr) => (
-            <span
-              key={i}
-              className="cha-ch"
-              style={{ animationDelay: `${Math.abs(i - (arr.length - 1) / 2) * 55}ms` }}
-            >
-              {ch}
-            </span>
-          ))}
+          <span className={`cha-zoom cha-big ${p.kind === "profit" ? "text-good" : "text-bad"}`}>
+            {p.text.split("").map((ch, i, arr) => (
+              <span
+                key={i}
+                className="cha-ch"
+                style={{ animationDelay: `${Math.abs(i - (arr.length - 1) / 2) * 55}ms` }}
+              >
+                {ch}
+              </span>
+            ))}
+          </span>
         </span>
       ))}
       {/* The live price rule, dashes yielding to their label — drawn in
