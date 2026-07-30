@@ -569,7 +569,7 @@ function heroSimFor(venue: number): HeroSim {
       candles,
       regime: { mode: "grind", left: 5, vol: 1, anchor: candles[candles.length - 1]!.c },
       lines: {},
-      ticksLeft: 10,
+      ticksLeft: 4,
       bornAt: Date.now(),
     };
     heroSims.set(venue, s);
@@ -599,7 +599,7 @@ function HeroChart({ venue }: { venue: number }) {
       const s = heroSimFor(venue);
       const last = s.candles[s.candles.length - 1]!;
       if (s.ticksLeft <= 0) {
-        s.ticksLeft = 8 + Math.floor(Math.random() * 8);
+        s.ticksLeft = 3 + Math.floor(Math.random() * 2);
         s.regime = stepRegime(s.regime);
         s.candles = [...s.candles.slice(1), { o: last.c, h: last.c, l: last.c, c: last.c }];
       } else {
