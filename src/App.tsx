@@ -642,7 +642,9 @@ function HeroChart({ venue }: { venue: number }) {
           const yy = 13;
           const pop: ChaPop = {
             id: chaId++,
-            x: 44 + Math.random() * 12,
+            // One spot, every time: under the [t]/[c] tabs. A position that
+            // wandered between pops read as shifty — committed beats varied.
+            x: 22,
             y: yy,
             text: `${dollars >= 0 ? "+" : "−"}$${Math.abs(dollars).toLocaleString()}`,
             kind: dollars >= 0 ? "profit" : "loss",
