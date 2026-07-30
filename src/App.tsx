@@ -378,13 +378,146 @@ const newTrade = (buy = Math.random() > 0.45, fresh = false): Trade => {
 };
 
 /**
+ * The hero chart: a full-width candle simulation with a pulse. It runs a
+ * little regime machine — grind, moonshot, dump — so the tape reads like a
+ * memecoin and not like noise, and it is SEEDED full so the frame is never
+ * half empty. The newest candle forms on the right, where the hero copy
+ * doesn't cover it.
+ */
+const HERO_CANDLES = 48;
+
+type HeroCandle = { o: number; h: number; l: number; c: number };
+
+/** One step of the walk: momentum plus regime. */
+function nextHeroCandle(prev: HeroCandle, regime: { mode: string; left: number }): HeroCandle {
+  const o = prev.c;
+  const drift =
+    regime.mode === "moon" ? 0.045 + Math.random() * 0.05 :
+    regime.mode === "dump" ? -(0.04 + Math.random() * 0.05) :
+    (Math.random() - 0.48) * 0.03;
+  const c = Math.max(0.2, o * (1 + drift));
+  const span = Math.abs(c - o);
+  const h = Math.max(o, c) * (1 + Math.random() * 0.012) + span * 0.15 * Math.random();
+  const l = Math.min(o, c) * (1 - Math.random() * 0.012) - span * 0.15 * Math.random();
+  return { o, h, l: Math.max(0.1, l), c };
+}
+
+function stepRegime(r: { mode: string; left: number }) {
+  if (r.left > 0) return { mode: r.mode, left: r.left - 1 };
+  const roll = Math.random();
+  // Mostly grind; now and then it goes vertical, and what goes vertical
+  // eventually meets a seller.
+  if (r.mode === "moon") return roll < 0.5 ? { mode: "dump", left: 2 + Math.floor(Math.random() * 3) } : { mode: "grind", left: 6 };
+  if (roll < 0.14) return { mode: "moon", left: 4 + Math.floor(Math.random() * 5) };
+  if (roll < 0.22) return { mode: "dump", left: 2 + Math.floor(Math.random() * 2) };
+  return { mode: "grind", left: 3 + Math.floor(Math.random() * 5) };
+}
+
+function seedHeroCandles(): HeroCandle[] {
+  const out: HeroCandle[] = [];
+  let prev: HeroCandle = { o: 1, h: 1, l: 1, c: 1 };
+  let regime = { mode: "grind", left: 5 };
+  // A scripted opening so the FIRST frame already tells the story: a grind,
+  // a moonshot, a shakeout, and a higher low into the live edge.
+  const script = [
+    ...Array(14).fill("grind"),
+    ...Array(9).fill("moon"),
+    ...Array(4).fill("dump"),
+    ...Array(8).fill("grind"),
+    ...Array(9).fill("moon"),
+    ...Array(4).fill("grind"),
+  ];
+  for (const mode of script.slice(0, HERO_CANDLES)) {
+    prev = nextHeroCandle(prev, { mode, left: 1 });
+    out.push(prev);
+  }
+  void regime;
+  return out;
+}
+
+function HeroChart({ trades }: { trades: Trade[] }) {
+  const [candles, setCandles] = useState<HeroCandle[]>(seedHeroCandles);
+  const regime = useRef({ mode: "grind", left: 5 });
+
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setInterval(() => {
+      regime.current = stepRegime(regime.current);
+      setCandles((prev) => {
+        const last = prev[prev.length - 1]!;
+        return [...prev.slice(1), nextHeroCandle(last, regime.current)];
+      });
+    }, 1400);
+    return () => clearInterval(t);
+  }, []);
+
+  const shown = candles;
+  const hi = Math.max(...shown.map((c) => c.h));
+  const lo = Math.min(...shown.map((c) => c.l));
+  const y = (p: number) => ((hi - p) / Math.max(1e-9, hi - lo)) * 84 + 6;
+  const last = shown[shown.length - 1]!;
+  const mine = trades.find((p) => p.mine);
+  // Your keycap fill, mapped into the walk's range so the line lands on the
+  // chart instead of pinning to an edge.
+  const minePrice = mine ? lo + (hi - lo) * (mine.buy ? 0.35 : 0.72) : 0;
+  const w = 100 / HERO_CANDLES;
+  return (
+    <div className="relative h-full w-full">
+      {/* The live price rule, dashes yielding to their label. */}
+      <div
+        className="absolute right-0 left-0 flex items-center gap-2"
+        style={{ top: `${y(last.c)}%`, transform: "translateY(-50%)" }}
+      >
+        <div className="flex-1 border-t border-dashed border-muted-foreground opacity-50" />
+        <span className="pr-1 text-[10px] leading-none text-muted-foreground">{usd(1_070_000 * last.c)}</span>
+      </div>
+      {/* Your latest keycap fill, ruled the way the app rules a position. */}
+      {mine && (
+        <div
+          className="absolute right-0 left-0 flex items-center gap-2"
+          style={{ top: `${y(minePrice)}%`, transform: "translateY(-50%)" }}
+        >
+          <div className={`flex-1 border-t border-dashed opacity-60 ${mine.buy ? "border-good" : "border-bad"}`} />
+          <span className={`pr-1 text-[10px] leading-none ${mine.buy ? "text-good" : "text-bad"}`}>
+            {mine.buy ? "buy" : "sell"}
+          </span>
+        </div>
+      )}
+      {shown.map((c, i) => {
+        const up = c.c >= c.o;
+        const top = y(Math.max(c.o, c.c));
+        const bot = y(Math.min(c.o, c.c));
+        const x = 100 - (shown.length - i) * w;
+        return (
+          <div key={i}>
+            <div
+              className={`absolute w-px ${up ? "bg-good" : "bg-bad"}`}
+              style={{ left: `${x + 0.45 * w}%`, top: `${y(c.h)}%`, height: `${y(c.l) - y(c.h)}%` }}
+            />
+            <div
+              className={`absolute rounded-[1px] ${up ? "bg-good" : "bg-bad"}`}
+              style={{
+                left: `${x}%`,
+                top: `${top}%`,
+                width: `${w * 0.72}%`,
+                height: `${Math.max(1.5, bot - top)}%`,
+              }}
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
  * The hero panel, running.
  *
  * A still of a trading dashboard says nothing about the thing that matters —
  * that it moves. So the tape fills, latency wobbles, the block advances and the
  * position follows the prints, each on its own clock the way it would on-chain.
  */
-function LiveDashboard() {
+function LiveDashboard({ onView }: { onView?: (v: "tape" | "chart") => void }) {
   const [trades, setTrades] = useState<Trade[]>(() =>
     Array.from({ length: MAX_ROWS }, (_, i) => ({ ...newTrade(), at: Date.now() - i * 1500 })),
   );
@@ -400,6 +533,42 @@ function LiveDashboard() {
   const [balance, setBalance] = useState(0.482);
   const [realized, setRealized] = useState(0.0184);
   const [, tick] = useState(0);
+  // Trades and Chart take turns in the same frame, the way the app's own
+  // panels do — cramming both halved each until neither read as a screen.
+  const [view, setView] = useState<"tape" | "chart">("tape");
+  useEffect(() => onView?.(view), [view, onView]);
+  // A visitor who PICKED a tab meant it — the tour pauses long enough that
+  // the auto-flip never yanks the panel out from under a click.
+  const pickedAt = useRef(0);
+  const pick = (v: "tape" | "chart") => {
+    pickedAt.current = Date.now();
+    setView(v);
+  };
+
+  // The chart holds the frame twice as long as the tape: candles forming is
+  // the newer trick, and the thing worth staring at.
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let dead = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const arm = (v: "tape" | "chart") => {
+      timer = setTimeout(() => {
+        if (dead) return;
+        if (Date.now() - pickedAt.current < 30_000) {
+          arm(v);
+          return;
+        }
+        const next = v === "tape" ? "chart" : "tape";
+        setView(next);
+        arm(next);
+      }, v === "tape" ? 8000 : 16_000);
+    };
+    arm("tape");
+    return () => {
+      dead = true;
+      clearTimeout(timer);
+    };
+  }, []);
 
   useEffect(() => {
     const el = box.current;
@@ -461,6 +630,8 @@ function LiveDashboard() {
       // A dump is the whole position, so it prints larger than a slice.
       if (side === "dump") t.eth = Math.max(t.eth, 1.4 + Math.random());
       setTrades((prev) => [t, ...prev].slice(0, rowCap()));
+      pickedAt.current = Date.now();
+      setView("tape");
       setPooled((p) => Math.max(8, p + t.eth * (buy ? 0.9 : -0.4)));
       setBalance((b) => Math.min(9, b + t.eth * (buy ? 0.012 : 0.035)));
       setRealized((r) => r + t.eth * (buy ? 0.004 : 0.011));
@@ -541,10 +712,24 @@ function LiveDashboard() {
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-sm border border-border">
-        <div className="border-b border-border px-2.5 py-1.5 text-[10px] tracking-wider text-muted-foreground uppercase">
-          Trades
+        <div className="flex gap-4 border-b border-border px-2.5 py-1.5 text-[10px] tracking-wider uppercase">
+          {(["tape", "chart"] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => pick(v)}
+              className={`cursor-pointer tracking-wider uppercase ${
+                view === v ? "text-brand" : "text-muted-foreground"
+              }`}
+            >
+              [{v === "tape" ? "t" : "c"}] {v === "tape" ? "Trades" : "Chart"}
+            </button>
+          ))}
         </div>
-        <div ref={box} className="min-h-0 flex-1 overflow-hidden">
+        <div ref={box} className={`min-h-0 flex-1 overflow-hidden ${view === "chart" ? "p-3" : ""}`}>
+          {view === "chart" ? (
+            <HeroChart trades={trades} />
+          ) : (
           <table className="w-full table-fixed align-top">
             <tbody className="text-muted-foreground">
               {trades.slice(0, rows).map((t) => (
@@ -565,6 +750,7 @@ function LiveDashboard() {
               ))}
             </tbody>
           </table>
+          )}
         </div>
       </div>
 
@@ -596,6 +782,9 @@ function TerminalPreview({
   float?: boolean;
   children?: React.ReactNode;
 }) {
+  // The hero's live dashboard flips between screens; its window title follows.
+  const [liveTitle, setLiveTitle] = useState<string | null>(null);
+  const shown = src || children ? title : (liveTitle ?? title);
   return (
     <div
       className={`w-full ${fill ? "h-full" : ""} ${
@@ -611,12 +800,15 @@ function TerminalPreview({
             : "shadow-2xl"
         } ${fill ? "flex h-full flex-col" : ""}`}
       >
-        {/* Traffic lights only — the window frame, without the browser bar's
-            title strip. */}
-        <div className="flex items-center gap-1.5 border-b border-border bg-foreground/[0.03] px-4 py-3">
+        {/* The window frame: traffic lights, and the screen's name in the
+            middle — every feature shot says which screen it is. */}
+        <div className="relative flex items-center gap-1.5 border-b border-border bg-foreground/[0.03] px-4 py-3">
           <span className="h-3 w-3 rounded-full bg-[#ff5f57]" />
           <span className="h-3 w-3 rounded-full bg-[#febc2e]" />
           <span className="h-3 w-3 rounded-full bg-[#28c840]" />
+          <span className="pointer-events-none absolute inset-x-0 text-center text-[11px] tracking-wide text-muted-foreground">
+            {shown}
+          </span>
         </div>
 
         {src ? (
@@ -636,7 +828,7 @@ function TerminalPreview({
             {children}
           </div>
         ) : (
-          <LiveDashboard />
+          <LiveDashboard onView={(v) => setLiveTitle(`trenches — ${v === "chart" ? "candlestick chart" : "trades"}`)} />
         )}
       </div>
     </div>
