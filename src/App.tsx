@@ -1035,7 +1035,7 @@ function TerminalPreview({
       }`}
     >
       <div
-        className={`overflow-hidden rounded-md border border-border bg-card ${
+        className={`isolate transform-gpu overflow-hidden rounded-md border border-border bg-card ${
           float
             ? "shadow-[0_40px_90px_-25px_rgba(0,0,0,0.65)] ring-1 ring-foreground/5"
             : "shadow-2xl"
@@ -3328,7 +3328,7 @@ export function App() {
                     there is no room to be narrower than the column there. */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 hidden lg:block lg:bg-background/25 lg:backdrop-blur-lg lg:[mask-image:linear-gradient(to_right,black_0%,black_58%,transparent_100%)]"
+                  className="pointer-events-none absolute inset-0 hidden will-change-transform [transform:translateZ(0)] lg:block lg:bg-background/25 lg:backdrop-blur-lg lg:[mask-image:linear-gradient(to_right,black_0%,black_58%,transparent_100%)]"
                 />
                 <div className="relative">
               <h1 className="m-0 max-w-[640px] text-[clamp(34px,4.6vw,50px)] leading-[1.04] lg:max-w-none">
