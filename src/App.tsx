@@ -1815,7 +1815,7 @@ function MockInstall({ cmd, note, tbd }: { cmd: string; note: string; tbd?: bool
         <p className="mb-2 text-center text-[11px] text-muted-foreground">
           It writes a starter <code className="text-foreground">config.json</code> — yours to edit:
         </p>
-        <pre className="no-scrollbar m-0 max-h-[190px] overflow-auto rounded-sm border border-border bg-background/60 p-3 text-left text-[11px] leading-relaxed text-muted-foreground">
+        <pre className="m-0 rounded-sm border border-border bg-background/60 p-3 text-left text-[11px] leading-relaxed text-muted-foreground">
           <code>{EXAMPLE_CONFIG}</code>
         </pre>
         <p className="mt-2 text-center text-[11px] text-muted-foreground">
