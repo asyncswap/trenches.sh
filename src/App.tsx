@@ -384,7 +384,7 @@ const newTrade = (buy = Math.random() > 0.45, fresh = false): Trade => {
  * half empty. The newest candle forms on the right, where the hero copy
  * doesn't cover it.
  */
-const HERO_CANDLES = 48;
+const HERO_CANDLES = 34;
 
 type HeroCandle = { o: number; h: number; l: number; c: number };
 
@@ -402,19 +402,22 @@ function gauss() {
  */
 function nextHeroCandle(prev: HeroCandle, regime: { mode: string; left: number; vol: number }): HeroCandle {
   const o = prev.c;
-  const lean = regime.mode === "moon" ? 0.035 : regime.mode === "dump" ? -0.04 : 0;
+  const lean = regime.mode === "moon" ? 0.06 : regime.mode === "dump" ? -0.07 : 0;
   // Counter-trend candles keep a trend from reading as a staircase.
   const against = Math.random() < 0.28;
   // Fat tails: mostly modest, occasionally explosive.
-  const burst = Math.random() < 0.08 ? 2.5 + Math.random() * 3 : 1;
-  const move = (lean * (against ? -0.6 : 1) + gauss() * 0.028) * regime.vol * burst;
+  const burst = Math.random() < 0.14 ? 2.5 + Math.random() * 4 : 1;
+  const move = (lean * (against ? -0.7 : 1) + gauss() * 0.055) * regime.vol * burst;
   const c = Math.max(0.15, o * (1 + move));
   const top = Math.max(o, c);
   const bot = Math.min(o, c);
   // Wicks are their own weather — usually small, sometimes a liquidation
   // spike far past the body, rarely on both sides at once.
-  const wickUp = Math.pow(Math.random(), 3) * 0.06 * regime.vol * (Math.random() < 0.06 ? 4 : 1);
-  const wickDn = Math.pow(Math.random(), 3) * 0.06 * regime.vol * (Math.random() < 0.06 ? 4 : 1);
+  // Wicks read as drama, but an unbounded wick DEFINES the price range and
+  // squeezes every body into a thin band — so they're capped near the body's
+  // own scale and the closes do the travelling instead.
+  const wickUp = Math.min(0.09, Math.pow(Math.random(), 3) * 0.08 * regime.vol * (Math.random() < 0.08 ? 2.5 : 1));
+  const wickDn = Math.min(0.09, Math.pow(Math.random(), 3) * 0.08 * regime.vol * (Math.random() < 0.08 ? 2.5 : 1));
   return { o, h: top * (1 + wickUp), l: Math.max(0.1, bot * (1 - wickDn)), c };
 }
 
@@ -425,9 +428,9 @@ function nextHeroCandle(prev: HeroCandle, regime: { mode: string; left: number; 
  * only then hands off to the next one, the way the app's own live bucket does.
  */
 function tickHeroCandle(cur: HeroCandle, regime: { mode: string; left: number; vol: number }): HeroCandle {
-  const lean = regime.mode === "moon" ? 0.012 : regime.mode === "dump" ? -0.014 : 0;
-  const burst = Math.random() < 0.05 ? 2 + Math.random() * 3 : 1;
-  const move = (lean * (Math.random() < 0.3 ? -0.6 : 1) + gauss() * 0.011) * regime.vol * burst;
+  const lean = regime.mode === "moon" ? 0.022 : regime.mode === "dump" ? -0.026 : 0;
+  const burst = Math.random() < 0.09 ? 2 + Math.random() * 4 : 1;
+  const move = (lean * (Math.random() < 0.3 ? -0.6 : 1) + gauss() * 0.022) * regime.vol * burst;
   const c = Math.max(0.15, cur.c * (1 + move));
   return { o: cur.o, h: Math.max(cur.h, c), l: Math.min(cur.l, c), c };
 }
@@ -435,16 +438,16 @@ function tickHeroCandle(cur: HeroCandle, regime: { mode: string; left: number; v
 function stepRegime(r: { mode: string; left: number; vol: number }) {
   // Volatility clusters: it drifts, it doesn't reset — calm begets calm and
   // chaos begets chaos, which is most of what makes a tape look real.
-  const vol = Math.min(3.2, Math.max(0.35, r.vol * (0.85 + Math.random() * 0.38)));
+  const vol = Math.min(4.5, Math.max(0.5, r.vol * (0.85 + Math.random() * 0.4)));
   if (r.left > 0) return { mode: r.mode, left: r.left - 1, vol };
   const roll = Math.random();
   if (r.mode === "moon")
     return roll < 0.45
-      ? { mode: "dump", left: 1 + Math.floor(Math.random() * 4), vol: vol * 1.5 }
-      : { mode: "grind", left: 2 + Math.floor(Math.random() * 8), vol };
-  if (roll < 0.16) return { mode: "moon", left: 3 + Math.floor(Math.random() * 7), vol: vol * 1.3 };
-  if (roll < 0.26) return { mode: "dump", left: 1 + Math.floor(Math.random() * 3), vol };
-  return { mode: "grind", left: 2 + Math.floor(Math.random() * 7), vol };
+      ? { mode: "dump", left: 2 + Math.floor(Math.random() * 5), vol: vol * 1.5 }
+      : { mode: "grind", left: 2 + Math.floor(Math.random() * 5), vol };
+  if (roll < 0.22) return { mode: "moon", left: 5 + Math.floor(Math.random() * 8), vol: vol * 1.3 };
+  if (roll < 0.34) return { mode: "dump", left: 3 + Math.floor(Math.random() * 5), vol };
+  return { mode: "grind", left: 2 + Math.floor(Math.random() * 5), vol };
 }
 
 function seedHeroCandles(): HeroCandle[] {
@@ -462,9 +465,11 @@ function seedHeroCandles(): HeroCandle[] {
       prev = nextHeroCandle(prev, regime);
       out.push(prev);
     }
-    const hi = Math.max(...out.map((c) => c.h));
-    const lo = Math.min(...out.map((c) => c.l));
-    if (hi / lo > 2.2) break;
+    // Judged on CLOSES, not one outlier wick — the story has to be in the
+    // bodies for the frame to look full.
+    const hi = Math.max(...out.map((c) => c.c));
+    const lo = Math.min(...out.map((c) => c.c));
+    if (hi / lo > 2.8) break;
   }
   return [...out];
 }
@@ -504,7 +509,9 @@ function HeroChart({ trades }: { trades: Trade[] }) {
   // Your keycap fill, mapped into the walk's range so the line lands on the
   // chart instead of pinning to an edge.
   const minePrice = mine ? lo + (hi - lo) * (mine.buy ? 0.35 : 0.72) : 0;
-  const w = 100 / HERO_CANDLES;
+  // Candles stop short of the right edge: the last ~6% is the label gutter,
+  // so the newest candle forms BESIDE the price instead of over it.
+  const w = 94 / HERO_CANDLES;
   return (
     <div className="relative h-full w-full">
       {/* The live price rule, dashes yielding to their label. */}
@@ -531,7 +538,7 @@ function HeroChart({ trades }: { trades: Trade[] }) {
         const up = c.c >= c.o;
         const top = y(Math.max(c.o, c.c));
         const bot = y(Math.min(c.o, c.c));
-        const x = 100 - (shown.length - i) * w;
+        const x = 94 - (shown.length - i) * w;
         return (
           <div key={i}>
             <div
@@ -543,7 +550,7 @@ function HeroChart({ trades }: { trades: Trade[] }) {
               style={{
                 left: `${x}%`,
                 top: `${top}%`,
-                width: `${w * 0.72}%`,
+                width: `${w * 0.8}%`,
                 height: `${Math.max(1.5, bot - top)}%`,
               }}
             />
@@ -579,7 +586,7 @@ function LiveDashboard({ onView }: { onView?: (v: "tape" | "chart") => void }) {
   const [, tick] = useState(0);
   // Trades and Chart take turns in the same frame, the way the app's own
   // panels do — cramming both halved each until neither read as a screen.
-  const [view, setView] = useState<"tape" | "chart">("tape");
+  const [view, setView] = useState<"tape" | "chart">("chart");
   useEffect(() => onView?.(view), [view, onView]);
   // A visitor who PICKED a tab meant it — the tour pauses long enough that
   // the auto-flip never yanks the panel out from under a click.
@@ -605,9 +612,9 @@ function LiveDashboard({ onView }: { onView?: (v: "tape" | "chart") => void }) {
         const next = v === "tape" ? "chart" : "tape";
         setView(next);
         arm(next);
-      }, v === "tape" ? 8000 : 16_000);
+      }, v === "tape" ? 7500 : 15_000);
     };
-    arm("tape");
+    arm("chart");
     return () => {
       dead = true;
       clearTimeout(timer);
