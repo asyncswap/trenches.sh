@@ -605,6 +605,10 @@ function HeroChart({ venue }: { venue: number }) {
   // window shifts, instead of a finished candle appearing out of nowhere.
   useEffect(() => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // Each visit to a venue is one act: the trader arrives flat, buys within
+    // a second or so, and after the payoff the stage hands itself to the
+    // next protocol — so the state resets on mount, one trade per showing.
+    heroTraders.set(venue, { pos: null, cool: 3 + Math.floor(Math.random() * 3) });
     const t = setInterval(() => {
       const s = heroSimFor(venue);
       const last = s.candles[s.candles.length - 1]!;
@@ -642,16 +646,17 @@ function HeroChart({ venue }: { venue: number }) {
           setPops((ps) => [...ps.slice(-2), pop]);
           setTimeout(() => setPops((ps) => ps.filter((q) => q.id !== pop.id)), 2100);
           tr.pos = null;
-          tr.cool = 6 + Math.floor(Math.random() * 6);
+          tr.cool = 999; // one act per showing — the flip brings the next market
+          setTimeout(() => window.dispatchEvent(new Event("trenches:cha-done")), 2300);
         }
-      } else if (tr.cool-- <= 0 && Math.random() < 0.3) {
+      } else if (tr.cool-- <= 0 && Math.random() < 0.5) {
         s.lines.buy = price;
         s.lines.sell = undefined;
         tr.pos = { p: price, ticks: 0 };
       }
 
       redraw((n) => n + 1);
-    }, 420);
+    }, 300);
     return () => clearInterval(t);
   }, [venue]);
 
@@ -2791,10 +2796,11 @@ function VenueFlip({ i, setI }: { i: number; setI: React.Dispatch<React.SetState
   const [out, setOut] = useState(false);
   const venue = VENUES[i]!;
 
-  // Long enough to WATCH the venue's chart breathe a little, not just read
-  // its name — each venue now carries its own market, and 2.6s made the
-  // whole panel feel like it was being hurried past you.
-  const HOLD = 8000;
+  // The venue holds the stage for one act of the chart's trade — buy, ride,
+  // sell, the number — and flips when the payoff has had its moment (the
+  // chart dispatches trenches:cha-done). The long timer is only a fallback
+  // for an act that never gets going.
+  const HOLD = 14000;
   const FLIP = 300;
   const STAGGER = 26;
 
@@ -2803,20 +2809,26 @@ function VenueFlip({ i, setI }: { i: number; setI: React.Dispatch<React.SetState
     // without the spinning.
     const still = matchMedia("(prefers-reduced-motion: reduce)");
     if (still.matches) {
-      const t = setInterval(() => setI((n: number) => (n + 1) % VENUES.length), HOLD);
+      const t = setInterval(() => setI((n: number) => (n + 1) % VENUES.length), 8000);
       return () => clearInterval(t);
     }
 
-    const hold = setTimeout(() => setOut(true), HOLD);
-    // Swap at the far end of the stagger, when the last character has turned.
-    const swap = setTimeout(
-      () => {
+    let swap: ReturnType<typeof setTimeout> | undefined;
+    let flipping = false;
+    const doFlip = () => {
+      if (flipping) return;
+      flipping = true;
+      setOut(true);
+      // Swap at the far end of the stagger, when the last character has turned.
+      swap = setTimeout(() => {
         setI((n: number) => (n + 1) % VENUES.length);
         setOut(false);
-      },
-      HOLD + FLIP + venue.name.length * STAGGER,
-    );
+      }, FLIP + venue.name.length * STAGGER);
+    };
+    const hold = setTimeout(doFlip, HOLD);
+    window.addEventListener("trenches:cha-done", doFlip);
     return () => {
+      window.removeEventListener("trenches:cha-done", doFlip);
       clearTimeout(hold);
       clearTimeout(swap);
     };
