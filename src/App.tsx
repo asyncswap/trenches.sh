@@ -678,7 +678,15 @@ function HeroChart({ venue }: { venue: number }) {
           className={`cha cha-big absolute ${p.kind === "profit" ? "text-good" : "text-bad"}`}
           style={{ left: `${p.x}%`, top: `${p.y}%` }}
         >
-          {p.text}
+          {p.text.split("").map((ch, i, arr) => (
+            <span
+              key={i}
+              className="cha-ch"
+              style={{ animationDelay: `${Math.abs(i - (arr.length - 1) / 2) * 55}ms` }}
+            >
+              {ch}
+            </span>
+          ))}
         </span>
       ))}
       {/* The live price rule, dashes yielding to their label — drawn in
