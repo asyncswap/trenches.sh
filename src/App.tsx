@@ -1804,10 +1804,15 @@ function MockCandles() {
     [82, 24, 6, false, 20, 32],
     [88, 16, 10, true, 12, 28],
   ];
+  // The line hands off to its label instead of running underneath it — in
+  // the TUI the label owns the axis gutter and the dashes stop at its edge.
   const line = (top: number, label: string, cls: string) => (
-    <div className="absolute right-0 left-0" style={{ top: `${top}%` }}>
-      <div className={`border-t border-dashed ${cls} opacity-60`} />
-      <span className={`absolute right-1 -top-2.5 text-[10px] ${cls}`}>{label}</span>
+    <div
+      className="absolute right-0 left-0 flex items-center gap-2"
+      style={{ top: `${top}%`, transform: "translateY(-50%)" }}
+    >
+      <div className={`flex-1 border-t border-dashed ${cls} opacity-60`} />
+      <span className={`text-[10px] leading-none ${cls}`}>{label}</span>
     </div>
   );
   return (
