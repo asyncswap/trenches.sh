@@ -394,60 +394,61 @@ function gauss() {
 }
 
 /**
- * One step of the walk. A real memecoin tape is FAT-TAILED: long dull
- * stretches, then a candle four times anything near it; green bars inside
- * dumps, red bars inside moonshots; wicks that spike far past both. The
- * regime sets the lean, the noise does everything else — a walk you can
- * predict is a walk that reads as a screensaver.
+ * The walk is noise around an ANCHOR PATH. The anchor takes the big steps —
+ * a moonshot candle moves it 5–12%, a dump 7–14% — and the close snaps
+ * around it, so each body is a real fraction of what the frame can show.
+ * Tuning tiny per-tick percents never got there: cumulative drift grew the
+ * range and every candle shrank in proportion.
  */
-function nextHeroCandle(prev: HeroCandle, regime: { mode: string; left: number; vol: number }): HeroCandle {
+function nextHeroCandle(prev: HeroCandle, regime: { mode: string; left: number; vol: number; anchor: number }): HeroCandle {
   const o = prev.c;
-  const lean = regime.mode === "moon" ? 0.06 : regime.mode === "dump" ? -0.07 : 0;
-  // Counter-trend candles keep a trend from reading as a staircase.
-  const against = Math.random() < 0.28;
-  // Fat tails: mostly modest, occasionally explosive.
-  const burst = Math.random() < 0.14 ? 2.5 + Math.random() * 4 : 1;
-  const move = (lean * (against ? -0.7 : 1) + gauss() * 0.055) * regime.vol * burst;
-  const c = Math.max(0.15, o * (1 + move));
+  const burst = Math.random() < 0.12 ? 1.8 + Math.random() * 2 : 1;
+  const c = Math.max(0.15, regime.anchor * (1 + gauss() * 0.045 * regime.vol * burst));
   const top = Math.max(o, c);
   const bot = Math.min(o, c);
-  // Wicks are their own weather — usually small, sometimes a liquidation
-  // spike far past the body, rarely on both sides at once.
   // Wicks read as drama, but an unbounded wick DEFINES the price range and
-  // squeezes every body into a thin band — so they're capped near the body's
-  // own scale and the closes do the travelling instead.
-  const wickUp = Math.min(0.09, Math.pow(Math.random(), 3) * 0.08 * regime.vol * (Math.random() < 0.08 ? 2.5 : 1));
-  const wickDn = Math.min(0.09, Math.pow(Math.random(), 3) * 0.08 * regime.vol * (Math.random() < 0.08 ? 2.5 : 1));
+  // squeezes every body into a thin band — capped near the body's own scale.
+  const wickUp = Math.min(0.1, Math.pow(Math.random(), 3) * 0.09 * regime.vol * (Math.random() < 0.08 ? 2.5 : 1));
+  const wickDn = Math.min(0.1, Math.pow(Math.random(), 3) * 0.09 * regime.vol * (Math.random() < 0.08 ? 2.5 : 1));
   return { o, h: top * (1 + wickUp), l: Math.max(0.1, bot * (1 - wickDn)), c };
 }
 
-/**
- * One TICK inside the forming candle: a fraction of a candle's move, applied
- * to the close, stretching the high or low it passes through. This is what
- * makes the right-most candle breathe — it carves its wicks in real time and
- * only then hands off to the next one, the way the app's own live bucket does.
- */
-function tickHeroCandle(cur: HeroCandle, regime: { mode: string; left: number; vol: number }): HeroCandle {
-  const lean = regime.mode === "moon" ? 0.022 : regime.mode === "dump" ? -0.026 : 0;
-  const burst = Math.random() < 0.09 ? 2 + Math.random() * 4 : 1;
-  const move = (lean * (Math.random() < 0.3 ? -0.6 : 1) + gauss() * 0.022) * regime.vol * burst;
-  const c = Math.max(0.15, cur.c * (1 + move));
+/** One TICK inside the forming candle: the close chases the anchor with
+ *  noise, carving the high and low it passes through on the way. */
+function tickHeroCandle(cur: HeroCandle, regime: { mode: string; left: number; vol: number; anchor: number }): HeroCandle {
+  const burst = Math.random() < 0.07 ? 2 + Math.random() * 2.5 : 1;
+  const chase = (regime.anchor - cur.c) * (0.2 + Math.random() * 0.2);
+  const c = Math.max(0.15, cur.c + chase + cur.c * gauss() * 0.02 * regime.vol * burst);
   return { o: cur.o, h: Math.max(cur.h, c), l: Math.min(cur.l, c), c };
 }
 
-function stepRegime(r: { mode: string; left: number; vol: number }) {
-  // Volatility clusters: it drifts, it doesn't reset — calm begets calm and
-  // chaos begets chaos, which is most of what makes a tape look real.
-  const vol = Math.min(4.5, Math.max(0.5, r.vol * (0.85 + Math.random() * 0.4)));
-  if (r.left > 0) return { mode: r.mode, left: r.left - 1, vol };
-  const roll = Math.random();
-  if (r.mode === "moon")
-    return roll < 0.45
-      ? { mode: "dump", left: 2 + Math.floor(Math.random() * 5), vol: vol * 1.5 }
-      : { mode: "grind", left: 2 + Math.floor(Math.random() * 5), vol };
-  if (roll < 0.22) return { mode: "moon", left: 5 + Math.floor(Math.random() * 8), vol: vol * 1.3 };
-  if (roll < 0.34) return { mode: "dump", left: 3 + Math.floor(Math.random() * 5), vol };
-  return { mode: "grind", left: 2 + Math.floor(Math.random() * 5), vol };
+function stepRegime(r: { mode: string; left: number; vol: number; anchor: number }) {
+  // Volatility clusters: it drifts, it doesn't reset.
+  const vol = Math.min(3.5, Math.max(0.5, r.vol * (0.85 + Math.random() * 0.4)));
+  let mode = r.mode;
+  let left = r.left - 1;
+  if (left < 0) {
+    const roll = Math.random();
+    if (r.mode === "moon") {
+      mode = roll < 0.45 ? "dump" : "grind";
+      left = 2 + Math.floor(Math.random() * 5);
+    } else if (roll < 0.22) {
+      mode = "moon";
+      left = 4 + Math.floor(Math.random() * 7);
+    } else if (roll < 0.34) {
+      mode = "dump";
+      left = 2 + Math.floor(Math.random() * 4);
+    } else {
+      mode = "grind";
+      left = 2 + Math.floor(Math.random() * 5);
+    }
+  }
+  // The anchor takes the BIG step for this candle.
+  const anchor =
+    mode === "moon" ? r.anchor * (1.05 + Math.random() * 0.07) :
+    mode === "dump" ? r.anchor * (0.86 + Math.random() * 0.07) :
+    r.anchor * (0.985 + Math.random() * 0.03);
+  return { mode, left, vol, anchor: Math.max(0.2, anchor) };
 }
 
 function seedHeroCandles(): HeroCandle[] {
@@ -459,7 +460,7 @@ function seedHeroCandles(): HeroCandle[] {
   for (let attempt = 0; attempt < 24; attempt++) {
     out.length = 0;
     prev = { o: 1, h: 1, l: 1, c: 1 };
-    let regime = { mode: "grind", left: 4, vol: 1 };
+    let regime = { mode: "grind", left: 4, vol: 1, anchor: 1 };
     for (let i = 0; i < HERO_CANDLES; i++) {
       regime = stepRegime(regime);
       prev = nextHeroCandle(prev, regime);
@@ -476,7 +477,7 @@ function seedHeroCandles(): HeroCandle[] {
 
 function HeroChart({ trades }: { trades: Trade[] }) {
   const [candles, setCandles] = useState<HeroCandle[]>(seedHeroCandles);
-  const regime = useRef({ mode: "grind", left: 5, vol: 1 });
+  const regime = useRef({ mode: "grind", left: 5, vol: 1, anchor: 1 });
 
   // The forming candle ticks several times a second and SEALS roughly every
   // five — highs and lows carve themselves onto the live candle before the
@@ -489,6 +490,7 @@ function HeroChart({ trades }: { trades: Trade[] }) {
         const last = prev[prev.length - 1]!;
         if (ticksLeft.current <= 0) {
           ticksLeft.current = 8 + Math.floor(Math.random() * 8);
+          if (regime.current.anchor === 1) regime.current.anchor = last.c;
           regime.current = stepRegime(regime.current);
           const fresh = { o: last.c, h: last.c, l: last.c, c: last.c };
           return [...prev.slice(1), fresh];
