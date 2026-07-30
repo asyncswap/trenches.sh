@@ -388,56 +388,76 @@ const HERO_CANDLES = 48;
 
 type HeroCandle = { o: number; h: number; l: number; c: number };
 
-/** One step of the walk: momentum plus regime. */
-function nextHeroCandle(prev: HeroCandle, regime: { mode: string; left: number }): HeroCandle {
-  const o = prev.c;
-  const drift =
-    regime.mode === "moon" ? 0.045 + Math.random() * 0.05 :
-    regime.mode === "dump" ? -(0.04 + Math.random() * 0.05) :
-    (Math.random() - 0.48) * 0.03;
-  const c = Math.max(0.2, o * (1 + drift));
-  const span = Math.abs(c - o);
-  const h = Math.max(o, c) * (1 + Math.random() * 0.012) + span * 0.15 * Math.random();
-  const l = Math.min(o, c) * (1 - Math.random() * 0.012) - span * 0.15 * Math.random();
-  return { o, h, l: Math.max(0.1, l), c };
+/** Roughly-normal noise — sums of uniforms, cheap and good enough. */
+function gauss() {
+  return Math.random() + Math.random() + Math.random() + Math.random() - 2;
 }
 
-function stepRegime(r: { mode: string; left: number }) {
-  if (r.left > 0) return { mode: r.mode, left: r.left - 1 };
+/**
+ * One step of the walk. A real memecoin tape is FAT-TAILED: long dull
+ * stretches, then a candle four times anything near it; green bars inside
+ * dumps, red bars inside moonshots; wicks that spike far past both. The
+ * regime sets the lean, the noise does everything else — a walk you can
+ * predict is a walk that reads as a screensaver.
+ */
+function nextHeroCandle(prev: HeroCandle, regime: { mode: string; left: number; vol: number }): HeroCandle {
+  const o = prev.c;
+  const lean = regime.mode === "moon" ? 0.035 : regime.mode === "dump" ? -0.04 : 0;
+  // Counter-trend candles keep a trend from reading as a staircase.
+  const against = Math.random() < 0.28;
+  // Fat tails: mostly modest, occasionally explosive.
+  const burst = Math.random() < 0.08 ? 2.5 + Math.random() * 3 : 1;
+  const move = (lean * (against ? -0.6 : 1) + gauss() * 0.028) * regime.vol * burst;
+  const c = Math.max(0.15, o * (1 + move));
+  const top = Math.max(o, c);
+  const bot = Math.min(o, c);
+  // Wicks are their own weather — usually small, sometimes a liquidation
+  // spike far past the body, rarely on both sides at once.
+  const wickUp = Math.pow(Math.random(), 3) * 0.06 * regime.vol * (Math.random() < 0.06 ? 4 : 1);
+  const wickDn = Math.pow(Math.random(), 3) * 0.06 * regime.vol * (Math.random() < 0.06 ? 4 : 1);
+  return { o, h: top * (1 + wickUp), l: Math.max(0.1, bot * (1 - wickDn)), c };
+}
+
+function stepRegime(r: { mode: string; left: number; vol: number }) {
+  // Volatility clusters: it drifts, it doesn't reset — calm begets calm and
+  // chaos begets chaos, which is most of what makes a tape look real.
+  const vol = Math.min(3.2, Math.max(0.35, r.vol * (0.85 + Math.random() * 0.38)));
+  if (r.left > 0) return { mode: r.mode, left: r.left - 1, vol };
   const roll = Math.random();
-  // Mostly grind; now and then it goes vertical, and what goes vertical
-  // eventually meets a seller.
-  if (r.mode === "moon") return roll < 0.5 ? { mode: "dump", left: 2 + Math.floor(Math.random() * 3) } : { mode: "grind", left: 6 };
-  if (roll < 0.14) return { mode: "moon", left: 4 + Math.floor(Math.random() * 5) };
-  if (roll < 0.22) return { mode: "dump", left: 2 + Math.floor(Math.random() * 2) };
-  return { mode: "grind", left: 3 + Math.floor(Math.random() * 5) };
+  if (r.mode === "moon")
+    return roll < 0.45
+      ? { mode: "dump", left: 1 + Math.floor(Math.random() * 4), vol: vol * 1.5 }
+      : { mode: "grind", left: 2 + Math.floor(Math.random() * 8), vol };
+  if (roll < 0.16) return { mode: "moon", left: 3 + Math.floor(Math.random() * 7), vol: vol * 1.3 };
+  if (roll < 0.26) return { mode: "dump", left: 1 + Math.floor(Math.random() * 3), vol };
+  return { mode: "grind", left: 2 + Math.floor(Math.random() * 7), vol };
 }
 
 function seedHeroCandles(): HeroCandle[] {
   const out: HeroCandle[] = [];
   let prev: HeroCandle = { o: 1, h: 1, l: 1, c: 1 };
-  let regime = { mode: "grind", left: 5 };
-  // A scripted opening so the FIRST frame already tells the story: a grind,
-  // a moonshot, a shakeout, and a higher low into the live edge.
-  const script = [
-    ...Array(14).fill("grind"),
-    ...Array(9).fill("moon"),
-    ...Array(4).fill("dump"),
-    ...Array(8).fill("grind"),
-    ...Array(9).fill("moon"),
-    ...Array(4).fill("grind"),
-  ];
-  for (const mode of script.slice(0, HERO_CANDLES)) {
-    prev = nextHeroCandle(prev, { mode, left: 1 });
-    out.push(prev);
+  // Seeded by running the SAME machine the live edge runs — a scripted
+  // opening looked exactly as calculated as it was. Re-roll until the walk
+  // happens to contain a real pump, so the first frame still has a story.
+  for (let attempt = 0; attempt < 24; attempt++) {
+    out.length = 0;
+    prev = { o: 1, h: 1, l: 1, c: 1 };
+    let regime = { mode: "grind", left: 4, vol: 1 };
+    for (let i = 0; i < HERO_CANDLES; i++) {
+      regime = stepRegime(regime);
+      prev = nextHeroCandle(prev, regime);
+      out.push(prev);
+    }
+    const hi = Math.max(...out.map((c) => c.h));
+    const lo = Math.min(...out.map((c) => c.l));
+    if (hi / lo > 2.2) break;
   }
-  void regime;
-  return out;
+  return [...out];
 }
 
 function HeroChart({ trades }: { trades: Trade[] }) {
   const [candles, setCandles] = useState<HeroCandle[]>(seedHeroCandles);
-  const regime = useRef({ mode: "grind", left: 5 });
+  const regime = useRef({ mode: "grind", left: 5, vol: 1 });
 
   useEffect(() => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
