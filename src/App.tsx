@@ -507,10 +507,16 @@ function HeroChart({ trades }: { trades: Trade[] }) {
   const lo = Math.min(...shown.map((c) => c.l));
   const y = (p: number) => ((hi - p) / Math.max(1e-9, hi - lo)) * 84 + 6;
   const last = shown[shown.length - 1]!;
-  const mine = trades.find((p) => p.mine);
-  // Your keycap fill, mapped into the walk's range so the line lands on the
-  // chart instead of pinning to an edge.
-  const minePrice = mine ? lo + (hi - lo) * (mine.buy ? 0.35 : 0.72) : 0;
+  // Keycap fills rule the chart the way the app rules a position: the line
+  // is PINNED at the price the walk was at when the key went down — press b
+  // on the chart and watch your entry appear where the market is; press s
+  // and see the exit against it.
+  const pinned = useRef(new Map<number, number>());
+  const latestBuy = trades.find((p) => p.mine && p.buy);
+  const latestSell = trades.find((p) => p.mine && !p.buy);
+  for (const m of [latestBuy, latestSell]) {
+    if (m && !pinned.current.has(m.id)) pinned.current.set(m.id, last.c);
+  }
   // Candles stop short of the right edge: the last ~6% is the label gutter,
   // so the newest candle forms BESIDE the price instead of over it.
   const w = 94 / HERO_CANDLES;
@@ -524,18 +530,24 @@ function HeroChart({ trades }: { trades: Trade[] }) {
         <div className="flex-1 border-t border-dashed border-muted-foreground opacity-50" />
         <span className="pr-1 text-[10px] leading-none text-muted-foreground">{usd(1_070_000 * last.c)}</span>
       </div>
-      {/* Your latest keycap fill, ruled the way the app rules a position. */}
-      {mine && (
-        <div
-          className="absolute right-0 left-0 flex items-center gap-2"
-          style={{ top: `${y(minePrice)}%`, transform: "translateY(-50%)" }}
-        >
-          <div className={`flex-1 border-t border-dashed opacity-60 ${mine.buy ? "border-good" : "border-bad"}`} />
-          <span className={`pr-1 text-[10px] leading-none ${mine.buy ? "text-good" : "text-bad"}`}>
-            {mine.buy ? "buy" : "sell"}
-          </span>
-        </div>
-      )}
+      {[latestBuy, latestSell].map((m) => {
+        const p = m && pinned.current.get(m.id);
+        // A line whose price has left the visible range stays off rather
+        // than pinning dishonestly to an edge — same rule as the app.
+        if (!m || !p || p <= lo || p >= hi) return null;
+        return (
+          <div
+            key={m.id}
+            className="absolute right-0 left-0 flex items-center gap-2"
+            style={{ top: `${y(p)}%`, transform: "translateY(-50%)" }}
+          >
+            <div className={`flex-1 border-t border-dashed opacity-60 ${m.buy ? "border-good" : "border-bad"}`} />
+            <span className={`pr-1 text-[10px] leading-none ${m.buy ? "text-good" : "text-bad"}`}>
+              {m.buy ? "buy" : "sell"}
+            </span>
+          </div>
+        );
+      })}
       {shown.map((c, i) => {
         const up = c.c >= c.o;
         const top = y(Math.max(c.o, c.c));
@@ -668,7 +680,6 @@ function LiveDashboard({ onView }: { onView?: (v: "tape" | "chart") => void }) {
       // A dump is the whole position, so it prints larger than a slice.
       if (side === "dump") t.eth = Math.max(t.eth, 1.4 + Math.random());
       setTrades((prev) => [t, ...prev].slice(0, rowCap()));
-      setView("tape");
       setPooled((p) => Math.max(8, p + t.eth * (buy ? 0.9 : -0.4)));
       setBalance((b) => Math.min(9, b + t.eth * (buy ? 0.012 : 0.035)));
       setRealized((r) => r + t.eth * (buy ? 0.004 : 0.011));
