@@ -1820,7 +1820,7 @@ function MockInstall({ cmd, note, tbd }: { cmd: string; note: string; tbd?: bool
           it with a shape is faster than answering it with prose. */}
       <div className="w-full max-w-[460px]">
         <p className="mb-2 text-center text-[11px] text-muted-foreground">
-          It writes a starter <code className="text-foreground">config.json</code> — yours to edit:
+          Copy and edit <code className="text-foreground">~/.config/trenches/config.json</code>
         </p>
         <pre className="m-0 rounded-sm border border-border bg-background/60 p-3 text-left text-[11px] leading-relaxed text-muted-foreground">
           <code>{EXAMPLE_CONFIG}</code>
