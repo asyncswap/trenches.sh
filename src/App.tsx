@@ -1494,6 +1494,14 @@ const FEATURES: {
     mock: <MockPnl />,
   },
   {
+    name: "Chart",
+    id: "chart",
+    blurb:
+      "Press [c] for candlesticks — 1s to 1d intervals, a week of history per coin, and your own buys and sells ruled across at the price they filled.",
+    chrome: "trenches — candlestick chart",
+    mock: <MockCandles />,
+  },
+  {
     name: "Tokens",
     id: "trenches",
     blurb:
@@ -1766,6 +1774,69 @@ function PoolPanels() {
         </div>
 
         <Panel title="Pool [p]" rows={pool} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The candlestick chart, as the app draws it — green up, red down, your own
+ * fills ruled across at the price they executed, and the live price dotted
+ * over everything. Percent-positioned so it scales with its panel.
+ */
+function MockCandles() {
+  // (left%, top%, height%, up, wickTop%, wickBottom%) — eyeballed from a real
+  // session so the shape reads as a market, not as noise.
+  const candles: [number, number, number, boolean, number, number][] = [
+    [4, 70, 8, true, 66, 82],
+    [10, 62, 10, true, 58, 74],
+    [16, 64, 6, false, 60, 74],
+    [22, 48, 18, true, 44, 68],
+    [28, 44, 6, true, 40, 54],
+    [34, 46, 10, false, 42, 60],
+    [40, 54, 4, false, 50, 60],
+    [46, 52, 4, true, 48, 58],
+    [52, 40, 14, true, 36, 56],
+    [58, 30, 12, true, 26, 44],
+    [64, 32, 8, false, 28, 42],
+    [70, 24, 10, true, 20, 36],
+    [76, 22, 4, true, 18, 28],
+    [82, 24, 6, false, 20, 32],
+    [88, 16, 10, true, 12, 28],
+  ];
+  const line = (top: number, label: string, cls: string) => (
+    <div className="absolute right-0 left-0" style={{ top: `${top}%` }}>
+      <div className={`border-t border-dashed ${cls} opacity-60`} />
+      <span className={`absolute right-1 -top-2.5 text-[10px] ${cls}`}>{label}</span>
+    </div>
+  );
+  return (
+    <div className="flex h-full flex-col p-4">
+      <div className="mb-2 flex justify-between text-[11px] text-muted-foreground">
+        <span>
+          ANSEM/SOL <span className="text-brand">1m candle</span> [,] [.]
+        </span>
+        <span>[t] <span className="text-brand">[c]</span> [o] [l]</span>
+      </div>
+      <div className="relative min-h-[220px] flex-1">
+        {line(20, "sell", "border-bad text-bad")}
+        {line(14, "0.002437", "border-muted-foreground text-muted-foreground")}
+        {line(64, "buy", "border-good text-good")}
+        {candles.map(([x, top, h, up, wt, wb], i) => (
+          <div key={i}>
+            <div
+              className={`absolute w-px ${up ? "bg-good" : "bg-bad"}`}
+              style={{ left: `${x + 2}%`, top: `${wt}%`, height: `${wb - wt}%` }}
+            />
+            <div
+              className={`absolute rounded-[1px] ${up ? "bg-good" : "bg-bad"}`}
+              style={{ left: `${x}%`, top: `${top}%`, width: "4%", height: `${h}%` }}
+            />
+          </div>
+        ))}
+      </div>
+      <div className="mt-2 text-[11px] text-muted-foreground">
+        1s · 5s · 15s · 1m · 5m · 10m · 15m · 1h · 4h · 1d
       </div>
     </div>
   );

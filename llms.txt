@@ -97,8 +97,11 @@ it — direct them to `W` in the app instead.
 ## Using it
 
 Three keys spend money: `b` buy, `s` sell a slice, `x` sell everything. Nothing
-else does, and nothing trades on a timer. `?` lists every binding, `D` opens the
-docs, `L` opens the PnL calendar, `C` changes chain, `W` changes account.
+else does, and nothing trades on a timer — the bot is in manual mode, the only
+mode there is. `?` lists every binding, `D` opens the docs, `L` opens the PnL
+calendar, `c` opens a candlestick chart (1s–1d intervals, a week of per-coin
+history, your own fills ruled across at their prices), `C` changes chain, `W`
+changes account.
 
 ## Pages
 
