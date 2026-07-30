@@ -28,8 +28,10 @@ Releases, changes and the occasional chart worth staring at:
 
 ## Trenches Pro — the hosted endpoint
 
-The app is free and stays free. What costs real money to run is what's sold:
-**Trenches Pro**, one key that unlocks pooled RPC built for this terminal.
+For the trader who never wants to scramble around collecting API keys
+again: **one key covers everything the terminal will ever need** — every
+chain, every websocket, every provider, already pooled and tuned. The app is
+free and stays free; Pro is the key.
 
 - **Two providers at once.** Every request has Helius *and* Alchemy behind
   it, with fastest-first failover — one provider's bad hour is invisible,
