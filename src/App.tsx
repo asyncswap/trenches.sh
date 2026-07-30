@@ -3256,14 +3256,13 @@ export function App() {
                 >
                   Install
                 </a>
-                {/* Points at /support (which pitches Pro and collects the
-                    first hands raised) until app.trenches.sh exists — then
-                    this href changes and nothing else does. */}
+                {/* The hosted endpoint has a home now — the console at
+                    rpc.trenches.sh sells itself. */}
                 <a
-                  href="/support"
+                  href="https://rpc.trenches.sh"
                   className="inline-flex h-[41px] items-center justify-center rounded-sm border border-brand px-8 text-[15px] font-semibold whitespace-nowrap text-brand transition-colors hover:bg-brand hover:text-background"
                 >
-                  Trenches Pro
+                  Trenches RPC
                 </a>
               </Reveal>
               <p className="mt-9 max-w-[56ch] border-l-2 border-brand py-0.5 pl-4 text-[0.95rem] text-muted-foreground">

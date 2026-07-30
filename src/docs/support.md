@@ -26,7 +26,7 @@ thousand-line surprise.
 Releases, changes and the occasional chart worth staring at:
 [@msakiart on X](https://x.com/msakiart).
 
-## Trenches Pro — the hosted endpoint
+## Trenches RPC — the hosted endpoint
 
 For the trader who never wants to scramble around collecting API keys
 again: **one key covers everything the terminal will ever need** — every
