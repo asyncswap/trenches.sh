@@ -451,28 +451,91 @@ function stepRegime(r: { mode: string; left: number; vol: number; anchor: number
   return { mode, left, vol, anchor: Math.max(0.2, anchor) };
 }
 
+/**
+ * The shapes every chart-reader already knows, as seed scripts. Real tapes
+ * rhyme: the launch spike that M-tops and bleeds before a second wind; the
+ * double top; the stair-climber making higher lows; the bleeder with its
+ * dead-cat bounces; the range that finally breaks a level. Each leg is a
+ * target multiple spread over n candles at a volatility — the noise machine
+ * paints on top, so the same archetype never draws twice.
+ */
+type SeedLeg = { to: number; n: number; vol: number };
+
+const ARCHETYPES: SeedLeg[][] = [
+  // Token launch: vertical open, hard unwind, long quiet floor, second wind.
+  [
+    { to: 3.4, n: 5, vol: 2.2 },
+    { to: 0.4, n: 4, vol: 2.4 },
+    { to: 0.95, n: 13, vol: 0.6 },
+    { to: 2.2, n: 8, vol: 1.7 },
+    { to: 0.94, n: 4, vol: 1.0 },
+  ],
+  // The M: climb, dip, re-test the high, fail, bleed to a base.
+  [
+    { to: 2.3, n: 8, vol: 1.3 },
+    { to: 0.74, n: 3, vol: 1.2 },
+    { to: 1.34, n: 5, vol: 1.3 },
+    { to: 0.52, n: 10, vol: 1.5 },
+    { to: 1.02, n: 8, vol: 0.7 },
+  ],
+  // Stair-climber: higher highs, higher lows, all the way out.
+  [
+    { to: 1.4, n: 4, vol: 1.1 },
+    { to: 0.9, n: 2, vol: 0.8 },
+    { to: 1.4, n: 4, vol: 1.1 },
+    { to: 0.88, n: 2, vol: 0.8 },
+    { to: 1.45, n: 5, vol: 1.2 },
+    { to: 0.92, n: 3, vol: 0.8 },
+    { to: 1.5, n: 8, vol: 1.3 },
+    { to: 0.96, n: 6, vol: 0.9 },
+  ],
+  // Bleeder: lower highs, lower lows, dead-cat bounces on the way down.
+  [
+    { to: 0.72, n: 4, vol: 1.3 },
+    { to: 1.16, n: 2, vol: 1.0 },
+    { to: 0.66, n: 5, vol: 1.4 },
+    { to: 1.14, n: 3, vol: 1.0 },
+    { to: 0.7, n: 6, vol: 1.3 },
+    { to: 1.22, n: 4, vol: 1.1 },
+    { to: 0.78, n: 6, vol: 1.2 },
+    { to: 1.05, n: 4, vol: 0.8 },
+  ],
+  // Range, range, range — then the level finally gives.
+  [
+    { to: 1.09, n: 3, vol: 0.6 },
+    { to: 0.92, n: 3, vol: 0.6 },
+    { to: 1.08, n: 3, vol: 0.6 },
+    { to: 0.93, n: 3, vol: 0.6 },
+    { to: 1.07, n: 3, vol: 0.7 },
+    { to: 0.94, n: 3, vol: 0.7 },
+    { to: 1.9, n: 6, vol: 1.9 },
+    { to: 0.97, n: 10, vol: 0.9 },
+  ],
+];
+
 function seedHeroCandles(): HeroCandle[] {
+  const legs = ARCHETYPES[Math.floor(Math.random() * ARCHETYPES.length)]!;
   const out: HeroCandle[] = [];
   let prev: HeroCandle = { o: 1, h: 1, l: 1, c: 1 };
-  // Seeded by running the SAME machine the live edge runs — a scripted
-  // opening looked exactly as calculated as it was. Re-roll until the walk
-  // happens to contain a real pump, so the first frame still has a story.
-  for (let attempt = 0; attempt < 24; attempt++) {
-    out.length = 0;
-    prev = { o: 1, h: 1, l: 1, c: 1 };
-    let regime = { mode: "grind", left: 4, vol: 1, anchor: 1 };
-    for (let i = 0; i < HERO_CANDLES; i++) {
-      regime = stepRegime(regime);
-      prev = nextHeroCandle(prev, regime);
+  let anchor = 1;
+  outer: for (const leg of legs) {
+    // The leg's move, spread geometrically across its candles with jitter —
+    // the archetype sets the road, the walk still owns the driving.
+    const step = Math.pow(leg.to, 1 / leg.n);
+    for (let k = 0; k < leg.n; k++) {
+      anchor = Math.max(0.15, anchor * step * (1 + gauss() * 0.012));
+      prev = nextHeroCandle(prev, { mode: "grind", left: 0, vol: leg.vol, anchor });
       out.push(prev);
+      if (out.length >= HERO_CANDLES) break outer;
     }
-    // Judged on CLOSES, not one outlier wick — the story has to be in the
-    // bodies for the frame to look full.
-    const hi = Math.max(...out.map((c) => c.c));
-    const lo = Math.min(...out.map((c) => c.c));
-    if (hi / lo > 2.8) break;
   }
-  return [...out];
+  // A short archetype pads out flat at its final level.
+  while (out.length < HERO_CANDLES) {
+    anchor = Math.max(0.15, anchor * (1 + gauss() * 0.015));
+    prev = nextHeroCandle(prev, { mode: "grind", left: 0, vol: 0.7, anchor });
+    out.push(prev);
+  }
+  return out;
 }
 
 /**
