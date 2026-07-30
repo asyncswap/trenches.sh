@@ -600,11 +600,15 @@ html::-webkit-scrollbar {
    still, landed just under the [t]/[c] bar. No drift, no tilt: the
    smoothness IS the reactivity. Digits spring in out of a blur during
    the rise; the exit is the drama — a 2.5x zoom dissolving to nothing. */
+/* Opacity and transform ONLY — a per-character blur() filter forced the
+   compositor to rebuild layers on every spawn, and each rebuild dropped
+   the hero scrim's backdrop-blur for a frame: the "blinking" that let the
+   layer behind show through. */
 @keyframes cha-char-in {
-  0% { opacity: 0; transform: scale(1.45); filter: blur(12px); }
-  55% { opacity: 1; transform: scale(0.96); filter: blur(0); }
+  0% { opacity: 0; transform: scale(1.45); }
+  55% { opacity: 1; transform: scale(0.96); }
   78% { transform: scale(1.02); }
-  100% { opacity: 1; transform: scale(1); filter: blur(0); }
+  100% { opacity: 1; transform: scale(1); }
 }
 @keyframes cha-rise {
   0% { transform: translate(-50%, 72px); }
@@ -619,6 +623,9 @@ html::-webkit-scrollbar {
   pointer-events: none;
   z-index: 6;
   white-space: nowrap;
+  /* Pinned to its own composited layer for life, so appearing and leaving
+     never reshuffles the layer tree under the heading's backdrop blur. */
+  will-change: transform, opacity;
   animation: cha-rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .cha .cha-zoom {
@@ -633,5 +640,5 @@ html::-webkit-scrollbar {
   font-family: var(--font-display, inherit);
   font-weight: 700;
   font-size: clamp(32px, 3.5vw, 44px);
-  text-shadow: 0 0 24px currentColor;
+  text-shadow: 0 0 16px currentColor;
 }
