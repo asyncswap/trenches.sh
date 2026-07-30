@@ -3213,7 +3213,7 @@ export function App() {
                 column out to the rule itself put the headline 32px left of the
                 caption underneath, which reads as a mistake rather than as
                 deliberate. */}
-            <div className="relative z-10 col-start-1 row-start-1 flex flex-col justify-end pt-2 pb-10 lg:col-auto lg:row-auto lg:pt-10 lg:pb-0">
+            <div className="relative z-10 col-start-1 row-start-1 flex flex-col justify-end pt-2 pb-5 lg:col-auto lg:row-auto lg:pt-10 lg:pb-0">
               {/* The panel reaches the rule; the type does not.
                   It is a backdrop — its job is to darken what the terminal is
                   doing behind the words, and stopping 32px short left a lit
@@ -3221,7 +3221,7 @@ export function App() {
                   steps out to the line and puts the padding back on the inside,
                   which keeps the headline level with "Supported protocols"
                   underneath while the dark reaches the edge. */}
-              <div className="relative bg-[linear-gradient(to_top,var(--background)_0%,var(--background)_72%,transparent_100%)] pt-16 lg:-ml-8 lg:w-full lg:max-w-none lg:bg-none lg:py-6 lg:pl-8 xl:w-max xl:max-w-[62vw]">
+              <div className="relative bg-[linear-gradient(to_top,var(--background)_0%,color-mix(in_srgb,var(--background)_72%,transparent)_55%,transparent_100%)] pt-10 backdrop-blur-[2px] lg:-ml-8 lg:w-full lg:max-w-none lg:bg-none lg:py-6 lg:pl-8 lg:backdrop-blur-none xl:w-max xl:max-w-[62vw]">
                 {/* The backdrop is its own layer so the mask can fade it out
                     without taking the type with it.
                     Blur does the work, not colour: at a quarter tint the tape
