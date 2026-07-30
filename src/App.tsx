@@ -558,10 +558,12 @@ function HeroChart({ venue }: { venue: number }) {
   const w = 94 / HERO_CANDLES;
   return (
     <div className="relative h-full w-full">
-      {/* The live price rule, dashes yielding to their label. */}
+      {/* The live price rule, dashes yielding to their label — drawn in
+          AFTER the candle sweep lands, so the entrance has an order:
+          the market first, then the readings on it. */}
       <div
-        className="absolute right-0 left-0 flex items-center gap-2"
-        style={{ top: `${y(last.c)}%`, transform: "translateY(-50%)" }}
+        className="rule-in absolute right-0 left-0 flex items-center gap-2"
+        style={{ top: `${y(last.c)}%`, transform: "translateY(-50%)", animationDelay: `${HERO_CANDLES * 22 + 250}ms` }}
       >
         <div className="flex-1 border-t border-dashed border-muted-foreground opacity-50" />
         <span className="pr-1 text-[10px] leading-none text-muted-foreground">{usd(1_070_000 * last.c)}</span>
@@ -574,8 +576,8 @@ function HeroChart({ venue }: { venue: number }) {
         return (
           <div
             key={side}
-            className="absolute right-0 left-0 flex items-center gap-2"
-            style={{ top: `${y(p)}%`, transform: "translateY(-50%)" }}
+            className="rule-in absolute right-0 left-0 flex items-center gap-2"
+            style={{ top: `${y(p)}%`, transform: "translateY(-50%)", animationDelay: `${HERO_CANDLES * 22 + 400}ms` }}
           >
             <div className={`flex-1 border-t border-dashed opacity-60 ${good ? "border-good" : "border-bad"}`} />
             <span className={`pr-1 text-[10px] leading-none ${good ? "text-good" : "text-bad"}`}>{side}</span>
@@ -2669,9 +2671,10 @@ function VenueFlip({ i, setI }: { i: number; setI: React.Dispatch<React.SetState
   const [out, setOut] = useState(false);
   const venue = VENUES[i]!;
 
-  // Long enough to read the name, short enough that the panel never looks
-  // frozen while someone is scrolling past it.
-  const HOLD = 2600;
+  // Long enough to WATCH the venue's chart breathe a little, not just read
+  // its name — each venue now carries its own market, and 2.6s made the
+  // whole panel feel like it was being hurried past you.
+  const HOLD = 8000;
   const FLIP = 300;
   const STAGGER = 26;
 

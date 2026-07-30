@@ -493,6 +493,22 @@ html::-webkit-scrollbar {
   .candle-in {
     animation: candle-in 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
   }
+
+  /* The rules (live price, buy/sell) fade in AFTER the sweep — a line that
+   * pops in at frame zero reads as part of the frame, not as a reading
+   * taken from the market that just arrived. Delay is set inline. */
+  .rule-in {
+    animation: rule-in 700ms ease both;
+  }
+}
+
+@keyframes rule-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 /* The hero panel: tilted in 3D and pushed left so it slides UNDER the copy,
