@@ -235,4 +235,5 @@ esac
 
 say ""
 say "  Docs: press D in the app.   Issues: https://github.com/$REPO/issues"
+say "  RPC — one key, every chain, free and paid plans: https://rpc.trenches.sh"
 say ""
