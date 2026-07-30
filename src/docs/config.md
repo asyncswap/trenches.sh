@@ -55,9 +55,9 @@ one key-bearing URL to the list is the single biggest speed upgrade.
 }
 ```
 
-Alchemy, Helius, QuickNode and Ankr all work. Older configs with `rpcs` or
-`discovery_rpc` still parse — those fields are read and merged into the same
-pool, so there is nothing to migrate.
+Alchemy, Helius, QuickNode and Ankr all work — or one
+[Trenches RPC](https://rpc.trenches.sh) key covers every chain and the
+websocket in one URL.
 
 **Solana** wants a websocket too, because providers often serve WS on a
 different host than HTTP. `ws` takes a string or a list, same as `rpc` — the
