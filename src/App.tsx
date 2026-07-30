@@ -1016,9 +1016,16 @@ function TerminalPreview({
   float?: boolean;
   children?: React.ReactNode;
 }) {
-  // The hero's live dashboard flips between screens; its window title follows.
-  const [liveTitle, setLiveTitle] = useState<string | null>(null);
-  const shown = src || children ? title : (liveTitle ?? title);
+  // The hero's window wears the brand, not a screen name — it flips between
+  // tape and chart, and renaming itself mid-flip read as indecision.
+  const shown =
+    src || children ? (
+      title
+    ) : (
+      <>
+        <span className="text-brand">▚</span> Trenches
+      </>
+    );
   return (
     <div
       className={`w-full ${fill ? "h-full" : ""} ${
@@ -1062,7 +1069,7 @@ function TerminalPreview({
             {children}
           </div>
         ) : (
-          <LiveDashboard onView={(v) => setLiveTitle(v === "chart" ? "Candlestick Chart" : "Trades")} />
+          <LiveDashboard onView={() => {}} />
         )}
       </div>
     </div>
