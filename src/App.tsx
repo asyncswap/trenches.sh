@@ -475,48 +475,75 @@ function seedHeroCandles(): HeroCandle[] {
   return [...out];
 }
 
+/**
+ * The simulation lives OUTSIDE the component: flipping tape/chart unmounts
+ * the chart, and a sim held in component state reseeded a fresh market —
+ * and dropped your buy/sell lines — on every toggle. Module state persists,
+ * costs a fixed few hundred numbers, and recycles itself wholesale every
+ * three minutes: lines cleared, a new market rolled, nothing accumulating.
+ */
+const heroSim: {
+  candles: HeroCandle[];
+  regime: { mode: string; left: number; vol: number; anchor: number };
+  lines: { buy?: number; sell?: number };
+  ticksLeft: number;
+  bornAt: number;
+} = { candles: [], regime: { mode: "grind", left: 5, vol: 1, anchor: 1 }, lines: {}, ticksLeft: 10, bornAt: 0 };
+
+function heroSimReset() {
+  heroSim.candles = seedHeroCandles();
+  heroSim.regime = { mode: "grind", left: 5, vol: 1, anchor: heroSim.candles[heroSim.candles.length - 1]!.c };
+  heroSim.lines = {};
+  heroSim.ticksLeft = 10;
+  heroSim.bornAt = Date.now();
+}
+
+/** The b/s keycaps pin their lines here — callable from the dashboard, which
+ *  is always mounted, so a press lands even while the tape is showing. */
+function heroSimMark(buy: boolean) {
+  if (!heroSim.candles.length) return;
+  const c = heroSim.candles[heroSim.candles.length - 1]!.c;
+  if (buy) heroSim.lines.buy = c;
+  else heroSim.lines.sell = c;
+}
+
 function HeroChart({ trades }: { trades: Trade[] }) {
-  const [candles, setCandles] = useState<HeroCandle[]>(seedHeroCandles);
-  const regime = useRef({ mode: "grind", left: 5, vol: 1, anchor: 1 });
+  if (!heroSim.candles.length) heroSimReset();
+  const [, redraw] = useState(0);
 
   // The forming candle ticks several times a second and SEALS roughly every
   // five — highs and lows carve themselves onto the live candle before the
   // window shifts, instead of a finished candle appearing out of nowhere.
-  const ticksLeft = useRef(10);
   useEffect(() => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const t = setInterval(() => {
-      setCandles((prev) => {
-        const last = prev[prev.length - 1]!;
-        if (ticksLeft.current <= 0) {
-          ticksLeft.current = 8 + Math.floor(Math.random() * 8);
-          if (regime.current.anchor === 1) regime.current.anchor = last.c;
-          regime.current = stepRegime(regime.current);
-          const fresh = { o: last.c, h: last.c, l: last.c, c: last.c };
-          return [...prev.slice(1), fresh];
-        }
-        ticksLeft.current -= 1;
-        return [...prev.slice(0, -1), tickHeroCandle(last, regime.current)];
-      });
+      // Recycle: a fresh market every three minutes, lines and all. Bounded
+      // forever — the sim is 34 candles and two numbers, never a history.
+      if (Date.now() - heroSim.bornAt > 180_000) {
+        heroSimReset();
+        redraw((n) => n + 1);
+        return;
+      }
+      const last = heroSim.candles[heroSim.candles.length - 1]!;
+      if (heroSim.ticksLeft <= 0) {
+        heroSim.ticksLeft = 8 + Math.floor(Math.random() * 8);
+        heroSim.regime = stepRegime(heroSim.regime);
+        heroSim.candles = [...heroSim.candles.slice(1), { o: last.c, h: last.c, l: last.c, c: last.c }];
+      } else {
+        heroSim.ticksLeft -= 1;
+        heroSim.candles = [...heroSim.candles.slice(0, -1), tickHeroCandle(last, heroSim.regime)];
+      }
+      redraw((n) => n + 1);
     }, 420);
     return () => clearInterval(t);
   }, []);
 
-  const shown = candles;
+  const shown = heroSim.candles;
   const hi = Math.max(...shown.map((c) => c.h));
   const lo = Math.min(...shown.map((c) => c.l));
   const y = (p: number) => ((hi - p) / Math.max(1e-9, hi - lo)) * 84 + 6;
   const last = shown[shown.length - 1]!;
-  // Keycap fills rule the chart the way the app rules a position: the line
-  // is PINNED at the price the walk was at when the key went down — press b
-  // on the chart and watch your entry appear where the market is; press s
-  // and see the exit against it.
-  const pinned = useRef(new Map<number, number>());
-  const latestBuy = trades.find((p) => p.mine && p.buy);
-  const latestSell = trades.find((p) => p.mine && !p.buy);
-  for (const m of [latestBuy, latestSell]) {
-    if (m && !pinned.current.has(m.id)) pinned.current.set(m.id, last.c);
-  }
+  void trades;
   // Candles stop short of the right edge: the last ~6% is the label gutter,
   // so the newest candle forms BESIDE the price instead of over it.
   const w = 94 / HERO_CANDLES;
@@ -530,21 +557,19 @@ function HeroChart({ trades }: { trades: Trade[] }) {
         <div className="flex-1 border-t border-dashed border-muted-foreground opacity-50" />
         <span className="pr-1 text-[10px] leading-none text-muted-foreground">{usd(1_070_000 * last.c)}</span>
       </div>
-      {[latestBuy, latestSell].map((m) => {
-        const p = m && pinned.current.get(m.id);
+      {([["buy", heroSim.lines.buy], ["sell", heroSim.lines.sell]] as const).map(([side, p]) => {
         // A line whose price has left the visible range stays off rather
         // than pinning dishonestly to an edge — same rule as the app.
-        if (!m || !p || p <= lo || p >= hi) return null;
+        if (!p || p <= lo || p >= hi) return null;
+        const good = side === "buy";
         return (
           <div
-            key={m.id}
+            key={side}
             className="absolute right-0 left-0 flex items-center gap-2"
             style={{ top: `${y(p)}%`, transform: "translateY(-50%)" }}
           >
-            <div className={`flex-1 border-t border-dashed opacity-60 ${m.buy ? "border-good" : "border-bad"}`} />
-            <span className={`pr-1 text-[10px] leading-none ${m.buy ? "text-good" : "text-bad"}`}>
-              {m.buy ? "buy" : "sell"}
-            </span>
+            <div className={`flex-1 border-t border-dashed opacity-60 ${good ? "border-good" : "border-bad"}`} />
+            <span className={`pr-1 text-[10px] leading-none ${good ? "text-good" : "text-bad"}`}>{side}</span>
           </div>
         );
       })}
@@ -677,6 +702,7 @@ function LiveDashboard({ onView }: { onView?: (v: "tape" | "chart") => void }) {
       const side = (e as CustomEvent).detail as "buy" | "sell" | "dump";
       const buy = side === "buy";
       const t = { ...newTrade(buy, true), mine: true };
+      heroSimMark(buy);
       // A dump is the whole position, so it prints larger than a slice.
       if (side === "dump") t.eth = Math.max(t.eth, 1.4 + Math.random());
       setTrades((prev) => [t, ...prev].slice(0, rowCap()));
