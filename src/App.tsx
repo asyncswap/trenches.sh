@@ -635,10 +635,12 @@ function HeroChart({ venue }: { venue: number }) {
           const dollars = Math.round(2000 * pnl);
           const h2 = Math.max(...s.candles.map((c) => c.h));
           const l2 = Math.min(...s.candles.map((c) => c.l));
-          const yy = Math.min(66, Math.max(20, ((h2 - price) / Math.max(1e-9, h2 - l2)) * 84 + 6));
+          // Pinned to the middle half of the panel: near the action, never
+          // clipped by the frame, never covering the header readouts.
+          const yy = Math.min(58, Math.max(34, ((h2 - price) / Math.max(1e-9, h2 - l2)) * 84 + 6));
           const pop: ChaPop = {
             id: chaId++,
-            x: 46,
+            x: 50,
             y: yy,
             text: `${dollars >= 0 ? "+" : "−"}$${Math.abs(dollars).toLocaleString()}`,
             kind: dollars >= 0 ? "profit" : "loss",
