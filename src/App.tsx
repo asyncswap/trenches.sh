@@ -586,9 +586,44 @@ function heroSimMark(venue: number, buy: boolean) {
   else s.lines.sell = c;
 }
 
+/** A fill or a P&L moment, popping off the chart and dissolving. */
+type ChaPop = { id: number; x: number; y: number; text: string; kind: "buy" | "sell" | "profit" | "loss" };
+let chaId = 0;
+
 function HeroChart({ venue }: { venue: number }) {
   const sim = heroSimFor(venue);
   const [, redraw] = useState(0);
+  const [pops, setPops] = useState<ChaPop[]>([]);
+  const chaStep = useRef(0);
+
+  // The cha-ching: the simulation trades, and you see it get paid. A buy
+  // fill, a sell fill, then the number that matters zooms in and floats
+  // off — 85% winners (it is marketing), the odd red loss (it is honest).
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setInterval(() => {
+      const s = heroSimFor(venue);
+      const cs = s.candles;
+      const lastC = cs[cs.length - 1]!;
+      const h = Math.max(...cs.map((c) => c.h));
+      const l = Math.min(...cs.map((c) => c.l));
+      const py = ((h - lastC.c) / Math.max(1e-9, h - l)) * 84 + 6;
+      const n = chaStep.current++;
+      const x = 16 + Math.random() * 52;
+      const yy = Math.min(80, Math.max(12, py + (Math.random() * 16 - 8)));
+      let pop: ChaPop;
+      if (n % 3 === 0) pop = { id: chaId++, x, y: yy, text: venue === 1 ? "BUY 0.5 SOL" : "BUY 0.05 ETH", kind: "buy" };
+      else if (n % 3 === 1) pop = { id: chaId++, x, y: yy, text: "SELL 100%", kind: "sell" };
+      else {
+        const win = Math.random() < 0.85;
+        const amt = win ? 40 + Math.random() * 1800 : 8 + Math.random() * 160;
+        pop = { id: chaId++, x, y: yy, text: `${win ? "+" : "−"}$${Math.round(amt).toLocaleString()}`, kind: win ? "profit" : "loss" };
+      }
+      setPops((ps) => [...ps.slice(-4), pop]);
+      setTimeout(() => setPops((ps) => ps.filter((q) => q.id !== pop.id)), 2000);
+    }, 2600);
+    return () => clearInterval(t);
+  }, [venue]);
 
   // The forming candle ticks several times a second and SEALS roughly every
   // five — highs and lows carve themselves onto the live candle before the
@@ -621,6 +656,21 @@ function HeroChart({ venue }: { venue: number }) {
   const w = 94 / HERO_CANDLES;
   return (
     <div className="relative h-full w-full">
+      {pops.map((p) => (
+        <span
+          key={p.id}
+          className={`cha absolute ${
+            p.kind === "profit"
+              ? "cha-big text-good"
+              : p.kind === "loss"
+                ? "cha-big text-bad"
+                : `cha-fill ${p.kind === "buy" ? "text-good" : "text-bad"}`
+          }`}
+          style={{ left: `${p.x}%`, top: `${p.y}%` }}
+        >
+          {p.text}
+        </span>
+      ))}
       {/* The live price rule, dashes yielding to their label — drawn in
           AFTER the candle sweep lands, so the entrance has an order:
           the market first, then the readings on it. */}
