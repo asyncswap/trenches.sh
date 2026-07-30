@@ -590,37 +590,22 @@ function LiveDashboard({ onView }: { onView?: (v: "tape" | "chart") => void }) {
   // panels do — cramming both halved each until neither read as a screen.
   const [view, setView] = useState<"tape" | "chart">("chart");
   useEffect(() => onView?.(view), [view, onView]);
-  // A visitor who PICKED a tab meant it — the tour pauses long enough that
-  // the auto-flip never yanks the panel out from under a click.
-  const pickedAt = useRef(0);
-  const pick = (v: "tape" | "chart") => {
-    pickedAt.current = Date.now();
-    setView(v);
-  };
+  const pick = (v: "tape" | "chart") => setView(v);
 
-  // The chart holds the frame twice as long as the tape: candles forming is
-  // the newer trick, and the thing worth staring at.
+  // No auto-flip: the panel is YOURS. t and c switch it, exactly the keys
+  // the app itself uses — the same contract as the b/s keycaps above.
   useEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let dead = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const arm = (v: "tape" | "chart") => {
-      timer = setTimeout(() => {
-        if (dead) return;
-        if (Date.now() - pickedAt.current < 30_000) {
-          arm(v);
-          return;
-        }
-        const next = v === "tape" ? "chart" : "tape";
-        setView(next);
-        arm(next);
-      }, v === "tape" ? 7500 : 15_000);
+    const typing = () => {
+      const el = document.activeElement;
+      return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
     };
-    arm("chart");
-    return () => {
-      dead = true;
-      clearTimeout(timer);
+    const onDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || typing()) return;
+      if (e.key === "t") setView("tape");
+      if (e.key === "c") setView("chart");
     };
+    window.addEventListener("keydown", onDown);
+    return () => window.removeEventListener("keydown", onDown);
   }, []);
 
   useEffect(() => {
@@ -683,7 +668,6 @@ function LiveDashboard({ onView }: { onView?: (v: "tape" | "chart") => void }) {
       // A dump is the whole position, so it prints larger than a slice.
       if (side === "dump") t.eth = Math.max(t.eth, 1.4 + Math.random());
       setTrades((prev) => [t, ...prev].slice(0, rowCap()));
-      pickedAt.current = Date.now();
       setView("tape");
       setPooled((p) => Math.max(8, p + t.eth * (buy ? 0.9 : -0.4)));
       setBalance((b) => Math.min(9, b + t.eth * (buy ? 0.012 : 0.035)));
