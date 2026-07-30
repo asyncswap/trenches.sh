@@ -295,9 +295,9 @@ const PROTOCOLS: { name: string; src?: string; soon?: boolean }[] = [
   { name: "pump.fun", src: pump },
   { name: "PumpSwap AMM", src: pump },
   { name: "Bankr", soon: true },
-  { name: "Clanker", soon: true },
-  { name: "Four Meme", soon: true },
-  { name: "Hyperliquid", soon: true },
+  { name: "Noxa", soon: true },
+  { name: "Long", soon: true },
+  { name: "Bow", soon: true },
 ];
 
 function MarqueeItem({
