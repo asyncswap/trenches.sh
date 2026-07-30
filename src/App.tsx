@@ -418,6 +418,20 @@ function nextHeroCandle(prev: HeroCandle, regime: { mode: string; left: number; 
   return { o, h: top * (1 + wickUp), l: Math.max(0.1, bot * (1 - wickDn)), c };
 }
 
+/**
+ * One TICK inside the forming candle: a fraction of a candle's move, applied
+ * to the close, stretching the high or low it passes through. This is what
+ * makes the right-most candle breathe — it carves its wicks in real time and
+ * only then hands off to the next one, the way the app's own live bucket does.
+ */
+function tickHeroCandle(cur: HeroCandle, regime: { mode: string; left: number; vol: number }): HeroCandle {
+  const lean = regime.mode === "moon" ? 0.012 : regime.mode === "dump" ? -0.014 : 0;
+  const burst = Math.random() < 0.05 ? 2 + Math.random() * 3 : 1;
+  const move = (lean * (Math.random() < 0.3 ? -0.6 : 1) + gauss() * 0.011) * regime.vol * burst;
+  const c = Math.max(0.15, cur.c * (1 + move));
+  return { o: cur.o, h: Math.max(cur.h, c), l: Math.min(cur.l, c), c };
+}
+
 function stepRegime(r: { mode: string; left: number; vol: number }) {
   // Volatility clusters: it drifts, it doesn't reset — calm begets calm and
   // chaos begets chaos, which is most of what makes a tape look real.
@@ -459,15 +473,25 @@ function HeroChart({ trades }: { trades: Trade[] }) {
   const [candles, setCandles] = useState<HeroCandle[]>(seedHeroCandles);
   const regime = useRef({ mode: "grind", left: 5, vol: 1 });
 
+  // The forming candle ticks several times a second and SEALS roughly every
+  // five — highs and lows carve themselves onto the live candle before the
+  // window shifts, instead of a finished candle appearing out of nowhere.
+  const ticksLeft = useRef(10);
   useEffect(() => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const t = setInterval(() => {
-      regime.current = stepRegime(regime.current);
       setCandles((prev) => {
         const last = prev[prev.length - 1]!;
-        return [...prev.slice(1), nextHeroCandle(last, regime.current)];
+        if (ticksLeft.current <= 0) {
+          ticksLeft.current = 8 + Math.floor(Math.random() * 8);
+          regime.current = stepRegime(regime.current);
+          const fresh = { o: last.c, h: last.c, l: last.c, c: last.c };
+          return [...prev.slice(1), fresh];
+        }
+        ticksLeft.current -= 1;
+        return [...prev.slice(0, -1), tickHeroCandle(last, regime.current)];
       });
-    }, 1400);
+    }, 420);
     return () => clearInterval(t);
   }, []);
 
