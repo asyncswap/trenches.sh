@@ -482,33 +482,49 @@ function seedHeroCandles(): HeroCandle[] {
  * costs a fixed few hundred numbers, and recycles itself wholesale every
  * three minutes: lines cleared, a new market rolled, nothing accumulating.
  */
-const heroSim: {
+type HeroSim = {
   candles: HeroCandle[];
   regime: { mode: string; left: number; vol: number; anchor: number };
   lines: { buy?: number; sell?: number };
   ticksLeft: number;
   bornAt: number;
-} = { candles: [], regime: { mode: "grind", left: 5, vol: 1, anchor: 1 }, lines: {}, ticksLeft: 10, bornAt: 0 };
+};
 
-function heroSimReset() {
-  heroSim.candles = seedHeroCandles();
-  heroSim.regime = { mode: "grind", left: 5, vol: 1, anchor: heroSim.candles[heroSim.candles.length - 1]!.c };
-  heroSim.lines = {};
-  heroSim.ticksLeft = 10;
-  heroSim.bornAt = Date.now();
+/** One market PER VENUE: flip to pump.fun and it is pump.fun's chart, with
+ *  pump.fun's buy line still on it — the point being that the app is the
+ *  same app on every venue, and each one has its own tape. Bounded by the
+ *  venue list; each sim is 34 candles and two numbers. */
+const heroSims = new Map<number, HeroSim>();
+
+function heroSimFor(venue: number): HeroSim {
+  let s = heroSims.get(venue);
+  // Recycled wholesale every three minutes — fresh walk, lines cleared —
+  // so nothing accumulates however long the tab stays open.
+  if (!s || Date.now() - s.bornAt > 180_000) {
+    const candles = seedHeroCandles();
+    s = {
+      candles,
+      regime: { mode: "grind", left: 5, vol: 1, anchor: candles[candles.length - 1]!.c },
+      lines: {},
+      ticksLeft: 10,
+      bornAt: Date.now(),
+    };
+    heroSims.set(venue, s);
+  }
+  return s;
 }
 
 /** The b/s keycaps pin their lines here — callable from the dashboard, which
  *  is always mounted, so a press lands even while the tape is showing. */
-function heroSimMark(buy: boolean) {
-  if (!heroSim.candles.length) return;
-  const c = heroSim.candles[heroSim.candles.length - 1]!.c;
-  if (buy) heroSim.lines.buy = c;
-  else heroSim.lines.sell = c;
+function heroSimMark(venue: number, buy: boolean) {
+  const s = heroSimFor(venue);
+  const c = s.candles[s.candles.length - 1]!.c;
+  if (buy) s.lines.buy = c;
+  else s.lines.sell = c;
 }
 
-function HeroChart({ trades }: { trades: Trade[] }) {
-  if (!heroSim.candles.length) heroSimReset();
+function HeroChart({ venue }: { venue: number }) {
+  const sim = heroSimFor(venue);
   const [, redraw] = useState(0);
 
   // The forming candle ticks several times a second and SEALS roughly every
@@ -517,33 +533,26 @@ function HeroChart({ trades }: { trades: Trade[] }) {
   useEffect(() => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const t = setInterval(() => {
-      // Recycle: a fresh market every three minutes, lines and all. Bounded
-      // forever — the sim is 34 candles and two numbers, never a history.
-      if (Date.now() - heroSim.bornAt > 180_000) {
-        heroSimReset();
-        redraw((n) => n + 1);
-        return;
-      }
-      const last = heroSim.candles[heroSim.candles.length - 1]!;
-      if (heroSim.ticksLeft <= 0) {
-        heroSim.ticksLeft = 8 + Math.floor(Math.random() * 8);
-        heroSim.regime = stepRegime(heroSim.regime);
-        heroSim.candles = [...heroSim.candles.slice(1), { o: last.c, h: last.c, l: last.c, c: last.c }];
+      const s = heroSimFor(venue);
+      const last = s.candles[s.candles.length - 1]!;
+      if (s.ticksLeft <= 0) {
+        s.ticksLeft = 8 + Math.floor(Math.random() * 8);
+        s.regime = stepRegime(s.regime);
+        s.candles = [...s.candles.slice(1), { o: last.c, h: last.c, l: last.c, c: last.c }];
       } else {
-        heroSim.ticksLeft -= 1;
-        heroSim.candles = [...heroSim.candles.slice(0, -1), tickHeroCandle(last, heroSim.regime)];
+        s.ticksLeft -= 1;
+        s.candles = [...s.candles.slice(0, -1), tickHeroCandle(last, s.regime)];
       }
       redraw((n) => n + 1);
     }, 420);
     return () => clearInterval(t);
-  }, []);
+  }, [venue]);
 
-  const shown = heroSim.candles;
+  const shown = sim.candles;
   const hi = Math.max(...shown.map((c) => c.h));
   const lo = Math.min(...shown.map((c) => c.l));
   const y = (p: number) => ((hi - p) / Math.max(1e-9, hi - lo)) * 84 + 6;
   const last = shown[shown.length - 1]!;
-  void trades;
   // Candles stop short of the right edge: the last ~6% is the label gutter,
   // so the newest candle forms BESIDE the price instead of over it.
   const w = 94 / HERO_CANDLES;
@@ -557,7 +566,7 @@ function HeroChart({ trades }: { trades: Trade[] }) {
         <div className="flex-1 border-t border-dashed border-muted-foreground opacity-50" />
         <span className="pr-1 text-[10px] leading-none text-muted-foreground">{usd(1_070_000 * last.c)}</span>
       </div>
-      {([["buy", heroSim.lines.buy], ["sell", heroSim.lines.sell]] as const).map(([side, p]) => {
+      {([["buy", sim.lines.buy], ["sell", sim.lines.sell]] as const).map(([side, p]) => {
         // A line whose price has left the visible range stays off rather
         // than pinning dishonestly to an edge — same rule as the app.
         if (!p || p <= lo || p >= hi) return null;
@@ -578,19 +587,21 @@ function HeroChart({ trades }: { trades: Trade[] }) {
         const top = y(Math.max(c.o, c.c));
         const bot = y(Math.min(c.o, c.c));
         const x = 94 - (shown.length - i) * w;
+        const delay = { animationDelay: `${i * 22}ms` };
         return (
           <div key={i}>
             <div
-              className={`absolute w-px ${up ? "bg-good" : "bg-bad"}`}
-              style={{ left: `${x + 0.45 * w}%`, top: `${y(c.h)}%`, height: `${y(c.l) - y(c.h)}%` }}
+              className={`candle-in absolute w-px ${up ? "bg-good" : "bg-bad"}`}
+              style={{ left: `${x + 0.45 * w}%`, top: `${y(c.h)}%`, height: `${y(c.l) - y(c.h)}%`, ...delay }}
             />
             <div
-              className={`absolute rounded-[1px] ${up ? "bg-good" : "bg-bad"}`}
+              className={`candle-in absolute rounded-[1px] ${up ? "bg-good" : "bg-bad"}`}
               style={{
                 left: `${x}%`,
                 top: `${top}%`,
                 width: `${w * 0.8}%`,
                 height: `${Math.max(1.5, bot - top)}%`,
+                ...delay,
               }}
             />
           </div>
@@ -626,6 +637,9 @@ function LiveDashboard({ onView }: { onView?: (v: "tape" | "chart") => void }) {
   // Trades and Chart take turns in the same frame, the way the app's own
   // panels do — cramming both halved each until neither read as a screen.
   const [view, setView] = useState<"tape" | "chart">("chart");
+  // Mirrors venueIdx (declared below) for handlers wired in a mount-once
+  // effect — a captured index would pin every keycap fill to venue zero.
+  const venueRef = useRef(0);
   useEffect(() => onView?.(view), [view, onView]);
   const pick = (v: "tape" | "chart") => setView(v);
 
@@ -702,7 +716,7 @@ function LiveDashboard({ onView }: { onView?: (v: "tape" | "chart") => void }) {
       const side = (e as CustomEvent).detail as "buy" | "sell" | "dump";
       const buy = side === "buy";
       const t = { ...newTrade(buy, true), mine: true };
-      heroSimMark(buy);
+      heroSimMark(venueRef.current, buy);
       // A dump is the whole position, so it prints larger than a slice.
       if (side === "dump") t.eth = Math.max(t.eth, 1.4 + Math.random());
       setTrades((prev) => [t, ...prev].slice(0, rowCap()));
@@ -757,6 +771,7 @@ function LiveDashboard({ onView }: { onView?: (v: "tape" | "chart") => void }) {
   // currency. It lives here rather than inside the header because two parts of
   // the panel have to agree about it.
   const [venueIdx, setVenueIdx] = useState(0);
+  venueRef.current = venueIdx;
   const quote = VENUES[venueIdx]!.quote;
 
   return (
@@ -804,7 +819,7 @@ function LiveDashboard({ onView }: { onView?: (v: "tape" | "chart") => void }) {
         </div>
         <div ref={box} className={`min-h-0 flex-1 overflow-hidden ${view === "chart" ? "p-3" : ""}`}>
           {view === "chart" ? (
-            <HeroChart trades={trades} />
+            <HeroChart key={venueIdx} venue={venueIdx} />
           ) : (
           <table className="w-full table-fixed align-top">
             <tbody className="text-muted-foreground">
