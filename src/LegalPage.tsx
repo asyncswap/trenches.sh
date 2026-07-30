@@ -6,6 +6,7 @@ import "./index.css";
 import config from "./docs/config.md" with { type: "text" };
 import license from "./docs/license.md" with { type: "text" };
 import privacy from "./docs/privacy.md" with { type: "text" };
+import support from "./docs/support.md" with { type: "text" };
 import terms from "./docs/terms.md" with { type: "text" };
 
 import { Gutters, SiteFooter } from "./App";
@@ -22,6 +23,7 @@ import { renderMarkdown } from "./markdown";
  */
 const PAGES: Record<string, { title: string; body: string }> = {
   config: { title: "Configuration", body: config },
+  support: { title: "Support", body: support },
   terms: { title: "Terms", body: terms },
   privacy: { title: "Privacy", body: privacy },
   license: { title: "Licence", body: license },
@@ -29,7 +31,7 @@ const PAGES: Record<string, { title: string; body: string }> = {
 
 // Configuration first: it is the one page here someone arrives at with a
 // question rather than an obligation.
-const SLUGS = ["config", "terms", "privacy", "license"] as const;
+const SLUGS = ["config", "support", "terms", "privacy", "license"] as const;
 
 export function LegalPage() {
   // Real URLs, real files — and moving between them client-side. The server

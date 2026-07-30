@@ -10,10 +10,10 @@
 const abs = async (file: string) => (await Bun.file(file).text()).replaceAll('="./', '="/');
 
 /** Every path that serves a document rather than an asset. */
-const DOCS = ["/", "/config/", "/terms/", "/privacy/", "/license/", "/install", "/llms.txt"];
+const DOCS = ["/", "/config/", "/support/", "/terms/", "/privacy/", "/license/", "/install", "/llms.txt"];
 
 const legal = await abs("dist/legal.html");
-for (const slug of ["config", "terms", "privacy", "license"]) {
+for (const slug of ["config", "support", "terms", "privacy", "license"]) {
   await Bun.write(`dist/${slug}/index.html`, legal);
   console.log(`  dist/${slug}/index.html`);
 }

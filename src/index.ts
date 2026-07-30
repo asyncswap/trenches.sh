@@ -27,6 +27,7 @@ const server = serve({
     }),
 
     "/config": legal,
+    "/support": legal,
     "/terms": legal,
     "/privacy": legal,
     "/license": legal,

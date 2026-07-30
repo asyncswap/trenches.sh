@@ -3043,6 +3043,7 @@ const FOOTER_COLS: { title: string; links: { label: string; href: string; ext?: 
     links: [
       { label: "Install", href: "#install" },
       { label: "Configuration", href: "/config" },
+      { label: "Support", href: "/support" },
       { label: "Shortcuts", href: "#keys" },
       // For anyone pointing an assistant at this.
       { label: "llms.txt", href: "/llms.txt", ext: true },

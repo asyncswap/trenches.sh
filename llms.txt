@@ -106,6 +106,7 @@ changes account.
 ## Pages
 
 - [Configuration](https://trenches.sh/config): every field, with examples
+- [Support](https://trenches.sh/support): bug reports, contributing, what Pro will be
 - [Terms](https://trenches.sh/terms)
 - [Privacy](https://trenches.sh/privacy)
 - [Licence](https://trenches.sh/license): AGPL-3.0-only, and what it covers
