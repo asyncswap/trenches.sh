@@ -613,6 +613,6 @@ html::-webkit-scrollbar {
 .cha-fill { font-size: 10px; letter-spacing: 0.04em; }
 .cha-big {
   font-family: var(--font-display, inherit);
-  font-size: 17px;
-  text-shadow: 0 0 14px currentColor;
+  font-size: clamp(28px, 3.2vw, 44px);
+  text-shadow: 0 0 22px currentColor;
 }
