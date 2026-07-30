@@ -40,7 +40,7 @@ free and stays free; Pro is the key.
   subscription feed + Robinhood Chain, behind one URL you paste into `e`.
 - **Free tier**: 10 requests/second, self-served at
   [rpc.trenches.sh](https://rpc.trenches.sh) — enough to run the terminal.
-- **Pro**: $119/month, 10M requests included, then $5 per million. Uncapped
+- **Pro**: $119/month, 10M requests included. Uncapped
   rate, and every subscription upgrades the pool for everyone on it.
 
 The terminal is the fastest UI in the trenches, and it rides free — Pro is
