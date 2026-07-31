@@ -8,6 +8,7 @@ import pump from "./assets/pump.png";
 import robinhood from "./assets/robinhood.png";
 import solana from "./assets/solana.png";
 import uniswap from "./assets/uniswap.png";
+import flaunch from "./assets/flaunch.png";
 import { Cursor } from "./Cursor";
 import { LedTicker } from "./LedTicker";
 import { applyTheme, byId, clearTheme, DEFAULT_THEME, restoreTheme, saveTheme, savedThemeId, THEMES } from "./themes";
@@ -294,9 +295,10 @@ const PROTOCOLS: { name: string; src?: string; soon?: boolean }[] = [
   { name: "pons.family", src: pons },
   { name: "pump.fun", src: pump },
   { name: "PumpSwap AMM", src: pump },
-  // Discovery, pricing and the tape are live; buys still revert, so by the
-  // rule above this stays dimmed until it can actually be traded.
-  { name: "Flaunch", soon: true },
+  // Discovery, pricing, the tape and the chart are live. Buys are newly
+  // routed and unproven on chain, so by the rule above it stays dimmed until
+  // one goes through.
+  { name: "Flaunch", src: flaunch, soon: true },
   { name: "Bankr", soon: true },
   { name: "Noxa", soon: true },
   { name: "Long", soon: true },
@@ -2803,6 +2805,9 @@ const VENUES: { name: string; src: string; quote: string }[] = [
   // they wear the same mark.
   { name: "UNISWAP V3", src: uniswap, quote: "ETH" },
   { name: "UNISWAP V4", src: uniswap, quote: "ETH" },
+  // Flaunch coins pair against flETH, which redeems 1:1 with ETH — so the
+  // panel says ETH, which is what you actually spend and get back.
+  { name: "FLAUNCH", src: flaunch, quote: "ETH" },
   // The Solana venues are quoted in SOL, and the panel says so — a balance
   // labelled ETH under a pump.fun header is the kind of small lie that makes
   // someone doubt the numbers that are real.
