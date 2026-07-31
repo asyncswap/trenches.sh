@@ -295,10 +295,7 @@ const PROTOCOLS: { name: string; src?: string; soon?: boolean }[] = [
   { name: "pons.family", src: pons },
   { name: "pump.fun", src: pump },
   { name: "PumpSwap AMM", src: pump },
-  // Discovery, pricing, the tape and the chart are live. Buys are newly
-  // routed and unproven on chain, so by the rule above it stays dimmed until
-  // one goes through.
-  { name: "Flaunch", src: flaunch, soon: true },
+  { name: "Flaunch", src: flaunch },
   { name: "Bankr", soon: true },
   { name: "Noxa", soon: true },
   { name: "Long", soon: true },
