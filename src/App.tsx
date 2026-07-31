@@ -294,6 +294,9 @@ const PROTOCOLS: { name: string; src?: string; soon?: boolean }[] = [
   { name: "pons.family", src: pons },
   { name: "pump.fun", src: pump },
   { name: "PumpSwap AMM", src: pump },
+  // Discovery, pricing and the tape are live; buys still revert, so by the
+  // rule above this stays dimmed until it can actually be traded.
+  { name: "Flaunch", soon: true },
   { name: "Bankr", soon: true },
   { name: "Noxa", soon: true },
   { name: "Long", soon: true },
