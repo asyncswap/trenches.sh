@@ -2245,7 +2245,12 @@ function MockCandles() {
       style={{ top: `${top}%`, transform: "translateY(-50%)" }}
     >
       <div className={`flex-1 border-t border-dashed ${cls} opacity-60`} />
-      <span className={`shrink-0 text-[10px] leading-none whitespace-nowrap ${cls}`}>{label}</span>
+      {/* The label owns its gutter: panel-colored backing and a layer above
+          the candles, so a bar drawn at the right edge passes UNDER the
+          reading instead of through it. */}
+      <span className={`relative z-10 shrink-0 bg-card px-0.5 text-[10px] leading-none whitespace-nowrap ${cls}`}>
+        {label}
+      </span>
     </div>
   );
   return (
