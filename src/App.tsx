@@ -1822,7 +1822,7 @@ function MockInstall({ cmd, note, tbd }: { cmd: string; note: string; tbd?: bool
         <p className="mb-2 text-center text-[11px] text-muted-foreground">
           Copy and edit <code className="text-foreground">~/.config/trenches/config.json</code>
         </p>
-        <pre className="m-0 rounded-sm border border-border bg-background/60 p-3 text-left text-[11px] leading-relaxed text-muted-foreground">
+        <pre className="no-scrollbar m-0 overflow-x-auto rounded-sm border border-border bg-background/60 p-3 text-left text-[11px] leading-relaxed text-muted-foreground">
           <code>{EXAMPLE_CONFIG}</code>
         </pre>
         <p className="mt-2 text-center text-[11px] text-muted-foreground">
@@ -2149,12 +2149,12 @@ function PoolPanels() {
       <div className="border-b border-border px-3 py-1.5 text-[11px] text-muted-foreground">{title}</div>
       <div className="p-3">
         {rows.map(([k, v, tone], i) => (
-          <div key={i} className="flex gap-3 py-[3px]">
+          <div key={i} className="flex min-w-0 gap-3 py-[3px]">
             <span className="w-[86px] shrink-0 text-brand">{k}</span>
             <span
-              className={
+              className={`min-w-0 truncate ${
                 tone === "good" ? "text-good" : tone === "info" ? "text-brand" : "text-foreground"
-              }
+              }`}
             >
               {v}
             </span>
@@ -2245,7 +2245,7 @@ function MockCandles() {
       style={{ top: `${top}%`, transform: "translateY(-50%)" }}
     >
       <div className={`flex-1 border-t border-dashed ${cls} opacity-60`} />
-      <span className={`text-[10px] leading-none ${cls}`}>{label}</span>
+      <span className={`shrink-0 text-[10px] leading-none whitespace-nowrap ${cls}`}>{label}</span>
     </div>
   );
   return (
@@ -2256,7 +2256,7 @@ function MockCandles() {
         </span>
         <span>[t] <span className="text-brand">[c]</span> [o] [l]</span>
       </div>
-      <div className="relative min-h-[220px] flex-1">
+      <div className="relative min-h-[220px] flex-1 overflow-hidden">
         {line(20, "sell", "border-bad text-bad")}
         {line(14, "0.002437", "border-muted-foreground text-muted-foreground")}
         {line(64, "buy", "border-good text-good")}
