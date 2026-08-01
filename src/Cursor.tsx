@@ -3,19 +3,25 @@ import { useEffect, useRef } from "react";
 /**
  * The site's cursor.
  *
- * Adapted from Originkit's User Cursor: an arrow tracking the pointer on a
- * stiff spring, a label pill trailing behind on a laggier one, rocking with
- * horizontal velocity and dipping on press. The gap between the two springs is
- * the whole effect. The springs are integrated here rather than through
- * framer-motion — two springs and a scale are not worth a runtime, and this
- * file is the only thing on the site that would have pulled one in.
+ * Adapted from Originkit's User Cursor: an arrow at the pointer, a label pill
+ * trailing behind it on a spring, rocking with horizontal velocity and dipping
+ * on press. The gap between the arrow and the pill is the effect. The spring is
+ * integrated here rather than through framer-motion — one spring and a scale
+ * are not worth a runtime, and this file is the only thing on the site that
+ * would have pulled one in.
  *
- * Page-wide, so it replaces the OS cursor everywhere. Two things that costs,
- * both handled below rather than left to bite:
+ * THE ARROW DOES NOT LAG. It used to: both the arrow and the pill were spring-
+ * followed, and the arrow tightened over links to compensate. That reads as a
+ * charming flourish for about four seconds and as a broken website after that,
+ * because the arrow IS the pointer — where it is drawn is where you believe you
+ * are aiming, and every millisecond it spends catching up is a millisecond the
+ * page feels slower than the machine it is running on. So the arrow is written
+ * straight from the mousemove event, before the next frame, and the spring is
+ * spent entirely on the pill, which is decoration and is allowed to trail.
  *
- *   - a spring-followed arrow lags the real pointer, which matters most over
- *     links, so the arrow tightens and the pill names what you are on;
- *   - `cursor: none` over a text field means no I-beam, so fields keep theirs.
+ * Page-wide, so it replaces the OS cursor everywhere. What that costs, handled
+ * below rather than left to bite: `cursor: none` over a text field means no
+ * I-beam, so fields keep theirs.
  */
 
 type Spring = { pos: number; vel: number };
@@ -125,8 +131,6 @@ export function Cursor() {
 
     // Off-screen to start, so the springs do not fly in from the corner.
     const target = { x: -9999, y: -9999 };
-    const ax: Spring = { pos: -9999, vel: 0 };
-    const ay: Spring = { pos: -9999, vel: 0 };
     const lx: Spring = { pos: -9999, vel: 0 };
     const ly: Spring = { pos: -9999, vel: 0 };
     const tilt: Spring = { pos: 0, vel: 0 };
@@ -165,6 +169,12 @@ export function Cursor() {
         pillEl.dataset.hot = String(hot);
       }
       document.documentElement.style.setProperty("--cursor-on", "1");
+
+      // The arrow moves HERE, in the event, not in the next animation frame.
+      // This is the pointer — where it is drawn is where the user believes
+      // they are aiming — so it gets the position the moment the position is
+      // known, and never a frame's worth of stale.
+      arrowEl.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale.pos})`;
     };
 
     // Leaving the document entirely — not merely crossing between elements.
@@ -184,18 +194,16 @@ export function Cursor() {
       const dt = last ? (t - last) / 1000 : 0;
       last = t;
 
-      // Over a link the arrow stiffens toward the true pointer: the trailing
-      // feel is charming on empty space and irritating when aiming at a target.
-      const k = hot ? 900 : 380;
-      const c = hot ? 46 : 32;
-      step(ax, target.x, k, c, dt);
-      step(ay, target.y, k, c, dt);
       step(lx, target.x, 200, 26, dt);
       step(ly, target.y, 200, 26, dt);
       step(tilt, tiltTarget, 200, 24, dt);
       step(scale, pressed ? 0.9 : 1, 500, 28, dt);
 
-      arrowEl.style.transform = `translate3d(${ax.pos}px, ${ay.pos}px, 0) scale(${scale.pos})`;
+      // Position is set on the event; the frame only carries the press scale,
+      // which is a response to a click rather than a claim about where the
+      // pointer is.
+      arrowEl.style.transform =
+        `translate3d(${target.x}px, ${target.y}px, 0) scale(${scale.pos})`;
       pillEl.style.transform =
         `translate3d(${lx.pos + 20}px, ${ly.pos + 16}px, 0) rotate(${tilt.pos}deg) scale(${scale.pos})`;
 
