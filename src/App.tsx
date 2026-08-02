@@ -1900,7 +1900,7 @@ const FEATURES: {
     name: "Trades",
     id: "tape",
     blurb:
-      "Press [b] to buy or [x] to dump the lot on Solana, signed locally and out on the wire.",
+      "Press [b] to buy or [x] to dump the lot, signed locally and out on the wire.",
     chrome: "Trades",
     mock: (
       <MockRows
@@ -3239,9 +3239,9 @@ export function App() {
         setThemeMenu((v) => !v);
         return;
       }
-      // `x` dumps the position, the same key it is on the Solana dashboard —
-      // on EVM that key closes liquidity positions instead. `b` and `s` belong
-      // to their keycaps, which handle their own press state.
+      // `x` dumps the position, the same key it is in the app on either
+      // chain. `b` and `s` belong to their keycaps, which handle their own
+      // press state.
       if (e.key === "x" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) {
         window.dispatchEvent(new CustomEvent("trenches:trade", { detail: "dump" }));
       }
