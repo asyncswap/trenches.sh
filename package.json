@@ -8,7 +8,8 @@
     "start": "NODE_ENV=production bun src/index.ts",
     "build": "bun run build.ts && bun postbuild.ts",
     "deploy": "bunx wrangler deploy",
-    "preview": "bunx wrangler dev"
+    "preview": "bunx wrangler dev",
+    "sync-keys": "cp ../trenches-bot/keys.json src/keys.json"
   },
   "dependencies": {
     "@radix-ui/react-label": "^2.1.7",

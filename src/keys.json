@@ -1,0 +1,514 @@
+{
+  "$comment": [
+    "THE keyboard shortcuts. One file, read by everything that shows them.",
+    "",
+    "There were three copies before this: an array in src/main.rs, another in",
+    "src/sol/app.rs, and prose in docs/keys.md. They disagreed — `M` existed only",
+    "on Solana, `m` only on EVM, and `s` was 'sell' in one list and 'sell a slice",
+    "of the balance' in the other. Nobody was careless; three lists cannot be kept",
+    "in step by remembering to.",
+    "",
+    "ONE KEY PER ENTRY. `[` and `]` are two rows, not one \"[  ]\" row. The grouped",
+    "form read well and was useless as data: you could not look up what `]` does,",
+    "and the collision check cannot see inside a string, so a future conflict on",
+    "`]` would have shipped. It also hid `0` filed under \"slippage\" when the code",
+    "has it clearing the price impact limit.",
+    "",
+    "control — [ and ] for buy size — shares a description and a row, but each key",
+    "is still its own string. The first version of this file wrote those as \"[  ]\",",
+    "which reads fine and is useless as data: you cannot look up what `]` does, and",
+    "the collision test cannot see inside a string, so a future conflict on `]`",
+    "would ship. That grouping also hid a real error, with `0` filed under",
+    "\"slippage\" while the code has it clearing the price impact limit.",
+    "",
+    "FIELDS",
+    "  key      what you press, one key per entry",
+    "  desc     what they do, in as few words as say it",
+    "  section  the group it belongs to, in the order sections first appear here",
+    "  chains   which dashboards have it: evm, sol, or both",
+    "",
+    "A key on both chains is written ONCE. If it does different things on each,",
+    "that is two entries and a sign the key is wrong.",
+    "",
+    "Adding a key here is what puts it in the in-app help, docs/keys.md and the",
+    "website. A test fails if the docs fall behind."
+  ],
+  "keys": [
+    {
+      "key": "b",
+      "desc": "buy",
+      "section": "TRADE",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "s",
+      "desc": "sell",
+      "section": "TRADE",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "x",
+      "desc": "sell all",
+      "section": "TRADE",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "h",
+      "desc": "holdings",
+      "section": "TRADE",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": "M",
+      "desc": "move funds",
+      "section": "TRADE",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "a",
+      "desc": "add liquidity",
+      "section": "LIQUIDITY",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": "r",
+      "desc": "remove liquidity",
+      "section": "LIQUIDITY",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": "f",
+      "desc": "find market",
+      "section": "DISCOVER",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "F",
+      "desc": "verified tokens",
+      "section": "DISCOVER",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": "k",
+      "desc": "leaderboard",
+      "section": "DISCOVER",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": "p",
+      "desc": "add pool",
+      "section": "POOL",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "Del",
+      "desc": "deselect the pool",
+      "section": "POOL",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": "d",
+      "desc": "multi-pool view",
+      "section": "POOL",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": "e",
+      "desc": "auto arbitrage",
+      "section": "POOL",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": "t",
+      "desc": "trades panel",
+      "section": "VIEW",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "o",
+      "desc": "orders panel",
+      "section": "VIEW",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "l",
+      "desc": "logs panel",
+      "section": "VIEW",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "c",
+      "desc": "chart panel",
+      "section": "VIEW",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "v",
+      "desc": "chart panel",
+      "section": "VIEW",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": "O",
+      "desc": "next panel",
+      "section": "VIEW",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "→",
+      "desc": "next panel",
+      "section": "VIEW",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "←",
+      "desc": "previous panel",
+      "section": "VIEW",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "↑",
+      "desc": "scroll up",
+      "section": "VIEW",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "↓",
+      "desc": "scroll down",
+      "section": "VIEW",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": ",",
+      "desc": "shorter candles",
+      "section": "VIEW",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": ".",
+      "desc": "longer candles",
+      "section": "VIEW",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "m",
+      "desc": "chart: price / market cap",
+      "section": "VIEW",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "L",
+      "desc": "PnL calendar",
+      "section": "VIEW",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": "[",
+      "desc": "decrease buy size",
+      "section": "SIZE",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "]",
+      "desc": "increase buy size",
+      "section": "SIZE",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": ";",
+      "desc": "decrease buy step",
+      "section": "SIZE",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": "'",
+      "desc": "increase buy step",
+      "section": "SIZE",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": "(",
+      "desc": "decrease sell size",
+      "section": "SIZE",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": ")",
+      "desc": "increase sell size",
+      "section": "SIZE",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": "(",
+      "desc": "decrease slippage",
+      "section": "SIZE",
+      "chains": [
+        "sol"
+      ]
+    },
+    {
+      "key": ")",
+      "desc": "increase slippage",
+      "section": "SIZE",
+      "chains": [
+        "sol"
+      ]
+    },
+    {
+      "key": "{",
+      "desc": "decrease slippage",
+      "section": "SIZE",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": "}",
+      "desc": "increase slippage",
+      "section": "SIZE",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": "{",
+      "desc": "decrease priority fee",
+      "section": "SIZE",
+      "chains": [
+        "sol"
+      ]
+    },
+    {
+      "key": "}",
+      "desc": "increase priority fee",
+      "section": "SIZE",
+      "chains": [
+        "sol"
+      ]
+    },
+    {
+      "key": "<",
+      "desc": "tighten price impact limit",
+      "section": "SIZE",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": ">",
+      "desc": "loosen price impact limit",
+      "section": "SIZE",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": "0",
+      "desc": "price impact limit off",
+      "section": "SIZE",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": "P",
+      "desc": "auto priority on/off",
+      "section": "SIZE",
+      "chains": [
+        "sol"
+      ]
+    },
+    {
+      "key": "R",
+      "desc": "refresh everything",
+      "section": "MODE",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": "T",
+      "desc": "theme picker",
+      "section": "MODE",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "$",
+      "desc": "display currency",
+      "section": "MODE",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": "g",
+      "desc": "profit guard on/off",
+      "section": "MODE",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": "n",
+      "desc": "buy dedup on/off",
+      "section": "MODE",
+      "chains": [
+        "evm"
+      ]
+    },
+    {
+      "key": "C",
+      "desc": "change chain",
+      "section": "MODE",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "W",
+      "desc": "change wallet",
+      "section": "MODE",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "D",
+      "desc": "docs",
+      "section": "MODE",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "Esc",
+      "desc": "back one screen",
+      "section": "MODE",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "q",
+      "desc": "quit",
+      "section": "MODE",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "Q",
+      "desc": "quit without asking",
+      "section": "MODE",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    },
+    {
+      "key": "?",
+      "desc": "help",
+      "section": "MODE",
+      "chains": [
+        "evm",
+        "sol"
+      ]
+    }
+  ]
+}

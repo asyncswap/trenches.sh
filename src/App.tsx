@@ -1,6 +1,8 @@
 import { Check, Copy, Menu, Monitor, Moon, Sun, X } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 
+import keyData from "./keys.json";
+
 import "./index.css";
 
 import pons from "./assets/pons.png";
@@ -9,7 +11,6 @@ import robinhood from "./assets/robinhood.png";
 import solana from "./assets/solana.png";
 import uniswap from "./assets/uniswap.png";
 import flaunch from "./assets/flaunch.png";
-import { Cursor } from "./Cursor";
 import { LedTicker } from "./LedTicker";
 import { applyTheme, byId, clearTheme, DEFAULT_THEME, restoreTheme, saveTheme, savedThemeId, THEMES } from "./themes";
 
@@ -1377,47 +1378,42 @@ function ShortcutsOverlay({ open, onClose }: { open: boolean; onClose: () => voi
   );
 }
 
-/** Every binding the app has, from its own docs. Shared by the Shortcuts panel
- *  and the `?` overlay, so the two can never disagree. */
-const KEYS: string[][] = [
-          ["b", "buy the configured size"],
-          ["s", "sell a slice of the memecoin balance"],
-          ["x", "sell the whole balance · Solana   ·   remove all liquidity positions · EVM"],
-          ["S", "sell all the memecoins you hold · EVM"],
-          ["[ ]", "buy size − / +"],
-          ["( )", "sell size − / +"],
-          ["{ }", "slippage looser / tighter"],
-          ["< >", "price impact cap · EVM   priority fee · Solana"],
-          ["0", "price impact cap off · EVM"],
-          ["f", "live trenches — launches as they happen"],
-          ["F", "verified pools — the curated list · EVM"],
-          ["k", "top tokens — leaderboard · EVM"],
-          ["p", "pools · EVM   add token by CA · Solana"],
-          ["h", "wallet holdings · EVM"],
-          ["a", "add liquidity · EVM, V4"],
-          ["r", "remove one position · EVM"],
-          ["d", "pick a second pool / arb mode · EVM"],
-          ["e", "execute the arb · EVM"],
-          ["g", "profit filter on / off · EVM"],
-          ["n", "duplicate-buy guard on / off · EVM"],
-          ["P", "auto priority on / off · Solana"],
-          ["t", "trades — the live tape"],
-          ["o", "orders — your own actions"],
-          ["l", "logs — the raw session log"],
-          ["c or v", "candlestick chart"],
-          [", .", "candle interval − / +"],
-          ["O", "cycle through the panels"],
-          ["L", "PnL calendar — daily profit, winners and losers"],
-          ["R", "refresh everything — market, tape, prices · EVM"],
-          ["T", "theme picker — works on this page too"],
-          ["D", "docs, in the app"],
-          ["?", "shortcuts overlay"],
-          ["W", "change wallet, same chain"],
-          ["C", "change chain, without restarting"],
-          ["q", "quit, after a yes/no prompt"],
-          ["Q", "quit immediately, no prompt"],
-          ["esc", "back one screen"],
-        ];
+/**
+ * Every binding the app has, from the app's own key file. Shared by the
+ * Shortcuts panel and the `?` overlay, so the two can never disagree.
+ *
+ * `src/keys.json` is a COPY of trenches-bot/keys.json — refresh it with
+ * `bun run sync-keys`. The bot's test suite fails if this copy has drifted,
+ * so the staleness is caught where the change is made rather than here.
+ *
+ * This page used to keep its own hand-written list, which is how it came to say
+ * `< >` was the Solana priority fee when that is `{ }`. A fourth copy of a list
+ * drifts exactly as fast as the first three did.
+ *
+ * The shaping here matches the terminal's help: a decrease/increase pair share
+ * one row, and a key that exists on only one dashboard says which.
+ */
+const KEYS: string[][] = (() => {
+  type Entry = { key: string; desc: string; chains: string[] };
+  const src = (keyData as { keys: Entry[] }).keys;
+  const where = (c: string[]) =>
+    c.length > 1 ? "" : c[0] === "evm" ? "  ·  EVM" : "  ·  Solana";
+  const out: string[][] = [];
+  for (let i = 0; i < src.length; i++) {
+    const k = src[i]!;
+    const next = src[i + 1];
+    const a = k.desc.startsWith("decrease ") ? k.desc.slice(9) : null;
+    const b = next?.desc.startsWith("increase ") ? next.desc.slice(9) : null;
+    // Same pairing rule as the app: adjacent, same thing, same dashboards.
+    if (a && b && a === b && next && String(k.chains) === String(next.chains)) {
+      out.push([`${k.key} ${next.key}`, `${a} − / +${where(k.chains)}`]);
+      i++;
+      continue;
+    }
+    out.push([k.key, `${k.desc}${where(k.chains)}`]);
+  }
+  return out;
+})();
 
 function MockKeys({ keys }: { keys: string[][] }) {
   return (
@@ -3278,7 +3274,6 @@ export function App() {
         </div>
       </div>
 
-      <Cursor />
       <ShortcutsOverlay open={help} onClose={() => setHelp(false)} />
       <ThemeMenu open={themeMenu} onClose={() => setThemeMenu(false)} />
       <MobileHeader menu={menu} setMenu={setMenu} goTo={tour.goTo} />
