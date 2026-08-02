@@ -1,7 +1,7 @@
 import { Check, Copy, Menu, Monitor, Moon, Sun, X } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 
-import keyData from "./keys.json";
+import shortcutData from "./shortcuts.json";
 
 import "./index.css";
 
@@ -1382,8 +1382,8 @@ function ShortcutsOverlay({ open, onClose }: { open: boolean; onClose: () => voi
  * Every binding the app has, from the app's own key file. Shared by the
  * Shortcuts panel and the `?` overlay, so the two can never disagree.
  *
- * `src/keys.json` is a COPY of trenches-bot/keys.json — refresh it with
- * `bun run sync-keys`. The bot's test suite fails if this copy has drifted,
+ * `src/shortcuts.json` is a COPY of trenches-bot/shortcuts.json — refresh it
+ * with `bun run sync-shortcuts`. The bot's test suite fails if this copy has drifted,
  * so the staleness is caught where the change is made rather than here.
  *
  * This page used to keep its own hand-written list, which is how it came to say
@@ -1395,7 +1395,7 @@ function ShortcutsOverlay({ open, onClose }: { open: boolean; onClose: () => voi
  */
 const KEYS: string[][] = (() => {
   type Entry = { key: string; desc: string; chains: string[] };
-  const src = (keyData as { keys: Entry[] }).keys;
+  const src = (shortcutData as { shortcuts: Entry[] }).shortcuts;
   const where = (c: string[]) =>
     c.length > 1 ? "" : c[0] === "evm" ? "  ·  EVM" : "  ·  Solana";
   const out: string[][] = [];
