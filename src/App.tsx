@@ -1866,7 +1866,7 @@ const FEATURES: {
     name: "Chains",
     id: "venues",
     blurb:
-      "Press [C] to change chain — Robinhood Chain and Solana today, Base, BNB and Hyperliquid next, and the same keys on every one.",
+      "Press [C] to change chain — Robinhood Chain and Solana today, Base, BNB and Hyperliquid next, and one shortcut list covering them all.",
     chrome: "Venues",
     mock: (
       <MockChainSelect
@@ -1900,7 +1900,7 @@ const FEATURES: {
     name: "Trades",
     id: "tape",
     blurb:
-      "Press [b] to buy or [x] to dump it all, signed locally and out on the wire.",
+      "Press [b] to buy or [x] to dump the lot on Solana, signed locally and out on the wire.",
     chrome: "Trades",
     mock: (
       <MockRows
@@ -3239,8 +3239,9 @@ export function App() {
         setThemeMenu((v) => !v);
         return;
       }
-      // `x` dumps the position, the same key it is in the app. `b` and `s`
-      // belong to their keycaps, which handle their own press state.
+      // `x` dumps the position, the same key it is on the Solana dashboard —
+      // on EVM that key closes liquidity positions instead. `b` and `s` belong
+      // to their keycaps, which handle their own press state.
       if (e.key === "x" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) {
         window.dispatchEvent(new CustomEvent("trenches:trade", { detail: "dump" }));
       }
