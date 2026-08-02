@@ -56,6 +56,9 @@ console.log("  dist/_headers");
 // exact URL the app writes into every new config.
 await Bun.write("dist/config.schema.json", Bun.file("config.schema.json"));
 console.log("  dist/config.schema.json");
+// The shortcuts file names this by URL, so both repos resolve it the same way.
+await Bun.write("dist/shortcuts.schema.json", Bun.file("shortcuts.schema.json"));
+console.log("  dist/shortcuts.schema.json");
 
 // Setup notes for assistants, at the conventional path. Same reason the schema
 // is served: the useful thing is a URL something else can fetch.

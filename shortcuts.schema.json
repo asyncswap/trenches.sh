@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trenches.sh/shortcuts.schema.json",
+  "title": "Trenches shortcuts",
+  "description": "The keyboard shortcuts. One file, read by everything that shows them: the in-app help, the Shortcuts docs page, and the website. Adding a key here is what puts it in all three.",
+  "type": "object",
+  "required": ["shortcuts"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "$comment": {
+      "description": "Free notes. JSON has no comments, so this is where they go.",
+      "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
+    },
+    "shortcuts": {
+      "type": "array",
+      "minItems": 1,
+      "description": "One entry per key. A key on both dashboards is written once; if it does different things on each, that is two entries and a sign the key is wrong.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "desc", "section", "chains"],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "title": "What you press",
+            "description": "ONE key per entry. `[` and `]` are two entries, not one \"[ ]\" entry: the grouped form reads well and is useless as data, because you cannot look up what `]` does and a collision check cannot see inside a string. Named keys are spelled out — Esc, Del, and the arrows."
+          },
+          "desc": {
+            "type": "string",
+            "minLength": 1,
+            "title": "What it does",
+            "description": "In as few words as say it, lowercase. A pair written as \"decrease X\" and \"increase X\" on adjacent entries is grouped onto one help row automatically."
+          },
+          "section": {
+            "type": "string",
+            "minLength": 1,
+            "title": "The group it belongs to",
+            "description": "Sections appear in the order they first occur in the file.",
+            "examples": ["TRADE", "DISCOVER", "POOL", "VIEW", "SIZE", "MODE"]
+          },
+          "chains": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "title": "Which dashboards have it",
+            "items": { "enum": ["evm", "sol"] }
+          }
+        }
+      }
+    }
+  }
+}
