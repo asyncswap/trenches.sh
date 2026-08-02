@@ -144,24 +144,6 @@ html::-webkit-scrollbar {
   }
 }
 
-/* The custom cursor.
- *
- * The `cursor: none` rule that hides the OS pointer is NOT here — it is
- * injected by the component, so it cannot outlive the decision to run (touch
- * and reduced-motion visitors keep their native cursor) or be beaten by a
- * Tailwind `cursor-pointer` that happens to be later in the sheet.
- */
-
-/* Hidden until the pointer is over the document — `--cursor-on` is set on move
- * and cleared when it leaves the window. Opacity only: the transform is driven
- * every frame from JS and must not be transitioned, or the spring would be
- * fighting a CSS easing for control of the same property. */
-.cursor-follow {
-  opacity: calc(var(--cursor-on, 0));
-  transition: opacity 140ms ease;
-  will-change: transform;
-}
-
 /* Scroll without a scrollbar.
  *
  * The preview panels are screenshots of a terminal, and a terminal has no
