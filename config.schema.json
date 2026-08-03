@@ -213,6 +213,12 @@
       "title": "Approval window, in hours",
       "description": "How long an approval this bot grants stays valid, IN HOURS. Absent means 24, which is the recommendation; 24 is a day and 720 is a month. An approval is permission to move your tokens, and its expiry is the only part of it that revokes itself: shorter is safer and costs one approval transaction before the first trade of each window, longer is fewer transactions and a permission that outlives the trading it was for. Values outside the range are clamped."
     },
+    "hide_address": {
+      "type": "boolean",
+      "default": false,
+      "title": "Keep your own address off the screen",
+      "description": "The wallet panel shows the account NAME you gave it, so your address is normally not displayed. This covers a keystore with no name, which otherwise falls back to the address with its middle removed; with this set it reads \"account\" instead. Only your own address \u2014 token and pool addresses are unaffected, since those exist to be pasted and checked against an explorer."
+    },
     "start_on_docs": {
       "type": [
         "boolean",
