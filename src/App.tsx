@@ -11,6 +11,7 @@ import robinhood from "./assets/robinhood.png";
 import solana from "./assets/solana.png";
 import uniswap from "./assets/uniswap.png";
 import flaunch from "./assets/flaunch.png";
+import poolsTrade from "./assets/pools-trade.svg";
 import { LedTicker } from "./LedTicker";
 import { applyTheme, byId, clearTheme, DEFAULT_THEME, restoreTheme, saveTheme, savedThemeId, THEMES } from "./themes";
 
@@ -297,6 +298,7 @@ const PROTOCOLS: { name: string; src?: string; soon?: boolean }[] = [
   { name: "pump.fun", src: pump },
   { name: "PumpSwap AMM", src: pump },
   { name: "Flaunch", src: flaunch },
+  { name: "pools.trade", src: poolsTrade },
   { name: "Bankr", soon: true },
   { name: "Noxa", soon: true },
   { name: "Long", soon: true },
@@ -2801,6 +2803,9 @@ const VENUES: { name: string; src: string; quote: string }[] = [
   // Flaunch coins pair against flETH, which redeems 1:1 with ETH — so the
   // panel says ETH, which is what you actually spend and get back.
   { name: "FLAUNCH", src: flaunch, quote: "ETH" },
+  // Uniswap's own launchpad: instant launches are plain v4 pools from birth,
+  // crowd launches auction first and graduate into one.
+  { name: "POOLS.TRADE", src: poolsTrade, quote: "ETH" },
   // The Solana venues are quoted in SOL, and the panel says so — a balance
   // labelled ETH under a pump.fun header is the kind of small lie that makes
   // someone doubt the numbers that are real.
