@@ -1870,7 +1870,7 @@ const FEATURES: {
     name: "Chains",
     id: "venues",
     blurb:
-      "Press [C] to change chain — Robinhood Chain and Solana today, Base, BNB and Hyperliquid next, and one shortcut list covering them all.",
+      "Press [C] to change chain — Robinhood Chain and Solana today, Base and BNB next, and one shortcut list covering them all.",
     chrome: "Venues",
     mock: (
       <MockChainSelect
@@ -1879,7 +1879,6 @@ const FEATURES: {
           { chain: "Solana", src: solana },
           { chain: "Base", soon: true },
           { chain: "BNB Chain", soon: true },
-          { chain: "Hyperliquid", soon: true },
         ]}
       />
     ),
