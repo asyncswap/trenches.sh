@@ -12,6 +12,7 @@ import solana from "./assets/solana.png";
 import uniswap from "./assets/uniswap.png";
 import flaunch from "./assets/flaunch.png";
 import poolsTrade from "./assets/pools-trade.svg";
+import poolsFun from "./assets/pools-fun.svg";
 import { LedTicker } from "./LedTicker";
 import { applyTheme, byId, clearTheme, DEFAULT_THEME, restoreTheme, saveTheme, savedThemeId, THEMES } from "./themes";
 
@@ -299,6 +300,7 @@ const PROTOCOLS: { name: string; src?: string; soon?: boolean }[] = [
   { name: "PumpSwap AMM", src: pump },
   { name: "Flaunch", src: flaunch },
   { name: "pools.trade", src: poolsTrade },
+  { name: "pools.fun", src: poolsFun },
   { name: "Bankr", soon: true },
   { name: "Noxa", soon: true },
   { name: "Long", soon: true },
@@ -2806,6 +2808,10 @@ const VENUES: { name: string; src: string; quote: string }[] = [
   // Uniswap's own launchpad: instant launches are plain v4 pools from birth,
   // crowd launches auction first and graduate into one.
   { name: "POOLS.TRADE", src: poolsTrade, quote: "ETH" },
+  // pools.fun launches straight into a SushiSwap V3 pool. A v3 router is bound
+  // to one factory, so these are not reachable through Uniswap's — they route
+  // through Sushi's own path. Most pair WETH; a minority pair USDG.
+  { name: "POOLS.FUN", src: poolsFun, quote: "ETH" },
   // The Solana venues are quoted in SOL, and the panel says so — a balance
   // labelled ETH under a pump.fun header is the kind of small lie that makes
   // someone doubt the numbers that are real.
