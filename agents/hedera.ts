@@ -1,6 +1,7 @@
 import {
   AccountId,
   Client,
+  Hbar,
   PrivateKey,
   TopicId,
   TopicMessageSubmitTransaction,
@@ -14,7 +15,7 @@ export const operatorKey = () => PrivateKey.fromStringECDSA(config.operatorKey()
 
 export const hedera = () => {
   if (!client) {
-    client = Client.forName(config.network).setOperator(operatorId(), operatorKey());
+    client = Client.forName(config.network).setOperator(operatorId(), operatorKey()).setDefaultMaxTransactionFee(new Hbar(20));
   }
   return client;
 };
