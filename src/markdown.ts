@@ -90,8 +90,13 @@ export function renderMarkdown(md: string): string {
         out.push('<ul class="md-ul">');
         inList = true;
       }
-      out.push(`<li>${inline(bullet[1]!)}</li>`);
+      const item = [bullet[1]!];
       i++;
+      while (i < lines.length && /^\s+\S/.test(lines[i]!) && !/^\s*([-*]\s|```)/.test(lines[i]!)) {
+        item.push(lines[i]!.trim());
+        i++;
+      }
+      out.push(`<li>${inline(item.join(" "))}</li>`);
       continue;
     }
 
@@ -108,5 +113,5 @@ export function renderMarkdown(md: string): string {
 
   closeList();
   if (inCode) out.push("</code></pre>");
-  return out.join("\n");
+  return out.join("\n").replaceAll('<pre class="md-pre"><code>\n', '<pre class="md-pre"><code>').replaceAll("\n</code></pre>", "</code></pre>");
 }

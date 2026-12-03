@@ -1,0 +1,75 @@
+# AGENTS
+
+Connect an AI you already use. It reads the market, picks a trade and asks you.
+It never holds your keys and cannot move your money.
+
+## 1. Connect it
+
+Open the `a` tab and press `+`. Pick your app and make your link.
+
+- **Claude Code** and **Codex** give you a command to run in the terminal.
+- **Claude** and **ChatGPT** give you an address to add as a connector.
+
+The link is yours alone and you see it once. If you lose it, remove the agent and
+make a new one.
+
+## 2. Choose how it trades
+
+Press `e`.
+
+- **Strategy** is one rule, or AI picks, where it chooses between all four.
+- **Candle** is how much time each step on the chart covers, from 5s to 15m.
+- **Most per buy** is the most ETH it can ask for at once. It picks the size.
+- **Take profit** asks to sell a coin once it is up that much.
+- **Stop loss** asks to sell a coin once it is down that much.
+
+It gets a change the next time it checks in.
+
+## 3. Send the message
+
+Press `m` to copy the message and paste it in the chat. The agent says hello and
+shows up under Connected.
+
+## 4. Keep it running
+
+An agent looks once for each message. Put the message on repeat and it keeps
+looking. Press `i` for the exact text for your app.
+
+- **Claude Code** repeats as often as every minute. Start the message with
+  `/loop 5m`. It runs while the terminal stays open. To stop it, ask it to stop
+  the loop.
+- **Codex** repeats from a chat in the desktop app, not from the terminal.
+- **Claude** and **ChatGPT** repeat once an hour at most, on a paid plan.
+
+Let it use trenches without asking each time, or it stops and waits for you. Each
+look uses some of your plan with that app.
+
+Take profit and stop loss are only checked when the agent looks. A price can move
+past them in between, so they are not a guarantee.
+
+## Saying yes or no
+
+A trade that waits for you shows at the top right and under Connected. Press `r`
+to open it. You see the coin, the size and the reason. Approve it and your wallet
+asks you to confirm, or reject it and the agent is told.
+
+## What it can do
+
+```
+discover        list trending, top and new pools
+find_pools      search for a coin
+get_pool        read one pool
+pool_trades     read the latest trades
+pool_candles    read the chart and the strategies
+get_wallet      read a wallet's balances
+quote_trade     price a trade
+propose_trade   ask you to approve a trade
+prepare_trade   build a trade for a wallet to sign
+check_in        say what it is doing and get your settings
+report_skip     say why it passed on a coin
+```
+
+## Following along
+
+**Decisions** on the `a` tab is what it said, bought, sold and skipped, with its
+reasons. **Logs** on the `l` tab is each step it took.

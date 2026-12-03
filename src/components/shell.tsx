@@ -169,7 +169,7 @@ export function ThemeMenu({ open, onClose }: { open: boolean; onClose: () => voi
   );
 }
 
-export function ShortcutsOverlay({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function ShortcutsOverlay({ open, onClose, rows = KEYS }: { open: boolean; rows?: string[][]; onClose: () => void }) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -204,7 +204,7 @@ export function ShortcutsOverlay({ open, onClose }: { open: boolean; onClose: ()
           </span>
         </div>
         <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto p-4">
-          {KEYS.map(([k, d]) => (
+          {rows.map(([k, d]) => (
             <div
               key={k}
               className="flex gap-4 border-b border-border/50 px-2 py-[5px] text-[12px] transition-colors last:border-0 hover:bg-foreground/[0.06]"

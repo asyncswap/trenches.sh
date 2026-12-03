@@ -112,6 +112,8 @@ export const trendingPools = async () => {
 export const searchPools = async (query: string) =>
   toPools(await api<ListBody>(`/search/pools?query=${encodeURIComponent(query)}&network=base&${INCLUDE}`));
 
+export const poolsOfToken = async (address: string) => toPools(await api<ListBody>(`/networks/base/tokens/${address}/pools?${INCLUDE}`));
+
 export const poolByAddress = async (address: string) => {
   const body = await api<{ data: Resource; included?: Resource[] }>(`/networks/base/pools/${address}?${INCLUDE}`);
   return toPools({ data: [body.data], included: body.included })[0] ?? null;

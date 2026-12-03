@@ -7,6 +7,9 @@ export const isEthPool = (pool: Pool) => isEth(pool.base);
 
 export const tradedCoin = (pool: Pool) => (isEthPool(pool) ? pool.quote : pool.base);
 
+export const bestPool = (pools: Pool[], coin: string) =>
+  pools.filter(p => tradedCoin(p).address === coin.toLowerCase()).sort((a, b) => b.volume24 - a.volume24)[0];
+
 export const paysEth = (pool: Pool, side: "buy" | "sell") => (side === "buy") !== isEthPool(pool);
 
 export const costOfEth = (pool: Pool, eth: string) => {

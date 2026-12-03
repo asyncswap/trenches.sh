@@ -18,8 +18,8 @@ const Tx = ({ hash }: { hash?: string }) =>
     </a>
   ) : null;
 
-export const LogsBox = ({ logs, right, className = "min-h-0" }: { logs: LogLine[]; right: ReactNode; className?: string }) => (
-  <Box title={`Logs (${logs.length})`} right={right} className={`flex flex-1 flex-col ${className}`}>
+export const LogsBox = ({ logs, right }: { logs: LogLine[]; right: ReactNode }) => (
+  <Box title={`Logs (${logs.length})`} right={right} className="flex min-h-0 flex-1 flex-col">
     <ol className="min-h-0 flex-1 basis-0 overflow-auto tabular-nums">
       {logs.length === 0 ? <li className="pt-4 text-center text-muted-foreground italic">nothing logged yet</li> : null}
       {[...logs].reverse().map((l, i) => (

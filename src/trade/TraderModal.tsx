@@ -1,9 +1,12 @@
+import { useState } from "react";
 import type { BoardMember } from "../../worker/store";
 import type { Trader } from "../../worker/agents";
-import { isActive, useConnections } from "./connections";
+import { isActive, useConnections, type Pending } from "./connections";
 import { useChatLog } from "./chat";
-import { ago, tokenPrices, usd } from "./market";
-import { Field, Modal, num, pct, tone, usePoll } from "./ui";
+import { bestPool } from "./ethPool";
+import { ago, poolsOfToken, tokenPrices, usd, type Pool } from "./market";
+import { Field, Key, Modal, num, pct, tone, usePoll } from "./ui";
+import { lookingAt } from "./watching";
 
 const when = (ms: number) => ago(new Date(ms).toISOString());
 const signed = (n: number) => `${n >= 0 ? "+" : "-"}${usd(Math.abs(n))}`;
@@ -25,13 +28,35 @@ const load = async (key: string): Promise<Trader> => {
   return body;
 };
 
-export const TraderModal = ({ m, onClose }: { m: BoardMember; onClose: () => void }) => {
+const Coin = ({ symbol, token, onOpen }: { symbol: string; token: string; onOpen: (p: Pool) => void }) => {
+  const [state, setState] = useState<"finding" | "no pool found" | "could not load">();
+  const find = () => {
+    setState("finding");
+    poolsOfToken(token)
+      .then(pools => {
+        const pool = bestPool(pools, token);
+        if (pool) onOpen(pool);
+        else setState("no pool found");
+      })
+      .catch(() => setState("could not load"));
+  };
+  return (
+    <button type="button" onClick={find} disabled={state === "finding"} title={`Trade ${symbol}`} className="fade-x overflow-hidden text-left whitespace-nowrap text-sky-400 hover:text-foreground">
+      {symbol} {state ? <span role="status" className="text-muted-foreground">{state}</span> : null}
+    </button>
+  );
+};
+
+export const TraderModal = ({ m, onCoin, onPending, onClose }: { m: BoardMember; onCoin: (p: Pool) => void; onPending: (p: Pending) => void; onClose: () => void }) => {
   const { value, error } = usePoll(() => load(m.key), [m.key], 15_000);
   const tokens = [...new Set(value?.holds.map(h => h.token))].sort().join();
   const prices = usePoll(() => (tokens ? tokenPrices(tokens.split(",")) : Promise.resolve({} as Record<string, number>)), [tokens], 30_000).value;
-  const { agents } = useConnections();
+  const { agents, pending, log: steps } = useConnections();
   const log = useChatLog();
-  const mine = !!m.id && agents.some(a => a.id === m.id);
+  const agent = agents.find(a => a.id === m.id);
+  const mine = !!agent;
+  const waiting = agent ? pending.filter(p => p.app === agent.app) : [];
+  const coins = agent ? lookingAt(steps, agent.app) : [];
   const decisions = mine ? log.filter(e => e.kind === "decision" && e.agent === m.agent).slice(-20).reverse() : [];
   return (
     <Modal wide title={m.handle ? `@${m.handle}` : (m.wallet ?? "anon")} onClose={onClose}>
@@ -43,6 +68,37 @@ export const TraderModal = ({ m, onClose }: { m: BoardMember; onClose: () => voi
         <Field label="Strategy">{m.strategy ?? "—"}</Field>
         <Field label="Candle">{m.candle ?? "—"}</Field>
       </div>
+      {agent ? (
+        <>
+          <h2 className="mt-4 text-brand">
+            Now <span className="text-muted-foreground">only you see this</span>
+          </h2>
+          {agent.hello ? (
+            <Field label="Says" className="whitespace-normal! break-words">
+              {agent.hello} {agent.helloAt ? <span className="text-muted-foreground">{when(agent.helloAt)} ago</span> : null}
+            </Field>
+          ) : null}
+          <Field label="Looking at" fade>{coins.join(", ") || <span className="text-muted-foreground">nothing in the last 10 minutes</span>}</Field>
+          {agent.last ? (
+            <Field label="Last step" fade>
+              {agent.last} {agent.lastAt ? <span className="text-muted-foreground">{when(agent.lastAt)} ago</span> : null}
+            </Field>
+          ) : null}
+          <Field label="Waiting" className="whitespace-normal!">
+            {waiting.length ? (
+              waiting.map(p => (
+                <span key={p.id} className="flex flex-wrap gap-x-4">
+                  <span className={p.side === "buy" ? "text-good" : "text-bad"}>{p.side === "buy" ? `buy ${p.symbol} with ${p.amount} ETH` : `sell ${p.amount}% of your ${p.symbol}`}</span>
+                  <span className="text-muted-foreground">{when(p.at)} ago</span>
+                  <Key k="→" onClick={() => onPending(p)}>review</Key>
+                </span>
+              ))
+            ) : (
+              <span className="text-muted-foreground">no trade needs your answer</span>
+            )}
+          </Field>
+        </>
+      ) : null}
       <h2 className="mt-4 text-brand">Holds</h2>
       {value?.holds.length ? (
         <div className="overflow-x-auto tabular-nums">
@@ -52,7 +108,7 @@ export const TraderModal = ({ m, onClose }: { m: BoardMember; onClose: () => voi
               const now = (prices?.[h.token] ?? 0) * h.amount;
               return (
                 <div key={`${h.token}${i}`} className={HOLDS}>
-                  <span className="fade-x overflow-hidden whitespace-nowrap">{h.symbol}</span>
+                  <Coin symbol={h.symbol} token={h.token} onOpen={onCoin} />
                   <span>{num(h.amount, 4)}</span>
                   <span>{usd(h.paidUsd)}</span>
                   <span>{now ? usd(now) : "—"}</span>
@@ -74,7 +130,7 @@ export const TraderModal = ({ m, onClose }: { m: BoardMember; onClose: () => voi
               <div key={t.hash} className={TRADES}>
                 <span className="text-muted-foreground">{when(t.ts)}</span>
                 <span className={t.side === "buy" ? "text-good" : "text-bad"}>{t.side.toUpperCase()}</span>
-                <span className="fade-x overflow-hidden whitespace-nowrap">{t.symbol}</span>
+                <Coin symbol={t.symbol} token={t.token} onOpen={onCoin} />
                 <span>{num(t.amount, 4)}</span>
                 <span>{usd(t.usd)}</span>
                 <span title="After fees and gas" className={t.profitUsd === null ? "text-muted-foreground" : tone(t.profitUsd)}>
