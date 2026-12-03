@@ -3,6 +3,7 @@ import { useSync } from "./useSync";
 import { erc20Abi, formatEther, formatUnits, parseEther, type Address } from "viem";
 import pkg from "../../package.json";
 import baseLogo from "../assets/chains/base.svg";
+import hederaLogo from "../assets/chains/hedera.svg";
 import { ShortcutsOverlay, ThemeMenu } from "../components/shell";
 import { Docs } from "./Docs";
 import { shortcutRows } from "./keys";
@@ -207,7 +208,7 @@ const Header = ({ onHelp, onProfile, onPending, onOpenPool, view, act, onHedera 
           <div className="text-right leading-snug">
             <button type="button" title="Change chain (C)" onClick={() => act("C")} className="flex items-center justify-end gap-2 whitespace-nowrap text-brand hover:text-foreground">
               <span>[C]</span>
-              {onHedera ? null : <img src={baseLogo} alt="" className="size-3" />}
+              <img src={onHedera ? hederaLogo : baseLogo} alt="" className="size-3" />
               {onHedera ? "Hedera Testnet" : FORK ? "Base Fork" : "Base Mainnet"}
             </button>
             <div>
