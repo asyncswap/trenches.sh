@@ -112,7 +112,7 @@ const ConnectModal = ({ member, onClose }: { member: boolean; onClose: () => voi
   };
   if (made && agent?.hello)
     return (
-      <Modal title="Connect your chat" onClose={onClose}>
+      <Modal title="Connect your MCP" onClose={onClose}>
         <div role="status">
           <p className="text-good">● {made.client} is connected</p>
           <p className="break-words">{agent.hello}</p>
@@ -120,7 +120,7 @@ const ConnectModal = ({ member, onClose }: { member: boolean; onClose: () => voi
       </Modal>
     );
   return (
-    <Modal title="Connect your chat" onClose={onClose}>
+    <Modal title="Connect your MCP" onClose={onClose}>
       <Field label="App" className="whitespace-normal!">
         <span className="flex flex-wrap gap-x-4">
           {CLIENTS.map(c => (
@@ -212,7 +212,7 @@ const ChatBox = ({ title, wallet, member }: { title: ReactNode; wallet?: string;
   return (
     <Box className="shrink-0" title={title}>
       <div className={STEP}>
-        <h2 className="text-brand">1. Connect your chat</h2>
+        <h2 className="text-brand">1. Connect your MCP</h2>
         <Key k="c" onClick={() => setModal("connect")}>{agents.length ? "add another" : "connect"}</Key>
       </div>
       <div className={STEP}>
@@ -289,7 +289,7 @@ const ConnectedBox = ({ member, wallet, logs, onLogs, onPending }: { logs: LogLi
         );
       })}
       {agents.length ? null : (
-        <p className={error ? "text-bad" : "text-muted-foreground"}>{error ?? (member ? (ready ? "No agent yet. Connect your chat in step 1 and it shows up here." : "loading") : "Log in and connect your chat. You then see here what it is doing.")}</p>
+        <p className={error ? "text-bad" : "text-muted-foreground"}>{error ?? (member ? (ready ? "No agent yet. Connect your MCP in step 1 and it shows up here." : "loading") : "Log in and connect your MCP. You then see here what it is doing.")}</p>
       )}
       {agents.length || logs.length ? <StatusRow logs={logs} onClick={onLogs} /> : null}
       <ProveWallet wallet={wallet} />
@@ -329,7 +329,7 @@ export const Agents = ({ coin, mine, logs, wallet, onBack, onPending }: { coin?:
     request({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: agent.id, plan: next }) });
   };
   const toggle = () => agent && save({ on: !agent.plan.on });
-  const names = ["Your chat", ...agents.map(a => a.name)];
+  const names = ["Connect agent", ...agents.map(a => a.name)];
   useKeys(
     e => {
       if (e.key === "Escape") onBack();
