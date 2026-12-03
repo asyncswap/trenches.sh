@@ -1,0 +1,91 @@
+import type { Pool } from "./market";
+
+export const LISTS = ["trending", "top", "new", "gainers", "spikes", "traction"] as const;
+export type List = (typeof LISTS)[number];
+
+export const LIQUIDITY = [0, 10_000, 50_000, 250_000] as const;
+export const AGES = ["any", "1h", "24h", "7d"] as const;
+export const PAIRS = ["any", "ETH", "USDC"] as const;
+
+export type Filters = { minLiquidity: number; maxAge: (typeof AGES)[number]; pair: (typeof PAIRS)[number]; hideMajors: boolean };
+export const DEFAULT_FILTERS: Filters = { minLiquidity: 50_000, maxAge: "any", pair: "any", hideMajors: true };
+
+const HOUR = 3_600_000;
+const AGE_MS: Record<Filters["maxAge"], number> = { any: Infinity, "1h": HOUR, "24h": 24 * HOUR, "7d": 7 * 24 * HOUR };
+const MAJORS = new Set(["USDC", "USDT", "DAI", "USDBC", "EURC", "USDS", "WETH", "ETH", "CBETH", "WSTETH", "CBBTC", "WBTC", "LBTC", "TBTC"]);
+const ETHS = new Set(["WETH", "ETH"]);
+
+export const THIN = 50_000;
+export const MIN_VOLUME_24H = 5_000;
+
+export const ageMs = (p: Pool, now = Date.now()) => now - new Date(p.createdAt).getTime();
+
+export const spike = (p: Pool) => {
+  const hourly = p.volume.h24 / 24;
+  return hourly > 0 ? p.volume.h1 / hourly : p.volume.h1 > 0 ? Infinity : 0;
+};
+
+export const hasTraction = (p: Pool, now = Date.now()) =>
+  ageMs(p, now) < 24 * HOUR && p.liquidity >= 20_000 && p.txns.h1.buyers >= 10 && p.txns.h1.buys > p.txns.h1.sells;
+
+export const suspect = (p: Pool, now = Date.now()) => ageMs(p, now) < 7 * 24 * HOUR && (p.liquidity > 5_000_000 || p.marketCap > 500_000_000);
+
+const major = (symbol: string) => MAJORS.has(symbol.toUpperCase()) || /USD/i.test(symbol);
+
+export type Flag = "suspect" | "thin" | "dumping" | "fresh" | "spike";
+
+export const flags = (p: Pool, now = Date.now()): Flag[] => {
+  const out: Flag[] = suspect(p, now) ? ["suspect"] : [];
+  if (p.liquidity < THIN) out.push("thin");
+  const { buys, sells } = p.txns.h1;
+  if (sells >= 10 && sells > 2 * buys) out.push("dumping");
+  if (ageMs(p, now) < HOUR) out.push("fresh");
+  if (p.volume.h1 >= 5_000 && spike(p) >= 3) out.push("spike");
+  return out;
+};
+
+export const FLAG_TEXT: Record<Flag, string> = {
+  suspect: "under a week old with millions in liquidity or a huge market cap, the price is likely made up",
+  thin: "liquidity under $50K, hard to sell",
+  dumping: "sells are more than twice the buys this hour",
+  fresh: "pool under an hour old",
+  spike: "volume this hour is over 3x its daily pace",
+};
+
+export const passes = (p: Pool, f: Filters, now = Date.now()) => {
+  if (p.liquidity < f.minLiquidity) return false;
+  if (p.volume.h24 < MIN_VOLUME_24H && ageMs(p, now) > HOUR) return false;
+  if (ageMs(p, now) > AGE_MS[f.maxAge]) return false;
+  const quote = p.quote.symbol.toUpperCase();
+  if (f.pair === "ETH" && !ETHS.has(quote)) return false;
+  if (f.pair === "USDC" && quote !== "USDC") return false;
+  if (f.hideMajors && major(p.base.symbol)) return false;
+  if (suspect(p, now)) return false;
+  return true;
+};
+
+export const rank = (pools: Pool[], list: List, f: Filters, now = Date.now()) => {
+  const deepest = new Map<string, Pool>();
+  for (const p of pools) {
+    const key = p.base.address.toLowerCase();
+    const held = deepest.get(key);
+    if (!held || p.liquidity > held.liquidity) deepest.set(key, p);
+  }
+  const kept = [...deepest.values()].filter(p => passes(p, f, now));
+  const by = (score: (p: Pool) => number) => [...kept].sort((a, b) => score(b) - score(a));
+  if (list === "top") return by(p => p.liquidity);
+  if (list === "new") return by(p => -ageMs(p, now));
+  if (list === "gainers") return by(p => p.change.h1).filter(p => p.change.h1 > 0);
+  if (list === "spikes") return by(spike).filter(p => p.volume.h1 >= 5_000 && spike(p) >= 2);
+  if (list === "traction") return by(p => p.txns.h1.buyers).filter(p => hasTraction(p, now));
+  return by(p => p.volume.h1);
+};
+
+export const sources = (list: List): ("trending" | "new")[] => (list === "new" || list === "traction" ? ["new"] : list === "trending" || list === "top" ? ["trending"] : ["trending", "new"]);
+
+export const filterText = (f: Filters) => [
+  `liq ${f.minLiquidity ? `$${f.minLiquidity / 1000}K+` : "any"}`,
+  `age ${f.maxAge}`,
+  `pair ${f.pair}`,
+  f.hideMajors ? "no majors" : "majors",
+];

@@ -6,6 +6,8 @@ import baseLogo from "../assets/chains/base.svg";
 import { ShortcutsOverlay, ThemeMenu } from "../components/shell";
 import { Docs } from "./Docs";
 import { shortcutRows } from "./keys";
+import { NAV_SEARCH, NavSearch } from "./NavSearch";
+import { AGES, DEFAULT_FILTERS, FLAG_TEXT, LIQUIDITY, LISTS, PAIRS, filterText, flags, rank, sources, type Filters, type Flag, type List } from "./discover";
 import { ago, newPools, poolByAddress, poolTrades, searchPools, priceText, trendingPools, usd, type Pool, type Trade as Fill } from "./market";
 import { ethPriceUsd } from "./ethPrice";
 import { NATIVE, Reverted, execute, getQuote } from "./swap";
@@ -30,9 +32,6 @@ const SpendModal = process.env.NODE_ENV === "production" ? undefined : lazy(() =
 
 type PanelId = "a" | "t" | "c" | "o" | "l";
 type View = "trade" | "board" | "pnl" | "docs";
-type List = "trending" | "top" | "new";
-
-const LISTS: List[] = ["trending", "top", "new"];
 const SIZES = ["0.0005", "0.001", "0.002", "0.005", "0.01", "0.02", "0.05", "0.1", "0.2", "0.5", "1"];
 const SELL_PCTS = [10, 25, 50, 100];
 
@@ -151,7 +150,7 @@ const AgentStatus = ({ onAgents, onPending }: { onAgents: () => void; onPending:
   );
 };
 
-const Header = ({ onHelp, onProfile, onPending, view, act }: { onHelp: () => void; onProfile: () => void; onPending: (p: Pending) => void; view: View; act: (k: string) => void }) => {
+const Header = ({ onHelp, onProfile, onPending, onOpenPool, view, act }: { onHelp: () => void; onProfile: () => void; onPending: (p: Pending) => void; onOpenPool: (p: Pool) => void; view: View; act: (k: string) => void }) => {
   const { profile } = useWallet();
   const block = usePoll(async () => {
     const t = performance.now();
@@ -177,6 +176,7 @@ const Header = ({ onHelp, onProfile, onPending, view, act }: { onHelp: () => voi
           <Key k="S" onClick={() => act("S")}>
             <span className="text-muted-foreground">Settings</span>
           </Key>
+          <NavSearch onOpen={onOpenPool} />
         </span>
       }
       right={
@@ -547,6 +547,8 @@ const TradesBox = ({ pool, trades, me, title, right, empty }: { pool: Pool; trad
   );
 };
 
+const FLAG_TONE: Record<Flag, string> = { suspect: "text-bad", thin: "text-bad", dumping: "text-bad", fresh: "text-sky-400", spike: "text-good" };
+
 const MarketsBox = ({
   list,
   act,
@@ -557,7 +559,9 @@ const MarketsBox = ({
   error,
   cursor,
   onOpen,
+  filters,
 }: {
+  filters: Filters;
   list: List;
   act: (k: string) => void;
   query: string;
@@ -568,7 +572,7 @@ const MarketsBox = ({
   cursor: number;
   onOpen: (p: Pool) => void;
 }) => {
-  const cols = "grid grid-cols-[1.5rem_minmax(9rem,1.4fr)_2.5rem_5rem_6rem_6rem_6rem_6rem_7rem_5.5rem] items-center gap-3";
+  const cols = "grid grid-cols-[1.5rem_minmax(9rem,1.4fr)_2.5rem_5rem_6rem_6rem_6rem_6rem_7rem_5.5rem_minmax(7rem,1fr)] items-center gap-3";
   return (
     <Box
       title={
@@ -605,6 +609,13 @@ const MarketsBox = ({
           className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
         />
       </label>
+      <div className="fade-x mb-2 flex gap-4 overflow-x-auto whitespace-nowrap">
+        {filterText(filters).map((t, i) => (
+          <Key key={t} k={String(i + 1)} onClick={() => act(String(i + 1))}>
+            <span className="text-muted-foreground">{t}</span>
+          </Key>
+        ))}
+      </div>
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="min-w-[980px] tabular-nums">
           <div className={`${cols} sticky top-0 z-10 bg-background text-sky-400 head-fade`}>
@@ -618,10 +629,11 @@ const MarketsBox = ({
             <span>vol 1h</span>
             <span>txns 5m</span>
             <span>5m</span>
+            <span>flags</span>
           </div>
           {error && !pools.length ? <p className="text-bad">{error}</p> : null}
           {loading ? <p className="text-muted-foreground">loading pairs…</p> : null}
-          {!loading && !pools.length && !error ? <p className="text-muted-foreground">No Uniswap pairs on Base for that.</p> : null}
+          {!loading && !pools.length && !error ? <p className="text-muted-foreground">No Uniswap pairs on Base for that. Loosen the filters with 1 to 4.</p> : null}
           {pools.map((p, i) => (
             <div key={p.address} data-pool={p.address} onClick={() => onOpen(p)} className={`${cols} cursor-pointer ${i === cursor ? "bg-brand/15" : "hover:bg-muted/50"}`}>
               <span className="text-brand">{i === cursor ? "›" : ""}</span>
@@ -643,6 +655,13 @@ const MarketsBox = ({
                 <span className="text-bad">{p.txns.m5.sells}</span>
               </span>
               <span className={tone(p.change.m5)}>{pct(p.change.m5)}</span>
+              <span className="fade-x flex gap-2 overflow-hidden whitespace-nowrap">
+                {flags(p).map(f => (
+                  <span key={f} title={FLAG_TEXT[f]} className={FLAG_TONE[f]}>
+                    {f}
+                  </span>
+                ))}
+              </span>
             </div>
           ))}
         </div>
@@ -722,6 +741,16 @@ export const Trade = () => {
   const sellPct = Number(sellPctRaw) || 50;
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
+  const [filtersRaw, setFiltersRaw] = useStored("trenches.filters", JSON.stringify(DEFAULT_FILTERS));
+  const filters = useMemo<Filters>(() => {
+    try {
+      return { ...DEFAULT_FILTERS, ...JSON.parse(filtersRaw) };
+    } catch {
+      return DEFAULT_FILTERS;
+    }
+  }, [filtersRaw]);
+  const setFilters = (f: Filters) => setFiltersRaw(JSON.stringify(f));
+  const next = <T,>(all: readonly T[], v: T) => all[(all.indexOf(v) + 1) % all.length]!;
   const [cursor, setCursor] = useState(0);
   const [finder, setFinder] = useState(false);
   const [help, setHelp] = useState(false);
@@ -786,13 +815,14 @@ export const Trade = () => {
     return () => removeEventListener("popstate", onPop);
   }, []);
 
-  const markets = usePoll(() => (view !== "trade" ? Promise.resolve([] as Pool[]) : search ? searchPools(search) : list === "new" ? newPools() : trendingPools()), [list, search, view === "trade"], search ? 30_000 : 15_000);
-  const pools = useMemo(() => {
-    const v = markets.value ?? [];
-    if (search || list === "new") return v;
-    return [...v].sort(list === "top" ? (a, b) => b.liquidity - a.liquidity : (a, b) => b.volume.h1 - a.volume.h1);
-  }, [markets.value, list, search]);
-  useEffect(() => setCursor(0), [list, search]);
+  const markets = usePoll(
+    async () =>
+      view !== "trade" ? ([] as Pool[]) : search ? searchPools(search) : (await Promise.all(sources(list).map(s => (s === "new" ? newPools() : trendingPools())))).flat(),
+    [list, search, view === "trade"],
+    search ? 30_000 : 15_000,
+  );
+  const pools = useMemo(() => (search ? (markets.value ?? []) : rank(markets.value ?? [], list, filters)), [markets.value, list, search, filters]);
+  useEffect(() => setCursor(0), [list, search, filtersRaw]);
   const highlighted = pools[cursor];
   useEffect(() => {
     if (highlighted) document.querySelector(`[data-pool="${highlighted.address}"]`)?.scrollIntoView({ block: "nearest" });
@@ -845,7 +875,8 @@ export const Trade = () => {
   };
 
   const act = (k: string): boolean | void => {
-    if (k === "?") setHelp(true);
+    if (k === "/") document.getElementById(NAV_SEARCH)?.focus();
+    else if (k === "?") setHelp(true);
     else if (k === "T") setThemes(true);
     else if (k === "S") setModal("settings");
     else if (k === "P" && SpendModal) setModal("spend");
@@ -874,7 +905,11 @@ export const Trade = () => {
     else if (k === "a" || k === "t" || k === "c" || k === "o" || k === "l") (setPanel(k), setFinder(false));
     else if (k === "Escape" && pool) open(null);
     else if (k === "Escape" && finder) setFinder(false);
-    else if (k === "Tab" && finder && !pool) setList(LISTS[(LISTS.indexOf(list) + 1) % LISTS.length]!);
+    else if (k === "Tab" && finder && !pool) setList(next(LISTS, list));
+    else if (k === "1" && finder && !pool) setFilters({ ...filters, minLiquidity: next(LIQUIDITY, filters.minLiquidity as (typeof LIQUIDITY)[number]) });
+    else if (k === "2" && finder && !pool) setFilters({ ...filters, maxAge: next(AGES, filters.maxAge) });
+    else if (k === "3" && finder && !pool) setFilters({ ...filters, pair: next(PAIRS, filters.pair) });
+    else if (k === "4" && finder && !pool) setFilters({ ...filters, hideMajors: !filters.hideMajors });
     else if ((k === "ArrowDown" || k === "j") && finder && !pool) setCursor(c => Math.min(pools.length - 1, c + 1));
     else if (k === "ArrowUp" && finder && !pool) setCursor(c => Math.max(0, c - 1));
     else if (k === "Enter" && finder && !pool && highlighted) (setSeed(highlighted), open(highlighted.address));
@@ -885,13 +920,25 @@ export const Trade = () => {
     else if (k === "x" && pool && !isEthPool(pool)) trade(pool, "sell", sellAmount(100), wallet.account, done);
     else return false;
   };
-  useKeys(e => act(e.key), [pool, pools, highlighted, size, sellPct, balances, wallet.account, list, finder, panel, view, agentId]);
+  useKeys(e => act(e.key), [pool, pools, highlighted, size, sellPct, balances, wallet.account, list, finder, panel, view, agentId, filtersRaw]);
 
   const tabs = <PanelKeys panel={panel} act={act} />;
 
   return (
     <main className="flex h-screen flex-col gap-4 bg-background p-3 font-mono text-[14px] leading-6 sm:p-5">
-      <Header onHelp={() => setHelp(true)} onProfile={() => setModal("profile")} onPending={review} view={view} act={act} />
+      <Header
+        onHelp={() => setHelp(true)}
+        onProfile={() => setModal("profile")}
+        onPending={review}
+        onOpenPool={p => {
+          if (view !== "trade") show("trade");
+          setFinder(false);
+          setSeed(p);
+          open(p.address);
+        }}
+        view={view}
+        act={act}
+      />
       {view === "pnl" ? (
         <Pnl onBack={() => show("trade")} />
       ) : view === "docs" ? (
@@ -926,6 +973,7 @@ export const Trade = () => {
               loading={!markets.value && !markets.error}
               error={markets.error}
               cursor={cursor}
+              filters={filters}
               onOpen={p => (setSeed(p), open(p.address))}
             />
           ) : panel === "a" ? (
