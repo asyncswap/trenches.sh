@@ -1,6 +1,7 @@
 import { CANDLES, candleSeconds, isCandle } from "../src/trade/candles";
 import { setMarketSource } from "../src/trade/market";
 import { delayedCandles, fastCandles } from "./fast";
+import { HEDERA_NET, hederaGecko } from "./hedera-market";
 import { handleRunner, hederaAccountRoute, hederaPoolsRoute } from "./hedera";
 import { handleMcp } from "./mcp";
 import { handleBoard, handleMe, handleTrader, handleUsers, indexTopics, type StoreEnv } from "./store";
@@ -72,6 +73,7 @@ const memory = new Map<string, { body: string; status: number; at: number }>();
 
 export const gecko = async (request: Request, env: Env, path: string, search: string) => {
   if (request.method !== "GET") return json({ error: "not found" }, 404);
+  if (path.includes(`/${HEDERA_NET}`) || search.includes(`network=${HEDERA_NET}`)) return hederaGecko(path, search);
   const key = `${path}${search}`;
   const ttl = path.endsWith("/trades") ? 4 : path.includes("/ohlcv/") ? 60 : 10;
   const reply = (body: string, status: number) =>
@@ -113,7 +115,7 @@ export default {
     if (url.pathname.startsWith("/api/uniswap/")) return uniswap(request, env, url.pathname.slice("/api/uniswap".length));
     if (url.pathname === "/api/candles") return candles(request, env);
     if (url.pathname === "/api/hedera/pools") return hederaPoolsRoute();
-    if (url.pathname === "/api/hedera/account") return hederaAccountRoute(env.HEDERA_AGENT_ID);
+    if (url.pathname === "/api/hedera/account") return hederaAccountRoute(request, env.HEDERA_AGENT_ID);
     if (url.pathname.startsWith("/api/runner/")) return handleRunner(request, env, url.pathname.slice("/api/runner".length));
     if (url.pathname === "/mcp") return handleMcp(request, env);
     if (url.pathname.startsWith("/mcp/")) return handleMcp(request, env, url.pathname.slice("/mcp/".length));

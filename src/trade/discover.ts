@@ -1,4 +1,4 @@
-import type { Pool } from "./market";
+import { onHederaNet, type Pool } from "./market";
 
 export const LISTS = ["trending", "top", "new", "gainers", "spikes", "traction"] as const;
 export type List = (typeof LISTS)[number];
@@ -9,6 +9,8 @@ export const PAIRS = ["any", "ETH", "USDC"] as const;
 
 export type Filters = { minLiquidity: number; maxAge: (typeof AGES)[number]; pair: (typeof PAIRS)[number]; hideMajors: boolean };
 export const DEFAULT_FILTERS: Filters = { minLiquidity: 50_000, maxAge: "any", pair: "any", hideMajors: true };
+export const HEDERA_FILTERS: Filters = { minLiquidity: 0, maxAge: "any", pair: "any", hideMajors: false };
+export const defaultFilters = () => (onHederaNet() ? HEDERA_FILTERS : DEFAULT_FILTERS);
 
 const HOUR = 3_600_000;
 const AGE_MS: Record<Filters["maxAge"], number> = { any: Infinity, "1h": HOUR, "24h": 24 * HOUR, "7d": 7 * 24 * HOUR };
@@ -59,13 +61,14 @@ export const FLAG_TEXT: Record<Flag, string> = {
 
 export const passes = (p: Pool, f: Filters, now = Date.now()) => {
   if (p.liquidity < f.minLiquidity) return false;
-  if (p.volume.h24 < MIN_VOLUME_24H && ageMs(p, now) > HOUR) return false;
+  const testnet = onHederaNet();
+  if (!testnet && p.volume.h24 < MIN_VOLUME_24H && ageMs(p, now) > HOUR) return false;
   if (ageMs(p, now) > AGE_MS[f.maxAge]) return false;
   const quote = p.quote.symbol.toUpperCase();
   if (f.pair === "ETH" && !ETHS.has(quote)) return false;
   if (f.pair === "USDC" && quote !== "USDC") return false;
   if (f.hideMajors && major(p.base.symbol)) return false;
-  if (suspect(p, now)) return false;
+  if (!testnet && suspect(p, now)) return false;
   return true;
 };
 

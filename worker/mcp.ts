@@ -372,26 +372,30 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
       "propose_hedera_trade",
       {
         title: "Propose a trade on Hedera",
-        description: `Propose buying a token with HBAR on SaucerSwap, on Hedera testnet. Show the user the link: they approve or reject it on trenches. Once approved, the trenches agent account makes the trade and records your reason on a Hedera topic. At most ${HEDERA_MAX_HBAR} HBAR a trade. Pick the token with hedera_pools first.`,
+        description: `Propose buying a token with HBAR, or selling a share of what the agent account holds back to HBAR, on SaucerSwap, on Hedera testnet. Show the user the link: they approve or reject it on trenches. Once approved, the trenches agent account makes the trade and records your reason on a Hedera topic. At most ${HEDERA_MAX_HBAR} HBAR a trade. Pick the token with hedera_pools first.`,
         inputSchema: {
           tokenId: z.string().regex(TOKEN_ID, "Hedera token id such as 0.0.1183558"),
-          hbar: z.number().positive().max(HEDERA_MAX_HBAR).describe(`HBAR to spend, up to ${HEDERA_MAX_HBAR}`),
+          side: z.enum(["buy", "sell"]).default("buy"),
+          hbar: z.number().positive().max(HEDERA_MAX_HBAR).optional().describe(`For a buy: HBAR to spend, up to ${HEDERA_MAX_HBAR}`),
+          pct: z.number().positive().max(100).optional().describe("For a sell: percent of the agent account's balance of the token to sell"),
           reason: z.string().min(1).max(REASON_LIMIT).describe("Why, in plain words for the user"),
         },
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
       },
-      async ({ tokenId, hbar, reason }) => {
+      async ({ tokenId, side, hbar, pct, reason }) => {
+        if (side === "buy" && !hbar) throw new Error("Send hbar for a buy");
+        if (side === "sell" && !pct) throw new Error("Send pct for a sell");
         const pool = (await hederaPools(0)).find(p => p.tokenId === tokenId);
         if (!pool) throw new Error("No SaucerSwap pool with HBAR for that token. Pick one from hedera_pools");
         const symbol = oneLine(pool.symbol);
-        const id = await saveHederaTrade(db, agent, { tokenId, symbol, fee: pool.fee, hbar, reason: plain(reason) });
+        const id = await saveHederaTrade(db, agent, { tokenId, symbol, fee: pool.fee, hbar: side === "buy" ? hbar! : 0, reason: plain(reason), side, pct });
         const link = `${origin}/trade?hedera=${id}`;
         return text({
-          trade: `Buy ${symbol} with ${hbar} HBAR on SaucerSwap (Hedera testnet)`,
+          trade: side === "buy" ? `Buy ${symbol} with ${hbar} HBAR on SaucerSwap (Hedera testnet)` : `Sell ${pct}% of the agent account's ${symbol} for HBAR on SaucerSwap (Hedera testnet)`,
           link,
           next: "Show the user this link. Nothing trades until they approve it there.",
           pool,
-          ...(pool.hbarDepth < hbar * 50 ? { warning: "This pool is small for that size. Tell the user the price may move." } : {}),
+          ...(side === "buy" && pool.hbarDepth < hbar! * 50 ? { warning: "This pool is small for that size. Tell the user the price may move." } : {}),
         });
       },
     );

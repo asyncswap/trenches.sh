@@ -4,7 +4,7 @@ import type { LedgerTrade } from "../src/trade/fills";
 import house from "../src/trade/house-agents.json";
 import { readReceipt } from "../src/trade/receipt";
 import { addAgent, answerProposal, connections, proposalFor, proveWallet, removeAgent, scoreKey, traderDetail, traderKey, tradeScores } from "./agents";
-import { answerHederaTrade, buyOnHedera, hederaTrade, hederaTradesOf } from "./hedera";
+import { answerHederaTrade, buyOnHedera, hederaTrade, hederaTradesOf, sellOnHedera } from "./hedera";
 import { clientFor } from "./rpc";
 
 export type Stmt = { bind: (...values: unknown[]) => Stmt; all: <T = Record<string, unknown>>() => Promise<{ results: T[] }>; first: <T = Record<string, unknown>>() => Promise<T | null>; run: () => Promise<unknown> };
@@ -135,6 +135,10 @@ export const handleMe = async (request: Request, env: StoreEnv, path: string) =>
     if (request.method === "GET" && path.startsWith("/hedera/")) {
       const t = await hederaTrade(db, user, path.slice("/hedera/".length));
       return t ? json(t) : json({ error: "not found" }, 404);
+    }
+    if (request.method === "POST" && path === "/hedera/sell") {
+      const p = await body(request);
+      return json({ id: await sellOnHedera(db, user, String(p.tokenId ?? ""), Number(p.pct)) });
     }
     if (request.method === "POST" && path === "/hedera/buy") {
       const p = await body(request);

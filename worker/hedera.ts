@@ -30,21 +30,26 @@ export const hederaPools = async (minHbarDepth = 100, get: typeof fetch = fetch)
 
 const MIRROR = "https://testnet.mirrornode.hedera.com/api/v1";
 
-export type HederaAccount = { account: string | null; evm: string | null; hbar: number; hbarUsd: number; tokens: { tokenId: string; balance: string }[] };
+export type HederaAccount = { account: string | null; evm: string | null; hbar: number; hbarUsd: number; tokens: { tokenId: string; balance: string }[]; missing?: boolean; agent?: boolean };
+
+const EVM = /^0x[0-9a-fA-F]{40}$/;
 
 export const hederaAccount = async (id: string | undefined, get: typeof fetch = fetch): Promise<HederaAccount> => {
   const prices = (await get(`${SAUCERSWAP_API}/tokens`).then(r => (r.ok ? r.json() : [])).catch(() => [])) as { id: string; priceUsd: number }[];
   const hbarUsd = prices.find(t => t.id === WHBAR)?.priceUsd ?? 0;
-  if (!id || !TOKEN_ID.test(id)) return { account: null, evm: null, hbar: 0, hbarUsd, tokens: [] };
+  if (!id || !(TOKEN_ID.test(id) || EVM.test(id))) return { account: null, evm: null, hbar: 0, hbarUsd, tokens: [] };
   const res = await get(`${MIRROR}/accounts/${id}`);
+  if (res.status === 404) return { account: null, evm: EVM.test(id) ? id : null, hbar: 0, hbarUsd, tokens: [], missing: true };
   if (!res.ok) throw new Error(`mirror node ${res.status}`);
-  const a = (await res.json()) as { evm_address?: string; balance: { balance: number; tokens: { token_id: string; balance: number }[] } };
-  return { account: id, evm: a.evm_address ?? null, hbar: a.balance.balance / 1e8, hbarUsd, tokens: a.balance.tokens.map(t => ({ tokenId: t.token_id, balance: String(t.balance) })) };
+  const a = (await res.json()) as { account: string; evm_address?: string; balance: { balance: number; tokens: { token_id: string; balance: number }[] } };
+  return { account: a.account, evm: a.evm_address ?? null, hbar: a.balance.balance / 1e8, hbarUsd, tokens: a.balance.tokens.map(t => ({ tokenId: t.token_id, balance: String(t.balance) })) };
 };
 
-export const hederaAccountRoute = async (id: string | undefined) => {
+export const hederaAccountRoute = async (request: Request, agentId: string | undefined) => {
+  const wanted = new URL(request.url).searchParams.get("id") ?? undefined;
+  const id = wanted && EVM.test(wanted) ? wanted : agentId;
   try {
-    return Response.json(await hederaAccount(id), { headers: { "cache-control": "public, max-age=10" } });
+    return Response.json({ ...(await hederaAccount(id)), agent: id === agentId }, { headers: { "cache-control": "public, max-age=10" } });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 502 });
   }
@@ -74,18 +79,33 @@ export type HederaTrade = {
   received: string | null;
   error: string | null;
   topicSeq: number | null;
+  side: "buy" | "sell";
+  pct: number | null;
 };
 
 const COLUMNS =
-  "h.id, h.agent_id AS agent, COALESCE(a.app, 'you') AS app, h.token_id AS tokenId, h.symbol, h.fee, h.hbar, h.reason, h.at, h.answer, h.status, h.tx_id AS txId, h.received, h.error, h.topic_seq AS topicSeq";
+  "h.id, h.agent_id AS agent, COALESCE(a.app, 'you') AS app, h.token_id AS tokenId, h.symbol, h.fee, h.hbar, h.reason, h.at, h.answer, h.status, h.tx_id AS txId, h.received, h.error, h.topic_seq AS topicSeq, h.side, h.pct";
 
 const random = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, "0")).join("");
 
-export const saveHederaTrade = async (db: Db, agent: AgentRef, t: { tokenId: string; symbol: string; fee: number; hbar: number; reason: string }, now = Date.now()) => {
+export const saveHederaTrade = async (db: Db, agent: AgentRef, t: { tokenId: string; symbol: string; fee: number; hbar: number; reason: string; side?: "buy" | "sell"; pct?: number }, now = Date.now()) => {
   const id = random();
   await db
-    .prepare("INSERT INTO hedera_trades (id, agent_id, user_id, token_id, symbol, fee, hbar, reason, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)")
-    .bind(id, agent.id, agent.user, t.tokenId, t.symbol, t.fee, t.hbar, t.reason, now)
+    .prepare("INSERT INTO hedera_trades (id, agent_id, user_id, token_id, symbol, fee, hbar, reason, at, side, pct) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)")
+    .bind(id, agent.id, agent.user, t.tokenId, t.symbol, t.fee, t.hbar, t.reason, now, t.side ?? "buy", t.pct ?? null)
+    .run();
+  return id;
+};
+
+export const sellOnHedera = async (db: Db, user: string, tokenId: string, pct: number, now = Date.now()) => {
+  if (!TOKEN_ID.test(tokenId)) throw new Error("send a Hedera token id");
+  if (!(pct > 0) || pct > 100) throw new Error("sell more than 0 and up to 100 percent");
+  const pool = (await hederaPools(0)).find(p => p.tokenId === tokenId);
+  if (!pool) throw new Error("no SaucerSwap pool with HBAR for that token");
+  const id = random();
+  await db
+    .prepare("INSERT INTO hedera_trades (id, agent_id, user_id, token_id, symbol, fee, hbar, reason, at, answer, answered_at, side, pct) VALUES (?1, NULL, ?2, ?3, ?4, ?5, 0, ?6, ?7, 'approved', ?7, 'sell', ?8)")
+    .bind(id, user, tokenId, pool.symbol, pool.fee, `sell ${pct}% from trenches`, now, pct)
     .run();
   return id;
 };

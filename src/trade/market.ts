@@ -49,6 +49,18 @@ const api = async <T>(path: string): Promise<T> => {
 
 const INCLUDE = "include=base_token,quote_token,dex";
 
+let net = "base";
+export const setMarketNetwork = (n: "base" | "hedera-testnet") => {
+  net = n;
+};
+export const marketNetwork = () => net;
+export const onHederaNet = () => net === "hedera-testnet";
+export const explorer = (kind: "tx" | "token" | "address", id: string) =>
+  onHederaNet() ? `https://hashscan.io/testnet/${kind === "tx" ? "transaction" : kind === "token" ? "token" : "account"}/${id}` : `https://basescan.org/${kind}/${id}`;
+export const explorerName = () => (onHederaNet() ? "hashscan" : "basescan");
+export const venue = () => (onHederaNet() ? "SaucerSwap pools on Hedera testnet" : "Uniswap pools on Base");
+const dexes = () => (net === "base" ? DEXES : ["saucerswap-v2"]);
+
 const token = (included: Map<string, Resource>, id: string | undefined): TokenInfo => {
   const t = id ? included.get(id) : undefined;
   return {
@@ -93,7 +105,7 @@ const toPools = (body: ListBody): Pool[] => {
         createdAt: a.pool_created_at,
       };
     })
-    .filter(p => p.dex.startsWith("uniswap"));
+    .filter(p => p.dex.startsWith("uniswap") || p.dex.startsWith("saucerswap"));
 };
 
 const settled = async (paths: string[]) => {
@@ -112,24 +124,24 @@ const DEXES = ["uniswap-v4-base", "uniswap-v3-base", "uniswap-v2-base"];
 const STABLES = new Set(["USDC", "USDT", "DAI", "WETH", "ETH", "CBBTC", "USDBC"]);
 
 const dexPools = async (sort: string) => {
-  const pools = await settled(DEXES.flatMap(dex => PAGES.map(page => `/networks/base/dexes/${dex}/pools?${INCLUDE}&sort=${sort}&page=${page}`)));
+  const pools = await settled(dexes().flatMap(dex => PAGES.map(page => `/networks/${net}/dexes/${dex}/pools?${INCLUDE}&sort=${sort}&page=${page}`)));
   const seen = new Set<string>();
   return pools.filter(p => !STABLES.has(p.base.symbol.toUpperCase()) && !seen.has(p.address) && seen.add(p.address));
 };
 
-export const newPools = () => settled(PAGES.map(page => `/networks/base/new_pools?${INCLUDE}&page=${page}`));
+export const newPools = () => settled(PAGES.map(page => `/networks/${net}/new_pools?${INCLUDE}&page=${page}`));
 
 export const trendingPools = async () => (await dexPools("h24_tx_count_desc")).sort((a, b) => b.buys5m + b.sells5m - (a.buys5m + a.sells5m));
 
 export const topPools = () => dexPools("h24_volume_usd_desc");
 
 export const searchPools = async (query: string) =>
-  toPools(await api<ListBody>(`/search/pools?query=${encodeURIComponent(query)}&network=base&${INCLUDE}`));
+  toPools(await api<ListBody>(`/search/pools?query=${encodeURIComponent(query)}&network=${net}&${INCLUDE}`));
 
-export const poolsOfToken = async (address: string) => toPools(await api<ListBody>(`/networks/base/tokens/${address}/pools?${INCLUDE}`));
+export const poolsOfToken = async (address: string) => toPools(await api<ListBody>(`/networks/${net}/tokens/${address}/pools?${INCLUDE}`));
 
 export const poolByAddress = async (address: string) => {
-  const body = await api<{ data: Resource; included?: Resource[] }>(`/networks/base/pools/${address}?${INCLUDE}`);
+  const body = await api<{ data: Resource; included?: Resource[] }>(`/networks/${net}/pools/${address}?${INCLUDE}`);
   return toPools({ data: [body.data], included: body.included })[0] ?? null;
 };
 
@@ -137,13 +149,13 @@ export type Candle = { t: number; o: number; h: number; l: number; c: number; v:
 
 export const poolCandles = async (address: string, timeframe: "minute" | "hour" | "day" = "minute", aggregate = 5, limit = 100, token = "base"): Promise<Candle[]> => {
   const body = await api<{ data: { attributes: { ohlcv_list: number[][] } } }>(
-    `/networks/base/pools/${address}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${limit}&currency=usd&token=${token}`,
+    `/networks/${net}/pools/${address}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${limit}&currency=usd&token=${token}`,
   );
   return body.data.attributes.ohlcv_list.map(([t, o, h, l, c, v]) => ({ t: t!, o: o!, h: h!, l: l!, c: c!, v: v! })).sort((a, b) => a.t - b.t);
 };
 
 export const poolTrades = async (address: string, baseAddress: string): Promise<Trade[]> => {
-  const body = await api<{ data: Resource[] }>(`/networks/base/pools/${address}/trades`);
+  const body = await api<{ data: Resource[] }>(`/networks/${net}/pools/${address}/trades`);
   return body.data.map(r => {
     const a = r.attributes;
     const buy = a.kind === "buy";
@@ -172,7 +184,7 @@ export const tokenTrades = async (pools: Pool[], baseAddress: string): Promise<T
 export const tokenPrices = async (addresses: string[]) => {
   const prices: Record<string, number> = {};
   for (let i = 0; i < addresses.length; i += 30) {
-    const { data } = await api<{ data: { attributes: { token_prices: Record<string, string | null> } } }>(`/simple/networks/base/token_price/${addresses.slice(i, i + 30).join(",")}`);
+    const { data } = await api<{ data: { attributes: { token_prices: Record<string, string | null> } } }>(`/simple/networks/${net}/token_price/${addresses.slice(i, i + 30).join(",")}`);
     for (const [address, price] of Object.entries(data.attributes.token_prices)) prices[address.toLowerCase()] = num(price);
   }
   return prices;

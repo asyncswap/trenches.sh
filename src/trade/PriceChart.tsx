@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { openLots, type LedgerTrade } from "./fills";
-import { poolCandles, usd, type Candle, type Pool } from "./market";
+import { poolCandles, usd, type Candle, type Pool, onHederaNet } from "./market";
 import { withSwaps, type Swap } from "./swaps";
 import { Box, num, pct, tone, usePoll, useStored } from "./ui";
 
@@ -152,11 +152,11 @@ export const ChartBox = ({ pool, mine, live, right }: { live: Live; pool: Pool; 
             {s}
           </button>
         ))}
-        <button type="button" aria-pressed={outside} onClick={() => setSource(outside ? "own" : "geckoterminal")} className={`ml-auto ${pick(outside)}`}>
+        {onHederaNet() ? null : <button type="button" aria-pressed={outside} onClick={() => setSource(outside ? "own" : "geckoterminal")} className={`ml-auto ${pick(outside)}`}>
           GeckoTerminal
-        </button>
+        </button>}
       </div>
-      {outside ? <iframe title="chart" src={`https://www.geckoterminal.com/base/pools/${pool.address}?embed=1&info=0&swaps=0`} className="min-h-0 w-full flex-1" /> : <PriceChart pool={pool} size={size} mine={mine} live={live} />}
+      {outside && !onHederaNet() ? <iframe title="chart" src={`https://www.geckoterminal.com/base/pools/${pool.address}?embed=1&info=0&swaps=0`} className="min-h-0 w-full flex-1" /> : <PriceChart pool={pool} size={size} mine={mine} live={live} />}
     </Box>
   );
 };
