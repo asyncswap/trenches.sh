@@ -84,6 +84,9 @@ export const buyOnHedera = async (db: Db, user: string, tokenId: string, hbar: n
 export const hederaTrade = (db: Db, user: string, id: string) =>
   db.prepare(`SELECT ${COLUMNS} FROM hedera_trades h LEFT JOIN agents a ON a.id = h.agent_id WHERE h.id = ?1 AND h.user_id = ?2`).bind(id, user).first<HederaTrade>();
 
+export const hederaTradesOf = async (db: Db, user: string) =>
+  (await db.prepare(`SELECT ${COLUMNS} FROM hedera_trades h LEFT JOIN agents a ON a.id = h.agent_id WHERE h.user_id = ?1 ORDER BY h.at DESC LIMIT 100`).bind(user).all<HederaTrade>()).results;
+
 export const answerHederaTrade = (db: Db, user: string, id: string, answer: "approved" | "rejected", now = Date.now()) =>
   db.prepare("UPDATE hedera_trades SET answer = ?3, answered_at = ?4 WHERE id = ?1 AND user_id = ?2 AND answer IS NULL").bind(id, user, answer, now).run();
 
