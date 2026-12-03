@@ -601,7 +601,7 @@ const MarketsBox = ({
   cursor: number;
   onOpen: (p: Pool) => void;
 }) => {
-  const cols = "grid grid-cols-[1.5rem_minmax(9rem,1.4fr)_5rem_6rem_6rem_6rem_6rem_7rem_5.5rem_4.5rem] items-center gap-3";
+  const cols = "grid grid-cols-[1.5rem_minmax(9rem,1.4fr)_6rem_6rem_6rem_6rem_7rem_5.5rem_5rem_4.5rem] items-center gap-3";
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!pools.length && scroller.current) scroller.current.scrollLeft = 0;
@@ -653,7 +653,6 @@ const MarketsBox = ({
                 <span className="text-foreground">{p.base.symbol}</span>
                 <span className="text-muted-foreground">{p.base.name}</span>
               </span>
-              <span className="text-muted-foreground">{ago(p.createdAt)}</span>
               <span>{priceText(p.priceUsd)}</span>
               <span>{usd(p.marketCap)}</span>
               <span>{usd(p.liquidity)}</span>
@@ -664,6 +663,7 @@ const MarketsBox = ({
                 <span className="text-bad">{p.txns.m5.sells}</span>
               </span>
               <span className={tone(p.change.m5)}>{pct(p.change.m5)}</span>
+              <span className="text-muted-foreground">{ago(p.createdAt)}</span>
               <FlagIcons pool={p} />
             </div>
           ))}
