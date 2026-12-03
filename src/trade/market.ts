@@ -1,0 +1,160 @@
+export type TokenInfo = { address: string; symbol: string; name: string; decimals: number; image?: string };
+
+export type Pool = {
+  address: string;
+  name: string;
+  dex: string;
+  base: TokenInfo;
+  quote: TokenInfo;
+  priceUsd: number;
+  change: Record<Frame, number>;
+  volume: Record<Frame, number>;
+  txns: Record<Frame, { buys: number; sells: number; buyers: number; sellers: number }>;
+  volume24: number;
+  liquidity: number;
+  marketCap: number;
+  buys5m: number;
+  sells5m: number;
+  createdAt: string;
+};
+
+export const FRAMES = ["m5", "h1", "h6", "h24"] as const;
+export type Frame = (typeof FRAMES)[number];
+
+export type Trade = {
+  hash: string;
+  kind: "buy" | "sell";
+  usd: number;
+  baseAmount: number;
+  priceUsd: number;
+  from: string;
+  at: string;
+};
+
+type Resource = { id: string; type: string; attributes: Record<string, any>; relationships?: Record<string, { data: { id: string } }> };
+type ListBody = { data: Resource[]; included?: Resource[] };
+
+let source = (path: string) => fetch(`/api/market${path}`);
+export const setMarketSource = (f: (path: string) => Promise<Response>) => {
+  source = f;
+};
+
+const api = async <T>(path: string): Promise<T> => {
+  const res = await source(path);
+  if (!res.ok) throw new Error(`market data ${res.status}`);
+  return res.json() as Promise<T>;
+};
+
+const INCLUDE = "include=base_token,quote_token,dex";
+
+const token = (included: Map<string, Resource>, id: string | undefined): TokenInfo => {
+  const t = id ? included.get(id) : undefined;
+  return {
+    address: (t?.attributes.address ?? "").toLowerCase(),
+    symbol: t?.attributes.symbol ?? "?",
+    name: t?.attributes.name ?? "",
+    decimals: Number(t?.attributes.decimals ?? 18),
+    image: t?.attributes.image_url && t.attributes.image_url !== "missing.png" ? t.attributes.image_url : undefined,
+  };
+};
+
+const num = (v: unknown) => (v == null ? 0 : Number(v));
+
+const per = <T,>(f: (frame: Frame) => T) => Object.fromEntries(FRAMES.map(k => [k, f(k)])) as Record<Frame, T>;
+
+const toPools = (body: ListBody): Pool[] => {
+  const included = new Map((body.included ?? []).map(r => [r.id, r]));
+  return body.data
+    .map(r => {
+      const a = r.attributes;
+      return {
+        address: a.address.toLowerCase(),
+        name: a.name,
+        dex: r.relationships?.dex?.data.id ?? "",
+        base: token(included, r.relationships?.base_token?.data.id),
+        quote: token(included, r.relationships?.quote_token?.data.id),
+        priceUsd: num(a.base_token_price_usd),
+        change: per(f => num(a.price_change_percentage?.[f])),
+        volume: per(f => num(a.volume_usd?.[f])),
+        txns: per(f => ({
+          buys: num(a.transactions?.[f]?.buys),
+          sells: num(a.transactions?.[f]?.sells),
+          buyers: num(a.transactions?.[f]?.buyers),
+          sellers: num(a.transactions?.[f]?.sellers),
+        })),
+        volume24: num(a.volume_usd?.h24),
+        liquidity: num(a.reserve_in_usd),
+        marketCap: num(a.market_cap_usd ?? a.fdv_usd),
+        buys5m: num(a.transactions?.m5?.buys),
+        sells5m: num(a.transactions?.m5?.sells),
+        createdAt: a.pool_created_at,
+      };
+    })
+    .filter(p => p.dex.startsWith("uniswap"));
+};
+
+export const newPools = async () => toPools(await api<ListBody>(`/networks/base/new_pools?${INCLUDE}`));
+
+const STABLES = new Set(["USDC", "USDT", "DAI", "WETH", "ETH", "CBBTC", "USDBC"]);
+
+export const trendingPools = async () => {
+  const lists = await Promise.all(
+    ["uniswap-v4-base", "uniswap-v3-base"].map(dex => api<ListBody>(`/networks/base/dexes/${dex}/pools?${INCLUDE}&sort=h24_tx_count_desc`)),
+  );
+  return lists
+    .flatMap(toPools)
+    .filter(p => !STABLES.has(p.base.symbol.toUpperCase()))
+    .sort((a, b) => b.buys5m + b.sells5m - (a.buys5m + a.sells5m));
+};
+
+export const searchPools = async (query: string) =>
+  toPools(await api<ListBody>(`/search/pools?query=${encodeURIComponent(query)}&network=base&${INCLUDE}`));
+
+export const poolByAddress = async (address: string) => {
+  const body = await api<{ data: Resource; included?: Resource[] }>(`/networks/base/pools/${address}?${INCLUDE}`);
+  return toPools({ data: [body.data], included: body.included })[0] ?? null;
+};
+
+export type Candle = { t: number; o: number; h: number; l: number; c: number; v: number };
+
+export const poolCandles = async (address: string, timeframe: "minute" | "hour" | "day" = "minute", aggregate = 5, limit = 100, token = "base"): Promise<Candle[]> => {
+  const body = await api<{ data: { attributes: { ohlcv_list: number[][] } } }>(
+    `/networks/base/pools/${address}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${limit}&currency=usd&token=${token}`,
+  );
+  return body.data.attributes.ohlcv_list.map(([t, o, h, l, c, v]) => ({ t: t!, o: o!, h: h!, l: l!, c: c!, v: v! })).sort((a, b) => a.t - b.t);
+};
+
+export const poolTrades = async (address: string, baseAddress: string): Promise<Trade[]> => {
+  const body = await api<{ data: Resource[] }>(`/networks/base/pools/${address}/trades`);
+  return body.data.map(r => {
+    const a = r.attributes;
+    const buy = a.kind === "buy";
+    const baseIsTo = (a.to_token_address ?? "").toLowerCase() === baseAddress;
+    return {
+      hash: a.tx_hash,
+      kind: buy ? "buy" : "sell",
+      usd: num(a.volume_in_usd),
+      baseAmount: num(baseIsTo ? a.to_token_amount : a.from_token_amount),
+      priceUsd: num(buy ? a.price_to_in_usd : a.price_from_in_usd),
+      from: (a.tx_from_address ?? "").toLowerCase(),
+      at: a.block_timestamp,
+    };
+  });
+};
+
+export const usd = (n: number) => {
+  if (!n) return "$0";
+  if (n >= 1e9) return `$${(n / 1e9).toFixed(2)}B`;
+  if (n >= 1e6) return `$${(n / 1e6).toFixed(2)}M`;
+  if (n >= 1e3) return `$${(n / 1e3).toFixed(1)}K`;
+  if (n >= 1) return `$${n.toFixed(2)}`;
+  return `$${n.toPrecision(3)}`;
+};
+
+export const ago = (iso: string) => {
+  const s = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  return `${Math.floor(s / 86400)}d`;
+};

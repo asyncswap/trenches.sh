@@ -1,0 +1,398 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Entry } from "./board";
+import { candleSeconds } from "./candles";
+import { ago } from "./market";
+import { saveChatPlan, useChatLog, useChatPlan } from "./chat";
+import { ProveWallet } from "./ProveWallet";
+import { addConnection, isActive, removeConnection, useConnections, type Pending } from "./connections";
+import { Feed } from "./Leaderboard";
+import type { LedgerTrade } from "./fills";
+import { AI_PICKS, chatPrompt, CHECK_IN_PROMPT, CHOICES, HELLO_PROMPT, LIMITS, type Plan } from "./plan";
+import { CandlePicker, StrategyBox, type Coin } from "./Strategies";
+import { Action, Box, Field, Key, Modal, useKeys } from "./ui";
+import { FORK, openLogin, useWallet } from "./wallet";
+
+type Agent = { id: string; name: string; model: string; needs: string | null; plan: Plan; entries: Entry[] };
+
+const api = async (init?: RequestInit): Promise<Agent[]> => {
+  const res = await fetch("/api/dev/agents", init);
+  if (!res.headers.get("content-type")?.includes("json")) return [];
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error);
+  return body;
+};
+
+const STALE = 120_000;
+
+const statusOf = (a: Agent) => {
+  if (!a.plan.on) return { text: "paused", color: "text-brand" };
+  const last = a.entries.at(-1);
+  if (!last || Date.now() - last.ms > Math.max(STALE, candleSeconds(a.plan.candle) * 2000)) return { text: "not running", color: "text-muted-foreground" };
+  return last.kind === "error" ? { text: "error", color: "text-bad" } : { text: a.entries.findLast(e => e.kind === "mark")?.dryRun ? "dry run" : "running", color: "text-good" };
+};
+
+const pickStyle = (on: boolean) => (on ? "text-foreground underline underline-offset-4" : "text-muted-foreground hover:text-foreground");
+
+const Picks = ({ plan, save }: { plan: Plan; save: (change: Partial<Plan>) => void }) => (
+  <>
+    <Field label="Strategy">
+      <span className="flex flex-wrap gap-x-4">
+        {CHOICES.map(c => (
+          <button key={c} type="button" onClick={() => save({ strategy: c })} aria-pressed={c === plan.strategy} className={pickStyle(c === plan.strategy)}>
+            {c}
+          </button>
+        ))}
+      </span>
+    </Field>
+    <Field label="Candle">
+      <CandlePicker value={plan.candle} onPick={candle => save({ candle })} />
+    </Field>
+  </>
+);
+
+const CLIENTS = ["Claude Code", "Codex", "Claude", "ChatGPT"] as const;
+type ClientName = (typeof CLIENTS)[number];
+const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
+
+const setupFor = (client: ClientName, url: string): { copy: string; how: string } =>
+  ({
+    "Claude Code": { copy: `claude mcp add --transport http trenches ${url}`, how: "Run this in your terminal, then start claude. If you added trenches before, run claude mcp remove trenches first." },
+    Codex: { copy: `codex mcp add trenches --url ${url}`, how: "Run this in your terminal, then start codex." },
+    Claude: { copy: url, how: LOCAL ? "Claude cannot reach this computer. Use trenches.sh for this one, or pick Claude Code here." : "In Claude, open Connectors, choose Add custom connector and paste this address." },
+    ChatGPT: { copy: url, how: LOCAL ? "ChatGPT cannot reach this computer. Use trenches.sh for this one, or pick Codex here." : "In ChatGPT settings, turn on Developer mode, create a connector and paste this address." },
+  })[client];
+
+const useCopy = () => {
+  const [copied, setCopied] = useState<"copied" | "could not copy">();
+  useEffect(() => {
+    if (!copied) return;
+    const id = setTimeout(() => setCopied(undefined), 1_500);
+    return () => clearTimeout(id);
+  }, [copied]);
+  return { label: copied ?? "copy", copy: (text: string) => navigator.clipboard.writeText(text).then(() => setCopied("copied"), () => setCopied("could not copy")) };
+};
+
+const Setup = ({ client, url }: { client: ClientName; url: string }) => {
+  const { label, copy } = useCopy();
+  const setup = setupFor(client, url);
+  return (
+    <>
+      <code className="fade-x my-3 block overflow-x-auto border border-brand/40 p-3 pr-8 whitespace-nowrap text-sky-400">{setup.copy}</code>
+      <Action onClick={() => copy(setup.copy)}>{label}</Action>
+      <p className="mt-3 text-muted-foreground">{setup.how}</p>
+    </>
+  );
+};
+
+const CopyLine = ({ text }: { text: string }) => {
+  const { label, copy } = useCopy();
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-3">
+      <code className="min-w-0 break-words text-sky-400">{text}</code>
+      <Action onClick={() => copy(text)}>{label}</Action>
+    </div>
+  );
+};
+
+const ConnectModal = ({ member, onClose }: { member: boolean; onClose: () => void }) => {
+  const { agents } = useConnections();
+  const [client, setClient] = useState<ClientName>("Claude Code");
+  const [made, setMade] = useState<{ id: string; key: string; client: ClientName }>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const agent = agents.find(a => a.id === made?.id);
+  const make = () => {
+    setBusy(true);
+    setError(undefined);
+    addConnection(client)
+      .then(m => setMade({ ...m, client }))
+      .catch(e => setError((e as Error).message))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <Modal title="Connect your chat" onClose={onClose}>
+      <Field label="App" className="whitespace-normal!">
+        <span className="flex flex-wrap gap-x-4">
+          {CLIENTS.map(c => (
+            <button key={c} type="button" onClick={() => (setClient(c), setMade(undefined), setError(undefined))} aria-pressed={c === client} className={pickStyle(c === client)}>
+              {c}
+            </button>
+          ))}
+        </span>
+      </Field>
+      {made ? (
+        <>
+          <h3 className="mt-3 text-brand">1. Add trenches to {made.client}</h3>
+          <Setup client={made.client} url={`${location.origin}/mcp/${made.key}`} />
+          <p className="text-muted-foreground">This link is yours alone, so keep it private. It can read and suggest trades, but it cannot move money. You see it only once.</p>
+          <h3 className="mt-4 text-brand">2. Ask it to say hello</h3>
+          <CopyLine text={HELLO_PROMPT} />
+          <div role="status" className={`mt-4 border px-3 py-2 ${agent?.hello ? "border-good/60" : "border-dashed border-brand/60"}`}>
+            {agent?.hello ? (
+              <>
+                <p className="text-good">● {made.client} is connected</p>
+                <p className="break-words">{agent.hello}</p>
+              </>
+            ) : (
+              <p className="text-brand">{agent?.seen ? `○ ${made.client} found the link. Waiting for its hello.` : `○ Waiting for ${made.client}. Its first message shows up here.`}</p>
+            )}
+          </div>
+        </>
+      ) : member ? (
+        <>
+          <p className="my-3 text-muted-foreground">You get your own link for this app. That is how trenches knows this agent is yours.</p>
+          <Action onClick={make} disabled={busy}>{busy ? "making it" : "Make my link"}</Action>
+        </>
+      ) : (
+        <>
+          <p className="my-3 text-muted-foreground">Log in to get your own link. Your agent then shows up here and on the leaderboard.</p>
+          <Action
+            onClick={() => {
+              try {
+                openLogin();
+                onClose();
+              } catch (e) {
+                setError((e as Error).message);
+              }
+            }}
+          >
+            Log in
+          </Action>
+          <p className="mt-4 text-muted-foreground">You can also connect without an account. It works, but it does not show up here.</p>
+          <Setup client={client} url={`${location.origin}/mcp`} />
+        </>
+      )}
+      {error ? <p role="alert" className="mt-3 text-bad">{error}</p> : null}
+    </Modal>
+  );
+};
+
+const PlanModal = ({ linked, onClose }: { linked: boolean; onClose: () => void }) => {
+  const plan = useChatPlan();
+  return (
+    <Modal title="How it trades" onClose={onClose}>
+      <Picks plan={plan} save={saveChatPlan} />
+      <Field label="Size">AI decides each time</Field>
+      <Field label="Most per buy" className="whitespace-normal!">
+        <span className="flex flex-wrap gap-x-4">
+          {LIMITS.map(v => (
+            <button key={v} type="button" onClick={() => saveChatPlan({ max: v })} aria-pressed={v === plan.max} className={pickStyle(v === plan.max)}>
+              {v}
+            </button>
+          ))}
+          <span className="text-muted-foreground">ETH</span>
+        </span>
+      </Field>
+      <p className="mt-3 text-muted-foreground">{linked ? "Changes save right away. Your agent gets them at its next check in." : "Changes save right away. Send your chat the message again after a change."}</p>
+    </Modal>
+  );
+};
+
+const STEP = "flex flex-wrap items-baseline gap-x-4";
+
+const ChatBox = ({ title, wallet, member }: { title: ReactNode; wallet?: string; member: boolean }) => {
+  const plan = useChatPlan();
+  const { agents } = useConnections();
+  const { label, copy } = useCopy();
+  const [modal, setModal] = useState<"connect" | "plan">();
+  const linked = agents.length > 0;
+  const prompt = linked ? CHECK_IN_PROMPT : chatPrompt({ strategy: plan.strategy, candle: plan.candle, max: plan.max, wallet });
+  useKeys(
+    e => {
+      if (e.key === "c") setModal("connect");
+      else if (e.key === "e") setModal("plan");
+      else if (e.key === "m") copy(prompt);
+      else return false;
+    },
+    [prompt],
+  );
+  return (
+    <Box className="shrink-0" title={title}>
+      <p className="mb-3 text-muted-foreground">Your own chat is the trader. It decides, you approve each trade here with your wallet. No API key needed.</p>
+      <div className={STEP}>
+        <h2 className="text-brand">1. Connect your chat</h2>
+        <Key k="c" onClick={() => setModal("connect")}>{agents.length ? "add another" : "connect"}</Key>
+      </div>
+      <div className={STEP}>
+        <h2 className="text-brand">2. Choose how it trades</h2>
+        <Key k="e" onClick={() => setModal("plan")}>edit</Key>
+        <span className="text-muted-foreground">
+          {plan.strategy}, {plan.candle} candles, up to {plan.max} ETH a buy
+        </span>
+      </div>
+      <div className={STEP}>
+        <h2 className="text-brand">3. Send it this message</h2>
+        <span className="group relative">
+          <Key k="m" onClick={() => copy(prompt)}>{label}</Key>
+          <span role="tooltip" className="absolute top-full left-0 z-20 mt-1 hidden w-[min(40rem,80vw)] border border-brand/70 bg-background p-3 break-words text-foreground group-focus-within:block group-hover:block max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:w-auto">
+            {prompt}
+          </span>
+        </span>
+      </div>
+      {modal === "connect" ? <ConnectModal member={member} onClose={() => setModal(undefined)} /> : null}
+      {modal === "plan" ? <PlanModal linked={linked} onClose={() => setModal(undefined)} /> : null}
+    </Box>
+  );
+};
+
+const when = (ms: number) => ago(new Date(ms).toISOString());
+
+const ConnectedBox = ({ member, wallet, onPending }: { member: boolean; wallet?: string; onPending: (p: Pending) => void }) => {
+  const { agents, pending, ready, error } = useConnections();
+  const [removing, setRemoving] = useState<string>();
+  const [problem, setProblem] = useState<string>();
+  useKeys(
+    e => {
+      if (e.key === "o" && pending[0]) onPending(pending[0]);
+      else return false;
+    },
+    [pending],
+  );
+  return (
+    <Box className="shrink-0" title={`Connected (${agents.length})`}>
+      {pending.map((p, i) => (
+        <div key={p.id} className="flex flex-wrap gap-x-4">
+          <span className={p.side === "buy" ? "text-good" : "text-bad"}>
+            {p.side === "buy" ? `buy ${p.symbol} with ${p.amount} ETH` : `sell ${p.amount}% of your ${p.symbol}`}
+          </span>
+          <span className="text-muted-foreground">
+            {p.app}, {when(p.at)} ago
+          </span>
+          <Key k={i ? "→" : "o"} onClick={() => onPending(p)}>review</Key>
+        </div>
+      ))}
+      {agents.map(a => {
+        const called = !!a.last;
+        const active = called && isActive(a);
+        const color = active ? "text-good" : called ? "text-muted-foreground" : "text-brand";
+        return (
+          <div key={a.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 sm:grid-cols-[8rem_8rem_minmax(0,1fr)_auto]">
+            <span title={a.client ?? undefined} className="whitespace-nowrap">
+              <span className={color}>{active ? "●" : "○"}</span> {a.app}
+            </span>
+            <span className={`whitespace-nowrap max-sm:order-3 ${color}`}>{called && a.seen ? `${active ? "active" : "quiet"} ${when(a.seen)} ago` : a.seen ? "link found" : "waiting"}</span>
+            <span className="fade-x min-w-0 overflow-hidden whitespace-nowrap text-muted-foreground max-sm:order-4 max-sm:col-span-2">
+              {called ? a.last : "Ask it to say hello to trenches"}
+              {a.hello ? <span className="ml-3 text-foreground">“{a.hello}”</span> : null}
+            </span>
+            <button
+              type="button"
+              onClick={() => (removing === a.id ? removeConnection(a.id).catch(e => setProblem((e as Error).message)).finally(() => setRemoving(undefined)) : setRemoving(a.id))}
+              onBlur={() => setRemoving(undefined)}
+              aria-label={`Remove ${a.app}`}
+              className={removing === a.id ? "text-bad" : "text-muted-foreground hover:text-foreground"}
+            >
+              {removing === a.id ? "click again to remove" : "remove"}
+            </button>
+          </div>
+        );
+      })}
+      {agents.length ? null : (
+        <p className={error ? "text-bad" : "text-muted-foreground"}>{error ?? (member ? (ready ? "No agent yet. Connect your chat in step 1 and it shows up here." : "loading") : "Log in and connect your chat. You then see here what it is doing.")}</p>
+      )}
+      <ProveWallet wallet={wallet} />
+      {problem ? <p role="alert" className="text-bad">{problem}</p> : null}
+    </Box>
+  );
+};
+
+export const Agents = ({ coin, mine, wallet, onBack, onPending }: { coin?: Coin; mine?: LedgerTrade[]; wallet?: string; onBack: () => void; onPending: (p: Pending) => void }) => {
+  const member = !!useWallet().profile || FORK;
+  const [all, setAll] = useState<Agent[]>([]);
+  const [error, setError] = useState<string>();
+  const [index, setIndex] = useState(0);
+  const chatPlan = useChatPlan();
+  const chatLog = useChatLog();
+  const turn = useRef(0);
+  const request = (init?: RequestInit) => {
+    const mine = ++turn.current;
+    return api(init)
+      .then(a => mine === turn.current && (setAll(a), setError(undefined)))
+      .catch(e => mine === turn.current && setError((e as Error).message));
+  };
+  useEffect(() => {
+    request();
+    const id = setInterval(request, 3_000);
+    return () => (clearInterval(id), void turn.current++);
+  }, []);
+
+  const agents = all.filter(a => !a.needs || a.entries.length);
+  const agent = agents[index - 1];
+  const plan = agent?.plan ?? chatPlan;
+  const save = (change: Partial<Plan>) => {
+    if (!agent) return;
+    const next = { ...agent.plan, ...change };
+    setAll(list => list.map(a => (a.id === agent.id ? { ...a, plan: next } : a)));
+    request({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: agent.id, plan: next }) });
+  };
+  const toggle = () => agent && save({ on: !agent.plan.on });
+  const names = ["Your chat", ...agents.map(a => a.name)];
+  useKeys(
+    e => {
+      if (e.key === "Escape") onBack();
+      else if (names[Number(e.key) - 1]) setIndex(Number(e.key) - 1);
+      else if (e.key === " " && agent) toggle();
+      else return false;
+    },
+    [agent, names.length],
+  );
+
+  const feed = (agent?.entries ?? chatLog).filter(e => e.kind !== "mark").reverse();
+  const used = [...new Set(feed.flatMap(e => (e.strategy && e.strategy !== AI_PICKS ? [e.strategy] : [])))];
+  const status = agent && statusOf(agent);
+  const mark = agent?.entries.findLast(e => e.kind === "mark");
+  const title = (
+    <span className="fade-x flex min-w-0 gap-4 overflow-x-auto whitespace-nowrap pr-6">
+      Agents
+      {names.map((name, i) => (
+        <Key key={name} k={String(i + 1)} onClick={() => setIndex(i)}>
+          <span className={i === (agent ? index : 0) ? "text-foreground" : "text-muted-foreground"}>{name}</span>
+        </Key>
+      ))}
+    </span>
+  );
+  return (
+    <>
+      <div className="-mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-auto pt-3">
+        {agent && status ? (
+          <Box className="shrink-0" title={title}>
+            <Field label="Model" fade>{agent.model}</Field>
+            <Field label="Status" className={status.color} fade>{status.text}</Field>
+            <Picks plan={plan} save={save} />
+            <Field label="Holds" fade>{mark?.positions?.length ? mark.positions.map(p => p.symbol).join(", ") : "—"}</Field>
+            <p className="text-muted-foreground">
+              The AI makes every decision, each time a {plan.candle} candle closes. That is up to {(86_400 / candleSeconds(plan.candle)).toLocaleString()} paid model calls a day.
+            </p>
+            {error ? <p className="text-bad">{error}</p> : null}
+          </Box>
+        ) : (
+          <>
+            <ChatBox title={title} wallet={wallet} member={member} />
+            <ConnectedBox member={member} wallet={wallet} onPending={onPending} />
+          </>
+        )}
+        <StrategyBox
+          coin={coin}
+          mine={agent ? undefined : mine}
+          initial={plan.strategy === AI_PICKS ? used[0] : plan.strategy}
+          candle={plan.candle}
+          picker={false}
+          names={plan.strategy === AI_PICKS ? used : [plan.strategy]}
+          empty={agent ? "No strategy used yet. The ones this agent trades with show up here." : "No strategy yet. Pick one in step 2, or leave it on AI picks and the ones your chat uses show up here after its first trade."}
+        />
+        <Feed
+          title={`Decisions (${feed.length})`}
+          feed={feed}
+          empty={agent ? "no decisions yet" : "Nothing yet. Send your chat the message in step 3. Each trade it suggests waits here for your yes or no."}
+        />
+      </div>
+      <footer className="border border-brand/70 px-3 py-2">
+        <div className="fade-x flex gap-5 overflow-x-auto pr-6">
+          <Key k="Esc" onClick={onBack}>back</Key>
+          {names.length > 1 ? <Key k={names.map((_, i) => i + 1).join(" ")}>agent</Key> : null}
+          {agent ? <Key k="space" onClick={toggle}>{agent.plan.on ? "pause" : "resume"}</Key> : null}
+        </div>
+      </footer>
+    </>
+  );
+};

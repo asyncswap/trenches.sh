@@ -1,6 +1,25 @@
 import { serve } from "bun";
 import index from "./index.html";
 import legal from "./legal.html";
+import desk from "./desk.html";
+import trade from "./trade.html";
+import { FORK_RPC } from "../dev/anvil";
+import { agentsRoute } from "../dev/agents";
+import { permissionRoute } from "../dev/permission";
+import { candles, gecko, uniswap } from "../worker/index";
+import { handleMcp } from "../worker/mcp";
+import { localDb } from "../worker/sqlite";
+import { handleBoard, handleMe, handleUsers, indexTopics } from "../worker/store";
+
+const fork = process.env.BUN_PUBLIC_FORK === "1";
+const store = {
+  ...process.env,
+  DB: localDb(`${import.meta.dir}/../.data/${fork ? "fork" : "dev"}.sqlite`),
+  PRIVY_APP_ID: process.env.BUN_PUBLIC_PRIVY_APP_ID,
+  DEV_USER: fork ? "fork" : undefined,
+  BASE_RPC_URL: fork ? FORK_RPC : process.env.BASE_RPC_URL,
+};
+setInterval(() => indexTopics(store).catch(e => console.error("index", (e as Error).message)), 5 * 60_000);
 
 const server = serve({
   routes: {
@@ -26,6 +45,22 @@ const server = serve({
       headers: { "content-type": "text/plain; charset=utf-8" },
     }),
 
+    "/desk": desk,
+    "/trade": trade,
+    "/api/dev/agents": agentsRoute,
+    "/api/dev/permission": permissionRoute,
+    "/api/uniswap/*": req => uniswap(req, process.env as never, new URL(req.url).pathname.slice("/api/uniswap".length)),
+    "/api/me": req => handleMe(req, store as never, ""),
+    "/api/me/*": req => handleMe(req, store as never, new URL(req.url).pathname.slice("/api/me".length)),
+    "/api/board": () => handleBoard(store as never),
+    "/api/users": () => handleUsers(store as never),
+    "/mcp": req => handleMcp(req, store as never),
+    "/mcp/:key": req => handleMcp(req, store as never, req.params.key),
+    "/api/candles": req => candles(req, process.env as never),
+    "/api/market/*": req => {
+      const url = new URL(req.url);
+      return gecko(req, process.env as never, url.pathname.slice("/api/market".length), url.search);
+    },
     "/config": legal,
     "/support": legal,
     "/terms": legal,

@@ -6,8 +6,16 @@
   "name": "trenches",
   "compatibility_date": "2026-07-27",
 
+  "main": "worker/index.ts",
+  "vars": { "COINGECKO_PLAN": "pro", "FEE_BIPS": "50", "FEE_RECIPIENT": "0x04655832bcb0a9a0bE8c5AB71E4D311464c97AF5", "PRIVY_APP_ID": "cml5dtnpa0193ic0cxys28dbn" },
+
+  "d1_databases": [{ "binding": "DB", "database_name": "trenches", "database_id": "df18394f-023c-478c-b0f1-27899abc65fe", "migrations_dir": "migrations" }],
+  "triggers": { "crons": ["*/5 * * * *"] },
+
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/mcp", "/mcp/*"],
     // Each legal URL is a real file, so a miss is a genuine miss.
     "not_found_handling": "none"
   },

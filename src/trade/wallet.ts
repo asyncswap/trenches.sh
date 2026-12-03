@@ -1,0 +1,148 @@
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { createPublicClient, createWalletClient, custom, erc20Abi, http, type Address, type EIP1193Provider } from "viem";
+import { base } from "viem/chains";
+
+type Announced = { info: { uuid: string; name: string; icon: string; rdns: string }; provider: EIP1193Provider };
+
+export const FORK = (() => {
+  try {
+    return process.env.BUN_PUBLIC_FORK === "1";
+  } catch {
+    return false;
+  }
+})();
+const FORK_RPC = "http://127.0.0.1:8545";
+
+export const publicClient = createPublicClient({ chain: base, transport: http(FORK ? FORK_RPC : "https://mainnet.base.org") });
+
+const TEST_ETH = 10n ** 19n;
+
+const connectFork = async () => {
+  const provider = createPublicClient({ chain: base, transport: http(FORK_RPC) }) as unknown as EIP1193Provider;
+  const own = state.profile?.address;
+  const [first] = (await provider.request({ method: "eth_accounts" })) as Address[];
+  const account = own ?? first;
+  if (!account) throw new Error("No anvil accounts. Start the fork with bun run fork");
+  if (own) {
+    const request = provider.request as (args: { method: string; params: unknown[] }) => Promise<unknown>;
+    await request({ method: "anvil_impersonateAccount", params: [own] });
+    if (BigInt((await request({ method: "eth_getBalance", params: [own, "latest"] })) as string) < TEST_ETH / 100n) await request({ method: "anvil_setBalance", params: [own, `0x${TEST_ETH.toString(16)}`] });
+  }
+  set({ active: { info: { uuid: "anvil", name: "Anvil", icon: "", rdns: "" }, provider }, account });
+};
+
+export type Profile = { name?: string; handle?: string; image?: string; address?: Address };
+type State = { wallets: Announced[]; active?: Announced; account?: Address; profile?: Profile };
+
+let state: State = { wallets: [] };
+const listeners = new Set<() => void>();
+const set = (next: Partial<State>) => {
+  state = { ...state, ...next };
+  listeners.forEach(l => l());
+};
+
+if (typeof window !== "undefined") {
+  window.addEventListener("eip6963:announceProvider", event => {
+    const detail = (event as CustomEvent<Announced>).detail;
+    if (!state.wallets.some(w => w.info.uuid === detail.info.uuid)) set({ wallets: [...state.wallets, detail] });
+  });
+  window.dispatchEvent(new Event("eip6963:requestProvider"));
+}
+
+export const useWallet = () =>
+  useSyncExternalStore(
+    l => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => state,
+  );
+
+const BASE_HEX = `0x${base.id.toString(16)}`;
+
+const ensureBase = async (provider: EIP1193Provider) => {
+  const current = (await provider.request({ method: "eth_chainId" })) as string;
+  if (current.toLowerCase() === BASE_HEX) return;
+  try {
+    await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: BASE_HEX }] });
+  } catch (error) {
+    if ((error as { code?: number }).code !== 4902) throw error;
+    await provider.request({
+      method: "wallet_addEthereumChain",
+      params: [
+        {
+          chainId: BASE_HEX,
+          chainName: "Base",
+          nativeCurrency: base.nativeCurrency,
+          rpcUrls: ["https://mainnet.base.org"],
+          blockExplorerUrls: ["https://basescan.org"],
+        },
+      ],
+    });
+  }
+};
+
+let privy: { login: () => void; loginSocial: () => void; logout: () => Promise<void>; token: () => Promise<string | null> } | undefined;
+export const accessToken = async () => (FORK ? "fork" : ((await privy?.token()) ?? null));
+export const setPrivy = (p: typeof privy) => {
+  privy = p;
+};
+
+export const setWallet = (active: Announced | undefined, account?: Address) => set({ active, account });
+
+export const setProfile = (profile?: Profile) => {
+  const before = state.profile?.address;
+  set({ profile });
+  if (!FORK || profile?.address === before) return;
+  if (profile?.address) connectFork().catch(e => console.error((e as Error).message));
+  else set({ active: undefined, account: undefined });
+};
+
+export const openLogin = () => {
+  if (!privy) throw new Error("Login is not set up here. Add the Privy app ID");
+  privy.loginSocial();
+};
+
+export const logout = async () => privy?.logout();
+
+export const connect = async (wallet?: Announced) => {
+  if (FORK) return connectFork();
+  if (privy && !wallet) return privy.login();
+  const chosen = wallet ?? state.wallets[0];
+  const provider = chosen?.provider ?? ((window as { ethereum?: EIP1193Provider }).ethereum as EIP1193Provider | undefined);
+  if (!provider) throw new Error("No browser wallet found");
+  const [account] = (await provider.request({ method: "eth_requestAccounts" })) as Address[];
+  await ensureBase(provider);
+  set({ active: chosen ?? { info: { uuid: "injected", name: "Browser wallet", icon: "", rdns: "" }, provider }, account });
+  provider.on?.("accountsChanged", (accounts: Address[]) => set({ account: accounts[0] }));
+};
+
+export const disconnect = () => (privy && !FORK ? privy.logout() : set({ active: undefined, account: undefined }));
+
+export const walletClient = async () => {
+  if (!state.active || !state.account) throw new Error("Connect a wallet first");
+  await ensureBase(state.active.provider);
+  return createWalletClient({ account: state.account, chain: base, transport: custom(state.active.provider) });
+};
+
+export const useBalances = (account: Address | undefined, tokenAddress: string | undefined, refresh: number) => {
+  const [balances, setBalances] = useState<{ eth: bigint; token: bigint } | null>(null);
+  useEffect(() => {
+    if (!account) return setBalances(null);
+    let stopped = false;
+    const load = async () => {
+      const [eth, tok] = await Promise.all([
+        publicClient.getBalance({ address: account }),
+        tokenAddress ? publicClient.readContract({ address: tokenAddress as Address, abi: erc20Abi, functionName: "balanceOf", args: [account] }) : Promise.resolve(0n),
+      ]);
+      if (!stopped) setBalances({ eth, token: tok });
+    };
+    load().catch(() => {});
+    const id = setInterval(() => load().catch(() => {}), 10_000);
+    return () => {
+      stopped = true;
+      clearInterval(id);
+    };
+  }, [account, tokenAddress, refresh]);
+  return balances;
+};

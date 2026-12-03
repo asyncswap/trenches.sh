@@ -151,5 +151,11 @@ export function savedThemeId(): string | null {
  */
 export function restoreTheme() {
   const t = byId(savedThemeId());
-  if (t) applyTheme(t);
+  if (t) return applyTheme(t);
+  let mode: string | null = null;
+  try {
+    mode = localStorage.getItem("theme");
+  } catch {}
+  const dark = mode === "dark" || (mode !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.classList.toggle("dark", dark);
 }

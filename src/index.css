@@ -44,6 +44,10 @@ html::-webkit-scrollbar {
   }
 }
 
+[id^="privy"] :is(h1, h2, h3) {
+  word-spacing: normal;
+}
+
 /* Reveal on scroll. A transition rather than an animation, deliberately: the
  * hidden state lives in CSS, and `prefers-reduced-motion` below strips
  * animations with `!important` — which would leave animation-hidden content
@@ -623,4 +627,48 @@ html::-webkit-scrollbar {
   font-weight: 700;
   font-size: clamp(32px, 3.5vw, 44px);
   text-shadow: 0 0 16px currentColor;
+}
+
+* {
+  scrollbar-width: none;
+}
+*::-webkit-scrollbar {
+  display: none;
+}
+
+.fade-x {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+}
+
+.fade-l {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 2rem), transparent);
+  mask-image: linear-gradient(to left, #000 calc(100% - 2rem), transparent);
+}
+.fade-x.fade-l {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 2rem, #000 calc(100% - 2rem), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 2rem, #000 calc(100% - 2rem), transparent);
+}
+
+.head-fade::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  height: 1rem;
+  pointer-events: none;
+  background: linear-gradient(var(--color-background), transparent);
+  opacity: 0;
+}
+@supports (animation-timeline: scroll()) {
+  .head-fade::after {
+    animation: head-fade linear both;
+    animation-timeline: scroll(nearest block);
+    animation-range: 0 1.5rem;
+  }
+}
+@keyframes head-fade {
+  to {
+    opacity: 1;
+  }
 }

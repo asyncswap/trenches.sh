@@ -1,0 +1,825 @@
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useSync } from "./useSync";
+import { formatEther, formatUnits, parseEther, type Address } from "viem";
+import pkg from "../../package.json";
+import baseLogo from "../assets/chains/base.svg";
+import { ShortcutsOverlay, ThemeMenu } from "../components/shell";
+import { ago, newPools, poolByAddress, poolTrades, searchPools, trendingPools, usd, type Pool, type Trade as Fill } from "./market";
+import { ethPriceUsd } from "./ethPrice";
+import { NATIVE, execute, getQuote } from "./swap";
+import { Agents } from "./Agents";
+import { AgentBox, BoardBox, useBoard } from "./Leaderboard";
+import { Pnl } from "./Pnl";
+import { useTrades, type LedgerTrade } from "./ledger";
+import { ChartBox, priceOf } from "./PriceChart";
+import { ProposalModal, useProposal } from "./Approve";
+import { isActive, pendingLink, useConnections, type Pending } from "./connections";
+import { recordTrade } from "./record";
+import { Action, Avatar, Box, Field, INPUT, Key, Modal, num, pct, short, tone, useKeys, usePoll } from "./ui";
+import { FORK, connect, disconnect, openLogin, logout, publicClient, useBalances, useWallet } from "./wallet";
+
+const SpendModal = process.env.NODE_ENV === "production" ? undefined : lazy(() => import("./Spend"));
+
+type PanelId = "t" | "c" | "o" | "l";
+type LogLine = Status & { at: number };
+type View = "trade" | "board" | "pnl" | "agents";
+type List = "trending" | "top" | "new";
+type Status = { tone: "info" | "good" | "bad"; text: string; hash?: string };
+
+const LISTS: List[] = ["trending", "top", "new"];
+const SIZES = ["0.0005", "0.001", "0.002", "0.005", "0.01", "0.02", "0.05", "0.1", "0.2", "0.5", "1"];
+const SELL_PCTS = [10, 25, 50, 100];
+
+const COMMIT = (() => {
+  try {
+    return process.env.TRENCHES_COMMIT ?? "dev";
+  } catch {
+    return "dev";
+  }
+})();
+
+let pushStatus: (s: Status) => void = () => {};
+
+const stepSize = (v: string, dir: 1 | -1) => {
+  const n = Number(v) || 0;
+  const next = dir > 0 ? SIZES.find(x => Number(x) > n) : [...SIZES].reverse().find(x => Number(x) < n);
+  return next ?? (dir > 0 ? SIZES[SIZES.length - 1]! : SIZES[0]!);
+};
+
+const stepPct = (v: number, dir: 1 | -1) => {
+  const i = SELL_PCTS.indexOf(v);
+  return SELL_PCTS[Math.max(0, Math.min(SELL_PCTS.length - 1, (i < 0 ? 2 : i) + dir))]!;
+};
+
+const useStored = (key: string, initial: string) => {
+  const [v, setV] = useState<string>(() => localStorage.getItem(key) ?? initial);
+  useEffect(() => localStorage.setItem(key, v), [key, v]);
+  return [v, setV] as const;
+};
+
+const version = (dex: string) => dex.match(/v\d/)?.[0] ?? "";
+
+const trade = async (pool: Pool, side: "buy" | "sell", amount: bigint, account: Address | undefined, onDone?: () => void, proposal?: string) => {
+  if (!account) return connect().catch(e => pushStatus({ tone: "bad", text: (e as Error).message }));
+  if (amount <= 0n) return pushStatus({ tone: "bad", text: `Nothing to ${side}` });
+  const label = `${side} ${pool.base.symbol}`;
+  try {
+    pushStatus({ tone: "info", text: `${label} · quoting` });
+    const [tokenIn, tokenOut] = side === "buy" ? [NATIVE, pool.base.address] : [pool.base.address, NATIVE];
+    const q = await getQuote(tokenIn, tokenOut, amount, account);
+    const out = Number(formatUnits(BigInt(q.quote.output.amount), side === "buy" ? pool.base.decimals : 18));
+    pushStatus({ tone: "info", text: `${label} · ${num(out)} ${side === "buy" ? pool.base.symbol : "ETH"}` });
+    const hash = await execute(q, account, step => pushStatus({ tone: "info", text: `${label} · ${step}` }));
+    pushStatus({ tone: "good", text: `${side === "buy" ? "bought" : "sold"} ${pool.base.symbol}`, hash });
+    const result = { hash, eth: side === "buy" ? Number(formatEther(amount)) : out };
+    recordTrade(pool, side, account, hash, proposal).catch(e => pushStatus({ tone: "bad", text: `${label} went through, but PnL missed it · ${(e as Error).message.slice(0, 100)}`, hash }));
+    onDone?.();
+    return result;
+  } catch (e) {
+    const message = ((e as { shortMessage?: string }).shortMessage ?? (e as Error).message).slice(0, 160);
+    pushStatus({ tone: "bad", text: `${label} · ${message}` });
+    return { error: message };
+  }
+};
+
+const login = () => {
+  try {
+    openLogin();
+  } catch (e) {
+    pushStatus({ tone: "bad", text: (e as Error).message });
+  }
+};
+
+const ProfileModal = ({ onClose }: { onClose: () => void }) => {
+  const { profile, account } = useWallet();
+  const leave = (then: () => void) => (onClose(), then());
+  return (
+    <Modal title="Profile" onClose={onClose}>
+      <div className="flex items-center gap-4 pb-3">
+        <Avatar profile={profile} className="size-14 text-xl" />
+        <div className="min-w-0">
+          <div className="fade-x overflow-hidden whitespace-nowrap">{profile?.name ?? "No name yet"}</div>
+          {profile?.handle ? (
+            <a href={`https://x.com/${profile.handle}`} target="_blank" rel="noreferrer" className="text-sky-400">
+              @{profile.handle}
+            </a>
+          ) : null}
+        </div>
+      </div>
+      <Field label="Wallet" fade>{account ?? "not connected"}</Field>
+      <div className="mt-3 flex flex-wrap gap-3">
+        {profile?.handle ? null : <Action onClick={() => leave(login)}>Add X account</Action>}
+        <Action onClick={() => leave(() => void logout().catch(e => pushStatus({ tone: "bad", text: (e as Error).message })))}>Log out</Action>
+      </div>
+    </Modal>
+  );
+};
+
+const AgentStatus = ({ onAgents, onPending }: { onAgents: () => void; onPending: (p: Pending) => void }) => {
+  const { agents, pending } = useConnections();
+  const called = agents.filter(a => a.last);
+  const active = called.filter(a => isActive(a)).length;
+  if (pending[0])
+    return (
+      <button type="button" onClick={() => onPending(pending[0]!)} className="whitespace-nowrap text-good hover:text-foreground">
+        ● {pending.length} to approve
+      </button>
+    );
+  if (!agents.length) return null;
+  const shown = active || called.length;
+  const label = shown ? `${shown} ${shown === 1 ? "agent" : "agents"}${active ? "" : " quiet"}` : "waiting for hello";
+  return (
+    <button type="button" onClick={onAgents} title={active ? "Used trenches in the last 10 minutes" : "Has not used trenches in the last 10 minutes"} className={`whitespace-nowrap hover:text-foreground ${active ? "text-good" : "text-muted-foreground"}`}>
+      {active ? "●" : "○"} {label}
+    </button>
+  );
+};
+
+const Header = ({ onHelp, onProfile, onPending, view, act }: { onHelp: () => void; onProfile: () => void; onPending: (p: Pending) => void; view: View; act: (k: string) => void }) => {
+  const { profile } = useWallet();
+  const block = usePoll(async () => {
+    const t = performance.now();
+    const n = await publicClient.getBlockNumber();
+    return { n, ms: Math.round(performance.now() - t) };
+  }, [], 4_000);
+  return (
+    <Box
+      title={
+        <span className={`fade-x flex min-w-0 items-center gap-4 overflow-x-auto whitespace-nowrap pr-8 ${profile ? "max-sm:mr-28" : "max-sm:mr-16"}`}>
+          <Key k="?" onClick={onHelp}>
+            Trenches Bot
+          </Key>
+          <button type="button" onClick={() => view !== "trade" && act(view === "pnl" ? "L" : view === "agents" ? "A" : "B")} className={view === "trade" ? "text-foreground" : "text-muted-foreground hover:text-foreground"}>
+            Trade
+          </button>
+          <Key k="L" onClick={() => view === "pnl" || act("L")}>
+            <span className={view === "pnl" ? "text-foreground" : "text-muted-foreground"}>PnL</span>
+          </Key>
+          <Key k="B" onClick={() => view === "board" || act("B")}>
+            <span className={view === "board" ? "text-foreground" : "text-muted-foreground"}>Leaderboard</span>
+          </Key>
+          <Key k="A" onClick={() => view === "agents" || act("A")}>
+            <span className={view === "agents" ? "text-foreground" : "text-muted-foreground"}>Agents</span>
+          </Key>
+          <Key k="S" onClick={() => act("S")}>
+            <span className="text-muted-foreground">Settings</span>
+          </Key>
+        </span>
+      }
+      right={
+        <>
+          <AgentStatus onAgents={() => view === "agents" || act("A")} onPending={onPending} />
+          {profile ? null : (
+            <button type="button" onClick={login} className="whitespace-nowrap text-brand hover:text-foreground">
+              Log in
+            </button>
+          )}
+        </>
+      }
+    >
+      <div className="flex items-center justify-between gap-4">
+        <a href="/" className="flex items-center gap-3">
+          <img src={baseLogo} alt="Base" className="size-[clamp(1.75rem,5vw,3.25rem)]" />
+          <span className="display text-[clamp(2rem,6vw,4rem)] text-brand leading-none">BASE</span>
+        </a>
+        <div className="flex shrink-0 items-center gap-4 sm:gap-6">
+          <div className="text-right leading-snug">
+            <div className="text-brand">{FORK ? "Base Fork" : "Base Mainnet"}</div>
+            <div>
+              <span className={block.value && block.value.ms < 300 ? "text-good" : "text-brand"}>{block.value ? `${block.value.ms}ms` : "…"}</span> latency
+            </div>
+            <div>
+              <span className="tabular-nums">{block.value ? String(block.value.n) : "…"}</span> block
+            </div>
+          </div>
+          {profile ? (
+            <button type="button" onClick={onProfile} aria-label="Profile">
+              <Avatar profile={profile} className="size-10 sm:size-12" />
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </Box>
+  );
+};
+
+const WalletBox = ({ pool, mine, refresh, status }: { pool?: Pool; mine: Fill[]; refresh: number; status?: Status }) => {
+  const wallet = useWallet();
+  const balances = useBalances(wallet.account, pool?.base.address, refresh);
+  const token = balances && pool ? Number(formatUnits(balances.token, pool.base.decimals)) : 0;
+  const bought = mine.filter(t => t.kind === "buy").reduce((s, t) => s + t.usd, 0);
+  const sold = mine.filter(t => t.kind === "sell").reduce((s, t) => s + t.usd, 0);
+  const value = pool ? token * pool.priceUsd : 0;
+  const eth = balances ? Number(formatUnits(balances.eth, 18)) : 0;
+  const price = usePoll(() => ethPriceUsd(publicClient), [], 30_000).value;
+  const pnl = sold + value - bought;
+  return (
+    <Box title={<Key k="W" onClick={() => (wallet.account ? disconnect() : connect().catch(e => pushStatus({ tone: "bad", text: (e as Error).message })))}>Wallet</Key>}>
+      {wallet.account ? (
+        <>
+          <Field label="Account" className="text-sky-400" fade>
+            {wallet.account}
+          </Field>
+          <Field label="ETH">
+            {balances ? num(eth) : "…"}
+            {balances && price ? <span className="ml-3 text-muted-foreground">{usd(eth * price)}</span> : null}
+          </Field>
+          {pool ? (
+            <>
+              <Field label={pool.base.symbol}>
+                {balances ? num(token) : "…"}
+                {balances ? <span className="ml-3 text-muted-foreground">{usd(value)}</span> : null}
+              </Field>
+              <Field label="Value">{balances && price ? usd(eth * price + value) : "…"}</Field>
+              <Field label="Bought">{usd(bought)}</Field>
+              <Field label="Sold">{usd(sold)}</Field>
+              <Field label="PnL" className={tone(pnl)}>
+                {mine.length ? `${pnl >= 0 ? "+" : "-"}${usd(Math.abs(pnl))}` : "—"}
+              </Field>
+              <Field label="Activity">{mine.length} {mine.length === 1 ? "trade" : "trades"} in this pool</Field>
+            </>
+          ) : null}
+        </>
+      ) : (
+        <div className="px-2 py-1">
+          <p>No account</p>
+          <p className="mt-4 text-sky-400">
+            <Key k="W" onClick={() => connect().catch(e => pushStatus({ tone: "bad", text: (e as Error).message }))} color="text-sky-400">
+              connect a wallet
+            </Key>
+          </p>
+        </div>
+      )}
+      <Field label="Status" fade className={status?.tone === "bad" ? "text-bad" : status?.tone === "good" ? "text-good" : ""}>
+        <span role="status">{status?.text ?? "Ready."}</span>
+        {status?.hash ? (
+          <a href={`https://basescan.org/tx/${status.hash}`} target="_blank" rel="noreferrer" className="ml-2 text-sky-400 underline">
+            basescan
+          </a>
+        ) : null}
+      </Field>
+    </Box>
+  );
+};
+
+const PoolBox = ({ pool }: { pool: Pool }) => (
+  <Box title={<Key k="p">Pool</Key>}>
+    <Field label="Protocol" className="text-brand" fade>
+      Uniswap {version(pool.dex).toUpperCase()} {pool.base.symbol}/{pool.quote.symbol}
+    </Field>
+    <Field label="Coin" fade>{pool.base.name}</Field>
+    <Field label="Token" fade>{pool.base.address}</Field>
+    <Field label="Pool" fade>{pool.address}</Field>
+    <Field label="Price">{usd(pool.priceUsd)}</Field>
+    <Field label="Mkt Cap">{usd(pool.marketCap)}</Field>
+    <Field label="Liquidity">{usd(pool.liquidity)}</Field>
+    <Field label="Vol 24h">{usd(pool.volume24)}</Field>
+    <Field label="Change">
+      {(["m5", "h1", "h6", "h24"] as const).map(f => (
+        <span key={f} className="mr-4">
+          <span className="text-muted-foreground">{f.slice(1) + f[0]} </span>
+          <span className={tone(pool.change[f])}>{pct(pool.change[f])}</span>
+        </span>
+      ))}
+    </Field>
+    <Field label="Txns 5m">
+      <span className="text-good">{pool.txns.m5.buys} buys</span> <span className="text-bad">{pool.txns.m5.sells} sells</span>
+    </Field>
+    <Field label="Age">{ago(pool.createdAt)}</Field>
+  </Box>
+);
+
+const EmptyPool = ({ act }: { act: (k: string) => void }) => (
+  <Box title={<Key k="p">Pool</Key>}>
+    <div className="px-2 py-1">
+      <p>No pool selected</p>
+      <div className="mt-4 flex flex-col items-start text-sky-400">
+        <Key k="f" onClick={() => act("f")} color="text-sky-400">
+          find pools in the trenches
+        </Key>
+        <Key k="k" onClick={() => act("k")} color="text-sky-400">
+          top tokens
+        </Key>
+        <Key k="n" onClick={() => act("n")} color="text-sky-400">
+          new pairs
+        </Key>
+      </div>
+    </div>
+  </Box>
+);
+
+const EmptyTrades = ({ act, right }: { act: (k: string) => void; right?: ReactNode }) => {
+  const { account } = useWallet();
+  return (
+  <Box title="Trades (0) ⭐ = you" right={right} className="flex min-h-0 flex-1 flex-col">
+    <div className="pt-4 text-center italic">
+      <p className="text-sky-400">
+        press{" "}
+        {account ? null : (
+          <>
+            <Key k="W" onClick={() => act("W")} color="text-sky-400" /> to connect a wallet, then{" "}
+          </>
+        )}
+        <Key k="f" onClick={() => act("f")} color="text-sky-400" /> or{" "}
+        <Key k="k" onClick={() => act("k")} color="text-sky-400" /> to pick a token
+      </p>
+      <p className="text-muted-foreground">{account ? "nothing trades until you do" : "nothing trades until you do both"}</p>
+    </div>
+  </Box>
+  );
+};
+
+const ETH_AMOUNT = /^\d*\.?\d+$/;
+
+const SettingsModal = ({ size, sellPct, onSize, onSellPct, onClose }: { size: string; sellPct: number; onSize: (v: string) => void; onSellPct: (v: string) => void; onClose: () => void }) => {
+  const [draft, setDraft] = useState(size);
+  const valid = (v: string) => ETH_AMOUNT.test(v) && Number(v) > 0;
+  const edit = (v: string) => {
+    setDraft(v);
+    if (valid(v)) onSize(v);
+  };
+  return (
+    <Modal title="Settings" onClose={onClose}>
+      <Field label="buy">
+        <input aria-label="ETH per buy" inputMode="decimal" value={draft} onChange={e => edit(e.target.value.trim())} className={INPUT} /> ETH
+      </Field>
+      <Field label="sell">
+        <span className="flex gap-4">
+          {SELL_PCTS.map(p => (
+            <button key={p} type="button" aria-pressed={p === sellPct} onClick={() => onSellPct(String(p))} className={p === sellPct ? "text-foreground underline" : "text-muted-foreground hover:text-foreground"}>
+              {p}%
+            </button>
+          ))}
+        </span>
+      </Field>
+      <Field label="slippage">auto</Field>
+      <Field label="fee">0.5%</Field>
+      <Field label="mode">manual</Field>
+      <Field label="route" fade>Uniswap Trading API</Field>
+      <p className={`my-2 ${valid(draft) ? "text-muted-foreground" : "text-bad"}`}>{valid(draft) ? "Saved in this browser." : `Enter an ETH amount. Still using ${size} ETH.`}</p>
+      <Action onClick={onClose}>Done</Action>
+    </Modal>
+  );
+};
+
+const PANELS: [PanelId, string][] = [
+  ["t", "trades"],
+  ["c", "chart"],
+  ["o", "orders"],
+  ["l", "logs"],
+];
+
+const ownFill = (t: LedgerTrade): Fill => ({
+  hash: t.hash,
+  kind: t.side,
+  usd: Number(formatEther(BigInt(t.eth))) * t.ethUsd,
+  baseAmount: Number(formatUnits(BigInt(t.tokens), t.decimals)),
+  priceUsd: priceOf(t),
+  from: t.account,
+  at: new Date(t.ts).toISOString(),
+});
+
+const PanelKeys = ({ panel, act }: { panel: PanelId; act: (k: string) => void }) => (
+  <>
+    {PANELS.map(([k, name]) => (
+      <button key={k} type="button" title={name} onClick={() => act(k)} className={k === panel ? "text-sky-400" : "text-brand/60 hover:text-brand"}>
+        [{k}]
+      </button>
+    ))}
+  </>
+);
+
+const LogsBox = ({ logs, right }: { logs: LogLine[]; right: ReactNode }) => (
+  <Box title={`Logs (${logs.length})`} right={right} className="flex min-h-0 flex-1 flex-col">
+    <ol className="min-h-0 flex-1 overflow-auto tabular-nums">
+      {logs.length === 0 ? <li className="pt-4 text-center text-muted-foreground italic">nothing logged yet</li> : null}
+      {[...logs].reverse().map((l, i) => (
+        <li key={l.at + ":" + i} className="flex gap-3">
+          <span className="shrink-0 text-muted-foreground">{new Date(l.at).toLocaleTimeString()}</span>
+          <span className={`fade-x min-w-0 flex-1 overflow-hidden whitespace-nowrap ${l.tone === "bad" ? "text-bad" : l.tone === "good" ? "text-good" : ""}`}>
+            {l.text}
+            {l.hash ? (
+              <a href={`https://basescan.org/tx/${l.hash}`} target="_blank" rel="noreferrer" className="ml-2 text-sky-400 underline">
+                {short(l.hash)}
+              </a>
+            ) : null}
+          </span>
+        </li>
+      ))}
+    </ol>
+  </Box>
+);
+
+const TradesBox = ({ pool, trades, me, title, right, empty }: { pool: Pool; trades: Fill[]; me?: string; title?: string; right?: ReactNode; empty?: string }) => {
+  const cols = "grid grid-cols-[1.5rem_3.5rem_2.5rem_3.5rem_8rem_7rem_6rem_8rem_1fr] gap-3";
+  return (
+    <Box title={title ?? `Trades (${trades.length}) ⭐ = you`} right={right} className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-auto">
+        {empty && trades.length === 0 ? <p className="pt-4 text-center text-muted-foreground italic">{empty}</p> : (
+        <div className="min-w-[980px] tabular-nums">
+          <div className={`${cols} sticky top-0 z-10 bg-background text-sky-400 head-fade`}>
+            <span />
+            <span>age</span>
+            <span>pool</span>
+            <span>action</span>
+            <span>amount</span>
+            <span>price</span>
+            <span>usd</span>
+            <span>trader</span>
+            <span>tx</span>
+          </div>
+          {trades.map(t => {
+            const mine = !!me && t.from.toLowerCase() === me.toLowerCase();
+            return (
+              <div key={t.hash + t.from + t.baseAmount} className={`${cols} ${mine ? "bg-brand/15" : ""}`}>
+                <span>{mine ? "⭐" : ""}</span>
+                <span className="text-muted-foreground">{ago(t.at)}</span>
+                <span className="text-brand">{version(pool.dex)}</span>
+                <span className={t.kind === "buy" ? "text-good" : "text-bad"}>{t.kind.toUpperCase()}</span>
+                <span>{num(t.baseAmount)}</span>
+                <span>{usd(t.priceUsd)}</span>
+                <span className={t.kind === "buy" ? "text-good" : "text-bad"}>{usd(t.usd)}</span>
+                <a href={`https://basescan.org/address/${t.from}`} target="_blank" rel="noreferrer" className="hover:text-foreground">
+                  {short(t.from)}
+                </a>
+                <a href={`https://basescan.org/tx/${t.hash}`} target="_blank" rel="noreferrer" className="fade-x overflow-hidden whitespace-nowrap text-muted-foreground hover:text-foreground">
+                  {t.hash}
+                </a>
+              </div>
+            );
+          })}
+        </div>
+        )}
+      </div>
+    </Box>
+  );
+};
+
+const MarketsBox = ({
+  list,
+  act,
+  query,
+  onQuery,
+  pools,
+  loading,
+  error,
+  cursor,
+  onOpen,
+}: {
+  list: List;
+  act: (k: string) => void;
+  query: string;
+  onQuery: (q: string) => void;
+  pools: Pool[];
+  loading: boolean;
+  error?: string;
+  cursor: number;
+  onOpen: (p: Pool) => void;
+}) => {
+  const cols = "grid grid-cols-[1.5rem_minmax(9rem,1.4fr)_2.5rem_5rem_6rem_6rem_6rem_6rem_7rem_5.5rem] items-center gap-3";
+  return (
+    <Box
+      title={
+        <span className="flex items-center gap-4">
+          <Key k="f" onClick={() => act("f")}>
+            Markets
+          </Key>
+          <Key k="Tab" onClick={() => act("Tab")}>
+            {LISTS.map(l => (
+              <span key={l} className={`mr-2 ${l === list ? "text-foreground" : "text-muted-foreground"}`}>
+                {l}
+              </span>
+            ))}
+          </Key>
+        </span>
+      }
+      className="flex min-h-0 flex-1 flex-col"
+    >
+      <label className="mb-2 flex items-center gap-2">
+        <span className="text-brand">find</span>
+        <input
+          id="trenches-find"
+          value={query}
+          onChange={e => onQuery(e.target.value)}
+          placeholder="token, symbol or address"
+          className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+        />
+      </label>
+      <div className="min-h-0 flex-1 overflow-auto">
+        <div className="min-w-[980px] tabular-nums">
+          <div className={`${cols} sticky top-0 z-10 bg-background text-sky-400 head-fade`}>
+            <span />
+            <span>token</span>
+            <span>pool</span>
+            <span>age</span>
+            <span>price</span>
+            <span>mkt cap</span>
+            <span>liq</span>
+            <span>vol 1h</span>
+            <span>txns 5m</span>
+            <span>5m</span>
+          </div>
+          {error && !pools.length ? <p className="text-bad">{error}</p> : null}
+          {loading ? <p className="text-muted-foreground">loading pairs…</p> : null}
+          {!loading && !pools.length && !error ? <p className="text-muted-foreground">No Uniswap pairs on Base for that.</p> : null}
+          {pools.map((p, i) => (
+            <div key={p.address} data-pool={p.address} onClick={() => onOpen(p)} className={`${cols} cursor-pointer ${i === cursor ? "bg-brand/15" : "hover:bg-muted/50"}`}>
+              <span className="text-brand">{i === cursor ? "›" : ""}</span>
+              <span className="fade-x overflow-hidden whitespace-nowrap">
+                <span className="text-foreground">{p.base.symbol}</span>
+                <span className="text-muted-foreground">
+                  /{p.quote.symbol} {p.base.name}
+                </span>
+              </span>
+              <span className="text-brand">{version(p.dex)}</span>
+              <span className="text-muted-foreground">{ago(p.createdAt)}</span>
+              <span>{usd(p.priceUsd)}</span>
+              <span>{usd(p.marketCap)}</span>
+              <span>{usd(p.liquidity)}</span>
+              <span>{usd(p.volume.h1)}</span>
+              <span>
+                <span className="text-good">{p.txns.m5.buys}</span>
+                <span className="text-muted-foreground">/</span>
+                <span className="text-bad">{p.txns.m5.sells}</span>
+              </span>
+              <span className={tone(p.change.m5)}>{pct(p.change.m5)}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </Box>
+  );
+};
+
+const KeyBar = ({ inPool, board, size, sellPct, act }: { inPool: boolean; board: boolean; size: string; sellPct: number; act: (k: string) => void }) => (
+  <footer className="flex items-center gap-5 border border-brand/70 px-3 py-2">
+    <div className="fade-x flex min-w-0 flex-1 gap-5 overflow-x-auto">
+      {board ? (
+        <Key k="Esc" onClick={() => act("Escape")}>
+          back
+        </Key>
+      ) : (
+        <Key k="b" onClick={() => act("b")} color="text-good">
+          buy {size} ETH
+        </Key>
+      )}
+      {inPool && !board ? (
+        <>
+          <Key k="s" onClick={() => act("s")} color="text-bad">
+            sell {sellPct}%
+          </Key>
+          <Key k="x" onClick={() => act("x")}>
+            sell-all
+          </Key>
+          <Key k="Esc" onClick={() => act("Escape")}>
+            back
+          </Key>
+        </>
+      ) : (
+        <Key k="Enter" onClick={() => act("Enter")}>
+          open
+        </Key>
+      )}
+      <Key k="f" onClick={() => act("f")}>
+        find
+      </Key>
+      <Key k="?" onClick={() => act("?")}>
+        help
+      </Key>
+      {SpendModal ? (
+        <Key k="P" onClick={() => act("P")}>
+          spend
+        </Key>
+      ) : null}
+      <Key k="T" onClick={() => act("T")}>
+        theme
+      </Key>
+      <Key k="W" onClick={() => act("W")}>
+        wallet
+      </Key>
+    </div>
+    <span className="hidden shrink-0 text-muted-foreground sm:block">{`${pkg.version}-${COMMIT}`}</span>
+  </footer>
+);
+
+export const Trade = () => {
+  const wallet = useWallet();
+  useSync();
+  const [poolAddress, setPoolAddress] = useState(() => new URLSearchParams(location.search).get("pool")?.toLowerCase() ?? null);
+  const [seed, setSeed] = useState<Pool>();
+  const [listRaw, setList] = useStored("trenches.list", "trending");
+  const list = (LISTS.includes(listRaw as List) ? listRaw : "trending") as List;
+  const [size, setSize] = useStored("trenches.quickBuy", "0.001");
+  const [sellPctRaw, setSellPct] = useStored("trenches.sellPct", "50");
+  const sellPct = Number(sellPctRaw) || 50;
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState("");
+  const [cursor, setCursor] = useState(0);
+  const [finder, setFinder] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [themes, setThemes] = useState(false);
+  const [modal, setModal] = useState<"settings" | "spend" | "profile">();
+  const [status, setStatusRaw] = useState<Status>();
+  const [logs, setLogs] = useState<LogLine[]>([]);
+  const [panelRaw, setPanel] = useStored("trenches.panel", "t");
+  const panel = (["t", "c", "o", "l"].includes(panelRaw) ? panelRaw : "t") as PanelId;
+  const setStatus = (s: Status) => (setStatusRaw(s), setLogs(l => [...l.slice(-199), { ...s, at: Date.now() }]));
+  const [refresh, setRefresh] = useState(0);
+  pushStatus = setStatus;
+
+  useEffect(() => {
+    const id = setTimeout(() => setSearch(query.trim()), 350);
+    return () => clearTimeout(id);
+  }, [query]);
+
+  const params = () => new URLSearchParams(location.search);
+  const viewOf = (p: URLSearchParams): View => (p.has("pnl") ? "pnl" : p.has("agents") ? "agents" : p.has("leaderboard") || p.has("agent") ? "board" : "trade");
+  const [view, setView] = useState(() => viewOf(params()));
+  const board = view === "board";
+  const [agentId, setAgentId] = useState(() => params().get("agent"));
+  const [row, setRow] = useState(0);
+  const agents = useBoard(board);
+  const agent = agents.rows.find(r => r.id === agentId);
+  const show = (next: View, id: string | null = null) => {
+    setView(next);
+    setAgentId(id);
+    const url = new URL(location.href);
+    url.searchParams.delete("leaderboard");
+    url.searchParams.delete("agent");
+    url.searchParams.delete("pnl");
+    url.searchParams.delete("agents");
+    if (id) url.searchParams.set("agent", id);
+    else if (next !== "trade") url.searchParams.set(next === "board" ? "leaderboard" : next, "");
+    history.pushState(null, "", url);
+  };
+
+  const open = (address: string | null) => {
+    setPoolAddress(address);
+    const url = new URL(location.href);
+    if (address) url.searchParams.set("pool", address);
+    else url.searchParams.delete("pool");
+    history.pushState(null, "", url);
+  };
+  useEffect(() => {
+    const onPop = () => {
+      setPoolAddress(params().get("pool"));
+      setView(viewOf(params()));
+      setAgentId(params().get("agent"));
+    };
+    addEventListener("popstate", onPop);
+    return () => removeEventListener("popstate", onPop);
+  }, []);
+
+  const markets = usePoll(() => (view !== "trade" ? Promise.resolve([] as Pool[]) : search ? searchPools(search) : list === "new" ? newPools() : trendingPools()), [list, search, view === "trade"], search ? 30_000 : 15_000);
+  const pools = useMemo(() => {
+    const v = markets.value ?? [];
+    if (search || list === "new") return v;
+    return [...v].sort(list === "top" ? (a, b) => b.liquidity - a.liquidity : (a, b) => b.volume.h1 - a.volume.h1);
+  }, [markets.value, list, search]);
+  useEffect(() => setCursor(0), [list, search]);
+  const highlighted = pools[cursor];
+  useEffect(() => {
+    if (highlighted) document.querySelector(`[data-pool="${highlighted.address}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [highlighted?.address]);
+
+  const fetched = usePoll(() => (poolAddress ? poolByAddress(poolAddress) : Promise.resolve(undefined)), [poolAddress], 15_000);
+  const pool = poolAddress ? (fetched.value ?? (seed?.address === poolAddress ? seed : undefined)) : undefined;
+  const tape = usePoll(() => (pool && view === "trade" ? poolTrades(pool.address, pool.base.address) : Promise.resolve([] as Fill[])), [pool?.address, view === "trade"], 5_000);
+  const ledger = useTrades();
+  const own = useMemo(() => ledger.filter(t => t.account === wallet.account?.toLowerCase() && t.token === pool?.base.address.toLowerCase()).sort((a, b) => a.ts - b.ts), [ledger, wallet.account, pool?.base.address]);
+  const trades = useMemo(() => {
+    const seen = new Set(own.map(t => t.hash));
+    return [...own.map(ownFill), ...(tape.value ?? []).filter(t => !seen.has(t.hash))].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  }, [own, tape.value]);
+  const mine = wallet.account ? trades.filter(t => t.from.toLowerCase() === wallet.account!.toLowerCase()) : [];
+  const balances = useBalances(wallet.account, pool?.base.address, refresh);
+  const sellAmount = (p: number) => (balances ? (balances.token * BigInt(p)) / 100n : 0n);
+  const done = () => setRefresh(r => r + 1);
+  const [proposal, clearProposal, startProposal] = useProposal();
+  const review = (p: Pending) => {
+    if (view !== "trade") show("trade");
+    open(p.pool);
+    startProposal(pendingLink(p));
+  };
+
+  const act = (k: string): boolean | void => {
+    if (k === "?") setHelp(true);
+    else if (k === "T") setThemes(true);
+    else if (k === "S") setModal("settings");
+    else if (k === "P" && SpendModal) setModal("spend");
+    else if (k === "W") wallet.account ? disconnect() : connect().catch(e => setStatus({ tone: "bad", text: (e as Error).message }));
+    else if (k === "L") show(view === "pnl" ? "trade" : "pnl");
+    else if (k === "B") show(board ? "trade" : "board");
+    else if (k === "A") show(view === "agents" ? "trade" : "agents");
+    else if (view === "pnl" || view === "agents") return false;
+    else if (board && k === "Escape") show(agentId ? "board" : "trade");
+    else if (board && !agentId && (k === "ArrowDown" || k === "j")) setRow(r => Math.min(agents.rows.length - 1, r + 1));
+    else if (board && !agentId && k === "ArrowUp") setRow(r => Math.max(0, r - 1));
+    else if (board && !agentId && k === "Enter" && agents.rows[row]) show("board", agents.rows[row]!.id);
+    else if (board && !"fkn".includes(k)) return false;
+    else if (k === "f" || k === "k" || k === "n") {
+      if (board) show("trade");
+      if (pool) open(null);
+      setFinder(true);
+      if (k === "k") setList("top");
+      else if (k === "n") setList("new");
+      else setTimeout(() => document.getElementById("trenches-find")?.focus(), 0);
+    } else if (k === "[") setSize(stepSize(size, -1));
+    else if (k === "]") setSize(stepSize(size, 1));
+    else if (k === "(") setSellPct(String(stepPct(sellPct, -1)));
+    else if (k === ")") setSellPct(String(stepPct(sellPct, 1)));
+    else if (k === "t" || k === "c" || k === "o" || k === "l") (setPanel(k), setFinder(false));
+    else if (k === "Escape" && pool) open(null);
+    else if (k === "Escape" && finder) setFinder(false);
+    else if (k === "Tab" && finder && !pool) setList(LISTS[(LISTS.indexOf(list) + 1) % LISTS.length]!);
+    else if ((k === "ArrowDown" || k === "j") && finder && !pool) setCursor(c => Math.min(pools.length - 1, c + 1));
+    else if (k === "ArrowUp" && finder && !pool) setCursor(c => Math.max(0, c - 1));
+    else if (k === "Enter" && finder && !pool && highlighted) (setSeed(highlighted), open(highlighted.address));
+    else if (k === "b") {
+      const target = pool ?? (finder ? highlighted : undefined);
+      if (target) trade(target, "buy", parseEther(size || "0"), wallet.account, done);
+    } else if (k === "s" && pool) trade(pool, "sell", sellAmount(sellPct), wallet.account, done);
+    else if (k === "x" && pool) trade(pool, "sell", sellAmount(100), wallet.account, done);
+    else return false;
+  };
+  useKeys(e => act(e.key), [pool, pools, highlighted, size, sellPct, balances, wallet.account, list, finder, panel, view, agentId, agents.rows, row]);
+
+  const tabs = <PanelKeys panel={panel} act={act} />;
+
+  return (
+    <main className="flex h-screen flex-col gap-4 bg-background p-3 font-mono text-[14px] leading-6 sm:p-5">
+      <Header onHelp={() => setHelp(true)} onProfile={() => setModal("profile")} onPending={review} view={view} act={act} />
+      {view === "pnl" ? (
+        <Pnl onBack={() => show("trade")} />
+      ) : view === "agents" ? (
+        <Agents coin={pool && { pool: pool.address, symbol: pool.base.symbol }} mine={own} wallet={wallet.account} onBack={() => show("trade")} onPending={review} />
+      ) : board ? (
+        agentId ? (
+          <AgentBox agent={agent} network={agents.network} />
+        ) : (
+          <BoardBox board={agents} cursor={row} onOpen={id => show("board", id)} />
+        )
+      ) : (
+        <div className="-mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-auto pt-3">
+          <div className="grid shrink-0 gap-4 lg:grid-cols-2">
+            <WalletBox pool={pool} mine={mine} refresh={refresh} status={status} />
+            {pool ? (
+              <PoolBox pool={pool} />
+            ) : poolAddress ? (
+              <Box title="Pool">
+                <p className="px-2 py-1 text-muted-foreground">{fetched.error ?? "loading pool…"}</p>
+              </Box>
+            ) : (
+              <EmptyPool act={act} />
+            )}
+          </div>
+          {finder && !pool ? (
+            <MarketsBox
+              list={list}
+              act={act}
+              query={query}
+              onQuery={setQuery}
+              pools={pools}
+              loading={!markets.value && !markets.error}
+              error={markets.error}
+              cursor={cursor}
+              onOpen={p => (setSeed(p), open(p.address))}
+            />
+          ) : panel === "l" ? (
+            <LogsBox logs={logs} right={tabs} />
+          ) : !pool ? (
+            <EmptyTrades act={act} right={tabs} />
+          ) : panel === "c" ? (
+            <ChartBox pool={pool} mine={own} right={tabs} />
+          ) : panel === "o" ? (
+            <TradesBox pool={pool} trades={mine} me={wallet.account} title={`Orders (${mine.length})`} right={tabs} empty={wallet.account ? "no orders from your wallet in this pool yet" : "connect a wallet to see your orders"} />
+          ) : (
+            <TradesBox pool={pool} trades={trades} me={wallet.account} right={tabs} />
+          )}
+        </div>
+      )}
+      {view === "pnl" || view === "agents" ? null : <KeyBar inPool={!!pool} board={board} size={size} sellPct={sellPct} act={act} />}
+      <ShortcutsOverlay open={help} onClose={() => setHelp(false)} />
+      {modal === "settings" ? <SettingsModal size={size} sellPct={sellPct} onSize={setSize} onSellPct={setSellPct} onClose={() => setModal(undefined)} /> : null}
+      {modal === "profile" ? <ProfileModal onClose={() => setModal(undefined)} /> : null}
+      {proposal && !modal ? (
+        <ProposalModal
+          proposal={proposal}
+          pool={pool?.address === proposal.pool ? pool : undefined}
+          error={fetched.error}
+          account={wallet.account}
+          balances={balances}
+          onConnect={() => connect().catch(e => setStatus({ tone: "bad", text: (e as Error).message }))}
+          onClose={clearProposal}
+          onApprove={(p, amount) => trade(p, proposal.side, amount, wallet.account, done, proposal.id)}
+        />
+      ) : null}
+      {modal === "spend" && SpendModal ? (
+        <Suspense fallback={null}>
+          <SpendModal onClose={() => setModal(undefined)} />
+        </Suspense>
+      ) : null}
+      <ThemeMenu open={themes} onClose={() => setThemes(false)} />
+    </main>
+  );
+};

@@ -1,0 +1,35 @@
+import { STRATEGIES } from "./backtest";
+import { isCandle, type CandleSize } from "./candles";
+
+export const AI_PICKS = "AI picks";
+export const CHOICES = [AI_PICKS, ...STRATEGIES.map(s => s.name)];
+
+export const LIMITS = ["0.001", "0.005", "0.01", "0.05", "0.1"];
+
+export type Plan = { on: boolean; strategy: string; candle: CandleSize; max: string };
+export const DEFAULT_PLAN: Plan = { on: true, strategy: AI_PICKS, candle: "1m", max: "0.01" };
+
+export const readPlan = (v: unknown): Plan => {
+  const p = (v ?? {}) as Partial<Plan>;
+  return {
+    on: typeof p.on === "boolean" ? p.on : DEFAULT_PLAN.on,
+    strategy: CHOICES.includes(p.strategy as string) ? p.strategy! : DEFAULT_PLAN.strategy,
+    candle: isCandle(p.candle) ? p.candle : DEFAULT_PLAN.candle,
+    max: LIMITS.includes(p.max as string) ? p.max! : DEFAULT_PLAN.max,
+  };
+};
+
+export const CHECK_IN_PROMPT = "Use trenches to trade on Base for me. First call check_in and say hello, so I see on trenches that we are connected. It gives you my settings, so follow them. Call it again before each new look, because I can change them.";
+export const HELLO_PROMPT = "Call check_in on trenches and say hello.";
+
+export const chatPrompt = ({ strategy, candle, max, wallet }: { strategy: string; candle: string; max: string; wallet?: string }) =>
+  [
+    "Use the trenches MCP to trade on Base for me.",
+    strategy === AI_PICKS ? `Read all four strategies on ${candle} candles and decide which one to trust.` : `Use the ${strategy} strategy on ${candle} candles.`,
+    `You decide how much to trade each time, from how sure you are, the pool's liquidity and what I already hold. Never spend more than ${max} ETH on one buy.`,
+    wallet ? `My wallet is ${wallet}, so check what I hold with get_wallet first.` : "",
+    "Check liquidity and the latest trades. A buy and a sell cost about 1% in fees together, so skip moves smaller than that.",
+    "When you want to buy or sell, give me the propose_trade link with your reason and why you chose that size. If nothing looks good, tell me and do not trade.",
+  ]
+    .filter(Boolean)
+    .join(" ");
