@@ -24,6 +24,7 @@ import { totalUsd, usePortfolio } from "./portfolio";
 import { useTrades, type LedgerTrade } from "./ledger";
 import { ChartBox, priceOf } from "./PriceChart";
 import { ProposalModal, useProposal } from "./Approve";
+import { HederaModal, clearHederaId, hederaIdOf } from "./HederaApprove";
 import { isActive, pendingLink, useConnections, type Pending } from "./connections";
 import { recordTrade } from "./record";
 import { countSince, isEth, type Swap } from "./swaps";
@@ -755,6 +756,7 @@ export const Trade = () => {
   const [poolAddress, setPoolAddress] = useState(() => (new URLSearchParams(location.search).get("token") ? null : (new URLSearchParams(location.search).get("pool")?.toLowerCase() ?? null)));
   const [seed, setSeed] = useState<Pool>();
   const [poolsMenu, setPoolsMenu] = useState(false);
+  const [hederaId, setHederaId] = useState(() => hederaIdOf(location.href));
   useState(() => {
     const m = new URLSearchParams(location.search).get("markets");
     if (m && (LISTS as readonly string[]).includes(m)) localStorage.setItem("trenches.list", m);
@@ -1061,6 +1063,7 @@ export const Trade = () => {
       <ShortcutsOverlay rows={shortcutRows} open={help} onClose={() => setHelp(false)} />
       {modal === "settings" ? <SettingsModal size={size} sellPct={sellPct} onSize={setSize} onSellPct={setSellPct} onClose={() => setModal(undefined)} /> : null}
       {modal === "profile" ? <ProfileModal onClose={() => setModal(undefined)} /> : null}
+      {hederaId && !modal ? <HederaModal id={hederaId} onClose={() => (clearHederaId(), setHederaId(null))} /> : null}
       {proposal && !modal ? (
         <ProposalModal
           proposal={proposal}

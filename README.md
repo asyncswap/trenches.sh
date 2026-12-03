@@ -34,6 +34,27 @@ Every trade goes through the Uniswap Trading API on Base.
 
 Developer feedback: [FEEDBACK.md](FEEDBACK.md).
 
+## Hedera
+
+Chats can also trade on Hedera testnet. The MCP tools `hedera_pools` and
+`propose_hedera_trade` ([worker/mcp.ts](worker/mcp.ts), [worker/hedera.ts](worker/hedera.ts))
+save a proposal. The user approves it in the dashboard
+([src/trade/HederaApprove.tsx](src/trade/HederaApprove.tsx)). The runner
+([agents/hedera-runner.ts](agents/hedera-runner.ts)) picks up approved trades,
+checks the limits in [agents/policy.ts](agents/policy.ts), buys on SaucerSwap with
+the agent's own testnet account ([agents/saucerswap.ts](agents/saucerswap.ts)) and
+writes each decision to a Hedera Consensus Service topic.
+
+Set `HEDERA_OPERATOR_ID`, `HEDERA_OPERATOR_KEY`, `DECISIONS_TOPIC_ID`,
+`RUNNER_TOKEN` and `TRENCHES_URL` in `agents/.env`, set the same `RUNNER_TOKEN`
+for the site, then:
+
+```bash
+bun run agents:hedera
+```
+
+`DRY_RUN=true` quotes and logs without trading.
+
 ## Layout
 
 ```
@@ -60,6 +81,7 @@ Set these in `.env`:
 | `UNISWAP_API_KEY` | Uniswap Trading API |
 | `COINGECKO_API_KEY` | pools, trades and candles |
 | `BASE_RPC_URL` | Base reads (optional) |
+| `RUNNER_TOKEN` | lets the Hedera runner read approved trades |
 
 To test against a Base fork, run `bun run fork` (needs anvil), then
 `bun run dev:fork`. That serves the app on http://localhost:3312.

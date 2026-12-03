@@ -7,6 +7,7 @@ import { FORK_RPC } from "../dev/anvil";
 import { agentsRoute } from "../dev/agents";
 import { permissionRoute } from "../dev/permission";
 import { candles, gecko, uniswap } from "../worker/index";
+import { handleRunner } from "../worker/hedera";
 import { handleMcp } from "../worker/mcp";
 import { localDb } from "../worker/sqlite";
 import { handleBoard, handleMe, handleTrader, handleUsers, indexTopics } from "../worker/store";
@@ -52,6 +53,7 @@ const server = serve({
     "/api/uniswap/*": req => uniswap(req, process.env as never, new URL(req.url).pathname.slice("/api/uniswap".length)),
     "/api/me": req => handleMe(req, store as never, ""),
     "/api/me/*": req => handleMe(req, store as never, new URL(req.url).pathname.slice("/api/me".length)),
+    "/api/runner/*": req => handleRunner(req, { DB: store.DB as never, RUNNER_TOKEN: process.env.RUNNER_TOKEN }, new URL(req.url).pathname.slice("/api/runner".length)),
     "/api/board": () => handleBoard(store as never),
     "/api/users": () => handleUsers(store as never),
     "/api/trader": req => handleTrader(store as never, new URL(req.url).searchParams.get("key") ?? ""),
