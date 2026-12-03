@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { agentFills, agentStats, rank, topicReader, type Entry, type TopicMessage, type HouseAgent, type Owner, type Stats, type Status } from "./board";
 import type { BoardMember } from "../../worker/store";
-import { isActive } from "./connections";
+import { isActive, type Pending } from "./connections";
 import { isCandle } from "./candles";
 import { Calendar, money, MONTHS, toneOf } from "./Calendar";
 import house from "./house-agents.json";
@@ -182,7 +182,7 @@ const MemberRow = ({ m, place, cols, house, picked, onOpen }: { m: Member; place
   </div>
 );
 
-export const BoardBox = ({ board, onOpen }: { board: Board; onOpen: (id: string) => void }) => {
+export const BoardBox = ({ board, onOpen, onPending }: { board: Board; onOpen: (id: string) => void; onPending: (p: Pending) => void }) => {
   const hasHouse = board.rows.length > 0;
   const cols = hasHouse ? HOUSE_COLS : COLS;
   const ownerOf = useOwner();
@@ -245,7 +245,7 @@ export const BoardBox = ({ board, onOpen }: { board: Board; onOpen: (id: string)
         <p className={failed ? "text-bad" : "text-muted-foreground"}>{failed ? `${failed.name} · ${failed.error}` : `House agents are read from Hedera ${board.network}${members?.length ? ", everyone else from their trades on Base" : ""}`}</p>
       ) : null}
       <ProveWallet wallet={wallet} />
-      {opened ? <TraderModal m={opened} onClose={() => setOpenKey(undefined)} /> : null}
+      {opened ? <TraderModal m={opened} onPending={onPending} onClose={() => setOpenKey(undefined)} /> : null}
     </Box>
   );
 };
