@@ -781,7 +781,11 @@ export const Trade = () => {
   }, [sortRaw]);
   const next = <T,>(all: readonly T[], v: T) => all[(all.indexOf(v) + 1) % all.length]!;
   const [cursor, setCursor] = useState(0);
-  const [finder, setFinder] = useState(false);
+  const [finder, setFinder] = useState(() => new URLSearchParams(location.search).has("markets"));
+  useEffect(() => {
+    const m = new URLSearchParams(location.search).get("markets");
+    if (m && (LISTS as readonly string[]).includes(m)) setList(m);
+  }, []);
   const [help, setHelp] = useState(false);
   const [themes, setThemes] = useState(false);
   const [modal, setModal] = useState<"settings" | "spend" | "profile">();
@@ -852,10 +856,18 @@ export const Trade = () => {
       setPoolAddress(params().get("token") ? null : params().get("pool"));
       setView(viewOf(params()));
       setAgentId(params().get("agent"));
+      setFinder(params().has("markets"));
     };
     addEventListener("popstate", onPop);
     return () => removeEventListener("popstate", onPop);
   }, []);
+
+  useEffect(() => {
+    const url = new URL(location.href);
+    if (finder && !tokenAddress && !poolAddress) url.searchParams.set("markets", list);
+    else url.searchParams.delete("markets");
+    if (url.href !== location.href) history.replaceState(history.state, "", url);
+  }, [finder, list, tokenAddress, poolAddress]);
 
   const markets = usePoll(
     async () =>
