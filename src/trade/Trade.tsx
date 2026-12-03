@@ -876,7 +876,7 @@ export const Trade = () => {
         agentId ? (
           <AgentBox agent={agent} network={agents.network} />
         ) : (
-          <BoardBox board={agents} onOpen={id => show("board", id)} onPending={review} />
+          <BoardBox board={agents} onOpen={id => show("board", id)} onCoin={p => (show("trade"), setSeed(p), open(p.address))} onPending={review} />
         )
       ) : (
         <div className="-mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-auto pt-3">

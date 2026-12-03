@@ -218,7 +218,7 @@ const traders = async (db: Db, chain: number) => {
   });
 };
 
-export type TraderTrade = { side: "buy" | "sell"; symbol: string; amount: number; usd: number; ts: number; hash: string; profitUsd: number | null; profitPct: number | null };
+export type TraderTrade = { side: "buy" | "sell"; symbol: string; token: string; amount: number; usd: number; ts: number; hash: string; profitUsd: number | null; profitPct: number | null };
 export type Trader = { holds: { symbol: string; token: string; amount: number; paidUsd: number }[]; trades: TraderTrade[] };
 const SHOWN_TRADES = 100;
 
@@ -237,6 +237,7 @@ export const traderDetail = async (db: Db, chain: number, key: string): Promise<
           return {
             side: s.side,
             symbol: s.symbol,
+            token: trade.token,
             amount: Number(formatUnits(BigInt(s.tokens), s.decimals)),
             usd: Number(formatEther(BigInt(trade.eth))) * trade.ethUsd,
             ts: trade.ts,

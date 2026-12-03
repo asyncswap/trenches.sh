@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { costOfEth, fromEthSide, isEthPool, paysEth, tradedCoin } from "./ethPool";
+import { bestPool, costOfEth, fromEthSide, isEthPool, paysEth, tradedCoin } from "./ethPool";
 import type { Pool } from "./market";
 
 const WETH = { address: "0x4200000000000000000000000000000000000006", symbol: "WETH", name: "Wrapped Ether", decimals: 18 };
@@ -24,4 +24,11 @@ test("an ETH size is priced in the other coin", () => {
 test("a USDC buy reads as an ETH sell", () => {
   const t = { account: "0xa", side: "buy" as const, token: USDC.address, symbol: "USDC", decimals: 6, tokens: "1600000", eth: "1000000000000000", gas: "0", ethUsd: 1_600, ts: 1, hash: "0xb" };
   expect(fromEthSide(t)).toMatchObject({ side: "sell", symbol: "ETH", decimals: 18, tokens: "1000000000000000", eth: "1000000000000000" });
+});
+
+test("a coin opens its busiest pool, and USDC opens an ETH pool", () => {
+  const pools = [{ ...coin, volume24: 1 }, { ...coin, volume24: 9 }, { ...eth, volume24: 99 }];
+  expect(bestPool(pools, XDP.address.toUpperCase().replace("0X", "0x"))).toBe(pools[1]!);
+  expect(bestPool(pools, USDC.address)).toBe(pools[2]!);
+  expect(bestPool(pools, WETH.address)).toBeUndefined();
 });

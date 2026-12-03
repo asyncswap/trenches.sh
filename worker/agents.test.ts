@@ -230,7 +230,7 @@ test("a leaderboard row opens to its trades and coins, without the user id", asy
   const mine = await open(rows.find(r => r.agent)!.key);
   expect(mine.holds).toEqual([{ symbol: "ABC", token: TOKEN, amount: 0.5, paidUsd: 1000 }]);
   expect(mine.trades).toMatchObject([
-    { side: "sell", symbol: "ABC", amount: 0.5, usd: 1200 },
+    { side: "sell", symbol: "ABC", token: TOKEN, amount: 0.5, usd: 1200 },
     { side: "buy", profitUsd: null },
   ]);
   expect(mine.trades[0]!.profitUsd).toBeCloseTo(200);

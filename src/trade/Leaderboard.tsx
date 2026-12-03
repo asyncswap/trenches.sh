@@ -6,7 +6,7 @@ import { isCandle } from "./candles";
 import { Calendar, money, MONTHS, toneOf } from "./Calendar";
 import house from "./house-agents.json";
 import { inMonth, summarise } from "./ledger";
-import { ago } from "./market";
+import { ago, type Pool } from "./market";
 import { ProveWallet } from "./ProveWallet";
 import { StrategyBox } from "./Strategies";
 import { TraderModal } from "./TraderModal";
@@ -182,7 +182,7 @@ const MemberRow = ({ m, place, cols, house, picked, onOpen }: { m: Member; place
   </div>
 );
 
-export const BoardBox = ({ board, onOpen, onPending }: { board: Board; onOpen: (id: string) => void; onPending: (p: Pending) => void }) => {
+export const BoardBox = ({ board, onOpen, onCoin, onPending }: { board: Board; onCoin: (p: Pool) => void; onOpen: (id: string) => void; onPending: (p: Pending) => void }) => {
   const hasHouse = board.rows.length > 0;
   const cols = hasHouse ? HOUSE_COLS : COLS;
   const ownerOf = useOwner();
@@ -245,7 +245,7 @@ export const BoardBox = ({ board, onOpen, onPending }: { board: Board; onOpen: (
         <p className={failed ? "text-bad" : "text-muted-foreground"}>{failed ? `${failed.name} · ${failed.error}` : `House agents are read from Hedera ${board.network}${members?.length ? ", everyone else from their trades on Base" : ""}`}</p>
       ) : null}
       <ProveWallet wallet={wallet} />
-      {opened ? <TraderModal m={opened} onPending={onPending} onClose={() => setOpenKey(undefined)} /> : null}
+      {opened ? <TraderModal m={opened} onCoin={onCoin} onPending={onPending} onClose={() => setOpenKey(undefined)} /> : null}
     </Box>
   );
 };
