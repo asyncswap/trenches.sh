@@ -1,7 +1,7 @@
 import { PrivyProvider, useCreateWallet, useLogout, usePrivy, useWallets } from "@privy-io/react-auth";
 import { useEffect, type ReactNode } from "react";
 import type { Address, EIP1193Provider } from "viem";
-import { base } from "viem/chains";
+import { base, hederaTestnet } from "viem/chains";
 import { FORK, setPrivy, setProfile, setWallet } from "./wallet";
 
 const APP_ID = (() => {
@@ -54,7 +54,7 @@ export const WalletProvider = ({ children }: { children: ReactNode }) =>
       appId={APP_ID}
       config={{
         defaultChain: base,
-        supportedChains: [base],
+        supportedChains: [base, hederaTestnet],
         loginMethods: ["wallet", "email", "twitter"],
         appearance: { theme: document.documentElement.classList.contains("dark") ? "dark" : "light", walletChainType: "ethereum-only" },
         embeddedWallets: { ethereum: { createOnLogin: "users-without-wallets" } },

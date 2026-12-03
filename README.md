@@ -36,6 +36,14 @@ Developer feedback: [FEEDBACK.md](FEEDBACK.md).
 
 ## Hedera
 
+Press `C` and pick Hedera testnet. The same login works: the Privy wallet is
+also a Hedera address. On first visit the runner sends it 10 testnet HBAR, which
+opens its Hedera account ([worker/hedera-starter.ts](worker/hedera-starter.ts)).
+`b`, `s` and `x` then trade on SaucerSwap v2 from that wallet through the Hedera
+JSON-RPC relay ([src/trade/hederaSwap.ts](src/trade/hederaSwap.ts)). Markets,
+the pool box, trades and the chart read SaucerSwap and the mirror node through
+[worker/hedera-market.ts](worker/hedera-market.ts).
+
 Chats can also trade on Hedera testnet. The MCP tools `hedera_pools` and
 `propose_hedera_trade` ([worker/mcp.ts](worker/mcp.ts), [worker/hedera.ts](worker/hedera.ts))
 save a proposal. The user approves it in the dashboard
@@ -81,7 +89,8 @@ Set these in `.env`:
 | `UNISWAP_API_KEY` | Uniswap Trading API |
 | `COINGECKO_API_KEY` | pools, trades and candles |
 | `BASE_RPC_URL` | Base reads (optional) |
-| `RUNNER_TOKEN` | lets the Hedera runner read approved trades |
+| `RUNNER_TOKEN` | lets the Hedera runner read approved trades and starter HBAR requests |
+| `HEDERA_AGENT_ID` | the agent's Hedera account, shown for chat trades |
 
 To test against a Base fork, run `bun run fork` (needs anvil), then
 `bun run dev:fork`. That serves the app on http://localhost:3312.

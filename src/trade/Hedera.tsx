@@ -1,19 +1,10 @@
-import type { ReactNode } from "react";
-import type { HederaAccount, HederaTrade } from "../../worker/hedera";
+import { useEffect, useState } from "react";
+import type { HederaAccount } from "../../worker/hedera";
 import { meApi } from "./sync";
 import { Box, Field, usePoll } from "./ui";
 
-const MAX = 25;
-const hbar = (n: number) => `${n.toLocaleString(undefined, { maximumFractionDigits: 0 })} HBAR`;
 
 const HASHSCAN = "https://hashscan.io/testnet";
-const loadTrades = () => meApi<HederaTrade[]>("/hedera").catch(() => [] as HederaTrade[]);
-
-export const useHederaTrades = () => usePoll(loadTrades, [], 10_000);
-
-export const sellHederaNow = (tokenId: string, pct: number) => meApi<{ id: string }>("/hedera/sell", { method: "POST", body: JSON.stringify({ tokenId, pct }) });
-
-export const buyHederaNow = (tokenId: string, hbar: number) => meApi<{ id: string }>("/hedera/buy", { method: "POST", body: JSON.stringify({ tokenId, hbar }) });
 
 const loadAccount = async (wallet?: string) => {
   const res = await fetch(`/api/hedera/account${wallet ? `?id=${wallet}` : ""}`);
@@ -29,13 +20,51 @@ export type HeldToken = { tokenId: string; symbol: string; decimals: number; pri
 
 export const useHederaAccount = (on: boolean, wallet: string | undefined, refresh: unknown) => usePoll(() => (on ? loadAccount(wallet) : Promise.resolve(undefined)), [on, wallet, refresh], 15_000);
 
-export const HederaWallet = ({ pool, trades, status, acct }: { pool?: HeldToken; trades: HederaTrade[]; status?: string; acct: { value?: HederaAccount; error?: string } }) => {
+type StarterState = { status: string | null; txId: string | null; error: string | null; hbar: number } | null;
+
+const useStarter = (missing: boolean, wallet: string | undefined) => {
+  const [starter, setStarter] = useState<StarterState>();
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    if (!missing || !wallet) return;
+    let stopped = false;
+    const ask = () =>
+      meApi<StarterState>("/hedera/starter", { method: "POST", body: JSON.stringify({ address: wallet }) })
+        .then(s => !stopped && (setStarter(s), setError(undefined)))
+        .catch(e => !stopped && setError((e as Error).message));
+    ask();
+    const id = setInterval(() => meApi<StarterState>("/hedera/starter").then(s => !stopped && setStarter(s)).catch(() => {}), 4_000);
+    return () => {
+      stopped = true;
+      clearInterval(id);
+    };
+  }, [missing, wallet]);
+  return { starter, error };
+};
+
+const Faucet = () => (
+  <a href="https://portal.hedera.com/faucet" target="_blank" rel="noreferrer" className="text-sky-400 hover:underline">
+    faucet
+  </a>
+);
+
+export const HederaWallet = ({ pool, status, acct, wallet }: { pool?: HeldToken; status?: string; acct: { value?: HederaAccount; error?: string }; wallet?: string }) => {
   const a = acct.value;
+  const missing = !!a?.missing;
+  const { starter, error } = useStarter(missing, wallet);
   const held = pool && a ? a.tokens.find(t => t.tokenId === pool.tokenId) : undefined;
   const amount = held && pool ? Number(held.balance) / 10 ** pool.decimals : 0;
   const hbarUsd = a ? a.hbar * a.hbarUsd : 0;
   const tokenUsd = pool ? amount * pool.priceUsd : 0;
-  const done = trades.filter(t => t.status === "done");
+  const setup = !missing
+    ? undefined
+    : error
+      ? <span><span className="text-bad">{error}</span> <span className="text-muted-foreground">or use the</span> <Faucet /></span>
+      : starter?.status === "failed"
+        ? <span><span className="text-bad">Could not send starter HBAR.</span> <span className="text-muted-foreground">Reload to try again, or use the</span> <Faucet /></span>
+        : starter?.status === "sent"
+          ? <span className="text-muted-foreground">Sent {starter.hbar} HBAR, your Hedera account is opening…</span>
+          : <span className="text-muted-foreground">Opening your Hedera account, sending {starter?.hbar ?? 10} testnet HBAR…</span>;
   return (
     <Box title={<span>[W] Wallet</span>} right={<span><span className="text-muted-foreground">Portfolio</span> {dollars(hbarUsd + tokenUsd)}</span>}>
       <Field label="Account" fade>
@@ -44,15 +73,12 @@ export const HederaWallet = ({ pool, trades, status, acct }: { pool?: HeldToken;
             {a.account}
             {a.evm ? <span className="ml-3 text-muted-foreground">{a.evm}</span> : null}
           </a>
-        ) : a?.missing ? (
-          <span>
-            {a.evm} <span className="text-muted-foreground">not on Hedera testnet yet, send it HBAR from </span>
-            <a href="https://portal.hedera.com/faucet" target="_blank" rel="noreferrer" className="text-sky-400 hover:underline">the faucet</a>
-          </span>
+        ) : missing ? (
+          <span>{a?.evm}</span>
         ) : acct.error ? (
           <span className="text-bad">{acct.error}</span>
         ) : a ? (
-          <span className="text-muted-foreground">log in to see your wallet on Hedera</span>
+          <span className="text-muted-foreground">log in to trade on Hedera</span>
         ) : (
           <span className="text-muted-foreground italic">loading</span>
         )}
@@ -60,40 +86,13 @@ export const HederaWallet = ({ pool, trades, status, acct }: { pool?: HeldToken;
       <div className="grid gap-x-6 sm:grid-cols-2">
         <div className="grid grid-cols-[7.5rem_1fr_auto] gap-2"><span className="text-brand">HBAR</span><span className="text-right">{a ? amountText(a.hbar) : "-"}</span><span className="text-muted-foreground">{dollars(hbarUsd)}</span></div>
         {pool ? <div className="grid grid-cols-[7.5rem_1fr_auto] gap-2"><span className="text-brand">{pool.symbol}</span><span className="text-right">{amountText(amount)}</span><span className="text-muted-foreground">{dollars(tokenUsd)}</span></div> : <span />}
-        <div className="grid grid-cols-[7.5rem_1fr_auto] gap-2"><span className="text-brand">Trades</span><span className="text-right">{done.length}</span><span className="text-muted-foreground">of {trades.length}</span></div>
-        <div className="grid grid-cols-[7.5rem_1fr_auto] gap-2"><span className="text-brand">Spent</span><span className="text-right">{hbar(done.reduce((n, t) => n + t.hbar, 0))}</span><span /></div>
       </div>
-      <Field label="Status" fade>{status ?? "Ready."}</Field>
-    </Box>
-  );
-};
-
-const when = (at: number) => new Date(at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-const state = (t: HederaTrade) => t.status ?? (t.answer === "rejected" ? "rejected" : t.answer === "approved" ? "running" : "waiting");
-
-export const HederaTrades = ({ trades, title, empty, right }: { trades: HederaTrade[]; title: string; empty: string; right?: ReactNode }) => {
-  const rows = "grid grid-cols-[9rem_6rem_7rem_6rem_minmax(0,1fr)] gap-3";
-  return (
-    <Box title={`${title} (${trades.length})`} right={right} className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-auto tabular-nums">
-        {trades.length === 0 ? <p className="pt-4 text-center text-muted-foreground italic">{empty}</p> : (
-          <div className="min-w-[640px]">
-            <div className={`${rows} sticky top-0 bg-background text-sky-400`}><span>time</span><span>token</span><span>spent</span><span>status</span><span>by</span></div>
-            {trades.map(t => (
-              <div key={t.id} className={rows}>
-                <span className="text-muted-foreground">{when(t.at)}</span>
-                <span>{t.symbol}</span>
-                <span>{hbar(t.hbar)}</span>
-                <span className={state(t) === "done" ? "text-good" : state(t) === "failed" || state(t) === "rejected" ? "text-bad" : "text-muted-foreground"}>
-                  {t.txId ? <a href={`${HASHSCAN}/transaction/${t.txId}`} target="_blank" rel="noreferrer" className="hover:underline">{state(t)}</a> : state(t)}
-                </span>
-                <span className="fade-x overflow-hidden whitespace-nowrap text-muted-foreground">{t.app}{t.reason ? `: ${t.reason}` : ""}</span>
-              </div>
-            ))}
-          </div>
-        )}
+      <div className="grid grid-cols-[7.5rem_1fr] gap-2">
+        <span className="text-brand">Status</span>
+        <span className="min-w-0">{setup ?? status ?? "Ready."}</span>
       </div>
     </Box>
   );
 };
+
 

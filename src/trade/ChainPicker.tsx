@@ -7,7 +7,7 @@ export type Chain = "base" | "hedera";
 
 const CHAINS: { id: Chain; name: string; dex: string; logo?: string }[] = [
   { id: "base", name: "Base", dex: "Uniswap", logo: baseLogo },
-  { id: "hedera", name: "Hedera Testnet", dex: "SaucerSwap", logo: hederaLogo },
+  { id: "hedera", name: "Hedera testnet", dex: "SaucerSwap", logo: hederaLogo },
 ];
 
 export const chainName = (id: Chain) => CHAINS.find(c => c.id === id)!.name;

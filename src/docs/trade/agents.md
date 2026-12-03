@@ -80,8 +80,11 @@ account makes the trade, up to 25 HBAR, and writes your chat's reason to a
 Hedera topic. The window shows the result and a HashScan link.
 
 Press `C`, or click the chain in the top right, to open Select chain. Pick
-Hedera Testnet with the arrows and `enter`. Markets then lists SaucerSwap pools. Click one, or press `b`,
-to buy it with HBAR through the same agent account. Press `C` and pick Base to go back.
+Hedera testnet with the arrows and `enter`. You stay logged in: your wallet is
+also your Hedera account. The first time, trenches sends it 10 testnet HBAR to
+open it. Markets then lists SaucerSwap pools, and `b`, `s` and `x` buy and sell
+from your own wallet, like on Base. `[` and `]` change how much HBAR a buy
+spends. Press `C` and pick Base to go back.
 
 ## Following along
 
