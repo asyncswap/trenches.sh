@@ -131,6 +131,8 @@ const result = await Bun.build({
   sourcemap: "linked",
   define: {
     "process.env.NODE_ENV": JSON.stringify("production"),
+    "process.env.BUN_PUBLIC_PRIVY_APP_ID": JSON.stringify(process.env.BUN_PUBLIC_PRIVY_APP_ID ?? ""),
+    "process.env.TRENCHES_COMMIT": JSON.stringify(Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"]).stdout.toString().trim() || "dev"),
   },
   ...cliConfig,
 });

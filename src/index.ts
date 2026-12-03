@@ -1,6 +1,10 @@
 import { serve } from "bun";
 import index from "./index.html";
 import legal from "./legal.html";
+import desk from "./desk.html";
+import trade from "./trade.html";
+import { gecko, uniswap } from "../worker/index";
+import { handleMcp } from "../worker/mcp";
 
 const server = serve({
   routes: {
@@ -26,6 +30,20 @@ const server = serve({
       headers: { "content-type": "text/plain; charset=utf-8" },
     }),
 
+    "/desk": desk,
+    "/trade": trade,
+    "/api/dev/permission": {
+      async POST(req) {
+        await Bun.write("agents/house/permission.json", await req.text());
+        return Response.json({ saved: "agents/house/permission.json" });
+      },
+    },
+    "/api/uniswap/*": req => uniswap(req, process.env as never, new URL(req.url).pathname.slice("/api/uniswap".length)),
+    "/mcp": req => handleMcp(req, process.env as never),
+    "/api/market/*": req => {
+      const url = new URL(req.url);
+      return gecko(req, url.pathname.slice("/api/market".length), url.search);
+    },
     "/config": legal,
     "/support": legal,
     "/terms": legal,
