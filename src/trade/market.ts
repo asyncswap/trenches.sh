@@ -7,6 +7,7 @@ export type Pool = {
   base: TokenInfo;
   quote: TokenInfo;
   priceUsd: number;
+  quoteUsd: number;
   change: Record<Frame, number>;
   volume: Record<Frame, number>;
   txns: Record<Frame, { buys: number; sells: number; buyers: number; sellers: number }>;
@@ -74,6 +75,7 @@ const toPools = (body: ListBody): Pool[] => {
         base: token(included, r.relationships?.base_token?.data.id),
         quote: token(included, r.relationships?.quote_token?.data.id),
         priceUsd: num(a.base_token_price_usd),
+        quoteUsd: num(a.quote_token_price_usd),
         change: per(f => num(a.price_change_percentage?.[f])),
         volume: per(f => num(a.volume_usd?.[f])),
         txns: per(f => ({
@@ -142,6 +144,15 @@ export const poolTrades = async (address: string, baseAddress: string): Promise<
   });
 };
 
+export const tokenPrices = async (addresses: string[]) => {
+  const prices: Record<string, number> = {};
+  for (let i = 0; i < addresses.length; i += 30) {
+    const { data } = await api<{ data: { attributes: { token_prices: Record<string, string | null> } } }>(`/simple/networks/base/token_price/${addresses.slice(i, i + 30).join(",")}`);
+    for (const [address, price] of Object.entries(data.attributes.token_prices)) prices[address.toLowerCase()] = num(price);
+  }
+  return prices;
+};
+
 export const usd = (n: number) => {
   if (!n) return "$0";
   if (n >= 1e9) return `$${(n / 1e9).toFixed(2)}B`;
@@ -150,6 +161,8 @@ export const usd = (n: number) => {
   if (n >= 1) return `$${n.toFixed(2)}`;
   return `$${n.toPrecision(3)}`;
 };
+
+export const priceText = (n: number) => (n >= 1e3 && n < 1e6 ? `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : usd(n));
 
 export const ago = (iso: string) => {
   const s = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));

@@ -1,21 +1,26 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSync } from "./useSync";
-import { formatEther, formatUnits, parseEther, type Address } from "viem";
+import { erc20Abi, formatEther, formatUnits, parseEther, type Address } from "viem";
 import pkg from "../../package.json";
 import baseLogo from "../assets/chains/base.svg";
 import { ShortcutsOverlay, ThemeMenu } from "../components/shell";
-import { ago, newPools, poolByAddress, poolTrades, searchPools, trendingPools, usd, type Pool, type Trade as Fill } from "./market";
+import { ago, newPools, poolByAddress, poolTrades, searchPools, priceText, trendingPools, usd, type Pool, type Trade as Fill } from "./market";
 import { ethPriceUsd } from "./ethPrice";
 import { NATIVE, execute, getQuote } from "./swap";
 import { Agents } from "./Agents";
 import { AgentBox, BoardBox, useBoard } from "./Leaderboard";
 import { LogsBox, mergeLogs, type LogLine, type Status } from "./Logs";
+import { costOfEth, fromEthSide, isEthPool, paysEth, tradedCoin } from "./ethPool";
+import { useLive } from "./live";
 import { Pnl } from "./Pnl";
+import { totalUsd, usePortfolio } from "./portfolio";
 import { useTrades, type LedgerTrade } from "./ledger";
 import { ChartBox, priceOf } from "./PriceChart";
 import { ProposalModal, useProposal } from "./Approve";
 import { isActive, pendingLink, useConnections, type Pending } from "./connections";
 import { recordTrade } from "./record";
+import { countSince, isEth, type Swap } from "./swaps";
+import { Trader } from "./Trader";
 import { Action, Avatar, Box, Field, INPUT, Key, Modal, num, pct, short, tone, useKeys, usePoll, useStored } from "./ui";
 import { FORK, connect, disconnect, openLogin, logout, publicClient, useBalances, useWallet } from "./wallet";
 
@@ -54,18 +59,27 @@ const version = (dex: string) => dex.match(/v\d/)?.[0] ?? "";
 
 const trade = async (pool: Pool, side: "buy" | "sell", amount: bigint, account: Address | undefined, onDone?: () => void, proposal?: string) => {
   if (!account) return connect().catch(e => pushStatus({ tone: "bad", text: (e as Error).message }));
+  const coin = tradedCoin(pool);
+  if (isEth(coin)) return pushStatus({ tone: "bad", text: "Both sides of this pool are ETH" });
+  if (isEthPool(pool) && proposal) return pushStatus({ tone: "bad", text: "Agents cannot trade ETH pools yet" });
   if (amount <= 0n) return pushStatus({ tone: "bad", text: `Nothing to ${side}` });
-  const label = `${side} ${pool.base.symbol}`;
+  const eth = paysEth(pool, side);
+  const name = isEthPool(pool) ? "ETH" : pool.base.symbol;
+  const label = `${side} ${name}`;
   try {
     pushStatus({ tone: "info", text: `${label} · quoting` });
-    const [tokenIn, tokenOut] = side === "buy" ? [NATIVE, pool.base.address] : [pool.base.address, NATIVE];
+    if (!eth && account) {
+      const held = await publicClient.readContract({ address: coin.address as Address, abi: erc20Abi, functionName: "balanceOf", args: [account] });
+      if (held < amount) throw new Error(`needs ${num(Number(formatUnits(amount, coin.decimals)), 4)} ${coin.symbol}, you have ${num(Number(formatUnits(held, coin.decimals)), 4)}`);
+    }
+    const [tokenIn, tokenOut] = eth ? [NATIVE, coin.address] : [coin.address, NATIVE];
     const q = await getQuote(tokenIn, tokenOut, amount, account);
-    const out = Number(formatUnits(BigInt(q.quote.output.amount), side === "buy" ? pool.base.decimals : 18));
-    pushStatus({ tone: "info", text: `${label} · ${num(out)} ${side === "buy" ? pool.base.symbol : "ETH"}` });
+    const out = Number(formatUnits(BigInt(q.quote.output.amount), eth ? coin.decimals : 18));
+    pushStatus({ tone: "info", text: `${label} · ${num(out)} ${eth ? coin.symbol : "ETH"}` });
     const hash = await execute(q, account, step => pushStatus({ tone: "info", text: `${label} · ${step}` }));
-    pushStatus({ tone: "good", text: `${side === "buy" ? "bought" : "sold"} ${pool.base.symbol}`, hash });
-    const result = { hash, eth: side === "buy" ? Number(formatEther(amount)) : out };
-    recordTrade(pool, side, account, hash, proposal).catch(e => pushStatus({ tone: "bad", text: `${label} went through, but PnL missed it · ${(e as Error).message.slice(0, 100)}`, hash }));
+    pushStatus({ tone: "good", text: `${side === "buy" ? "bought" : "sold"} ${name}`, hash });
+    const result = { hash, eth: eth ? Number(formatEther(amount)) : out };
+    recordTrade(coin, eth ? "buy" : "sell", account, hash, proposal).catch(e => pushStatus({ tone: "bad", text: `${label} went through, but PnL missed it · ${(e as Error).message.slice(0, 100)}`, hash }));
     onDone?.();
     return result;
   } catch (e) {
@@ -138,7 +152,7 @@ const Header = ({ onHelp, onProfile, onPending, view, act }: { onHelp: () => voi
   return (
     <Box
       title={
-        <span className={`fade-x flex min-w-0 items-center gap-4 overflow-x-auto whitespace-nowrap pr-8 ${profile ? "max-sm:mr-28" : "max-sm:mr-16"}`}>
+        <span className={`fade-x flex min-w-0 items-center gap-4 overflow-x-auto whitespace-nowrap max-[52.5rem]:pr-8 min-[52.5rem]:mask-none! ${profile ? "max-[52.5rem]:mr-28" : "max-[52.5rem]:mr-16"}`}>
           <Key k="?" onClick={onHelp}>
             Trenches Bot
           </Key>
@@ -201,107 +215,193 @@ const Header = ({ onHelp, onProfile, onPending, view, act }: { onHelp: () => voi
   );
 };
 
+const amount = (n: number) => n.toLocaleString("en-US", { maximumSignificantDigits: 4, notation: n >= 1e5 ? "compact" : "standard" });
+
+const Stats = ({ children }: { children: ReactNode }) => (
+  <div className="@container">
+    <div className="grid grid-cols-2 gap-x-5 @xl:grid-cols-3">{children}</div>
+  </div>
+);
+
+const Stat = ({ label, className = "", order = "", children }: { label: string; className?: string; order?: string; children: ReactNode }) => (
+  <div className={`flex min-w-0 justify-between gap-2 whitespace-nowrap @xl:justify-start ${order}`}>
+    <span className="max-w-20 shrink-0 overflow-hidden text-brand @xl:min-w-16 @3xl:min-w-20">{label}</span>
+    <span className={`min-w-0 overflow-hidden tabular-nums ${className}`}>{children}</span>
+  </div>
+);
+
+const Balance = ({ label, held, worth }: { label: string; held?: number; worth?: number }) => (
+  <Stat label={label} className="flex h-6 flex-wrap gap-x-2 @max-xl:justify-end">
+    <span>{held === undefined ? "—" : amount(held)}</span>
+    {held === undefined || worth === undefined ? null : <span className="text-muted-foreground">{usd(worth)}</span>}
+  </Stat>
+);
+
+const StatRow = ({ label, className = "", children }: { label: string; className?: string; children: ReactNode }) => (
+  <div className="col-span-full flex min-w-0 gap-2 whitespace-nowrap">
+    <span className="w-20 shrink-0 text-brand @xl:w-16 @3xl:w-20">{label}</span>
+    <span className={`min-w-0 flex-1 overflow-hidden fade-x ${className}`}>{children}</span>
+  </div>
+);
+
+const copyAddress = (address: string) =>
+  navigator.clipboard.writeText(address).then(
+    () => pushStatus({ tone: "good", text: "Address copied." }),
+    () => pushStatus({ tone: "bad", text: "Could not copy the address." }),
+  );
+
 const WalletBox = ({ pool, mine, refresh, status }: { pool?: Pool; mine: Fill[]; refresh: number; status?: Status }) => {
   const wallet = useWallet();
-  const balances = useBalances(wallet.account, pool?.base.address, refresh);
+  const { account } = wallet;
+  const quote = pool && !(isEth(pool.quote) && pool.quote.symbol.toUpperCase() === "ETH") ? pool.quote : undefined;
+  const balances = useBalances(account, pool?.base.address, refresh, quote?.address);
   const token = balances && pool ? Number(formatUnits(balances.token, pool.base.decimals)) : 0;
   const bought = mine.filter(t => t.kind === "buy").reduce((s, t) => s + t.usd, 0);
   const sold = mine.filter(t => t.kind === "sell").reduce((s, t) => s + t.usd, 0);
   const value = pool ? token * pool.priceUsd : 0;
+  const other = balances && quote ? Number(formatUnits(balances.quote, quote.decimals)) : 0;
+  const otherUsd = pool ? other * pool.quoteUsd : 0;
   const eth = balances ? Number(formatUnits(balances.eth, 18)) : 0;
   const price = usePoll(() => ethPriceUsd(publicClient), [], 30_000).value;
-  const pnl = sold + value - bought;
+  const net = mine.reduce((s, t) => s + (t.kind === "buy" ? t.baseAmount : -t.baseAmount), 0);
+  const pnl = sold + (pool && isEthPool(pool) ? net * pool.priceUsd : value) - bought;
+  const holdings = usePortfolio(account, pool ? [pool.base.address, pool.quote.address] : [], refresh);
+  const worth = holdings && totalUsd(holdings, pool ? { [pool.base.address]: pool.priceUsd } : {});
+  const open = () => connect().catch(e => pushStatus({ tone: "bad", text: (e as Error).message }));
   return (
-    <Box title={<Key k="W" onClick={() => (wallet.account ? disconnect() : connect().catch(e => pushStatus({ tone: "bad", text: (e as Error).message })))}>Wallet</Key>}>
-      {wallet.account ? (
-        <>
-          <Field label="Account" className="text-sky-400" fade>
-            {wallet.account}
-          </Field>
-          <Field label="ETH">
-            {balances ? num(eth) : "…"}
-            {balances && price ? <span className="ml-3 text-muted-foreground">{usd(eth * price)}</span> : null}
-          </Field>
-          {pool ? (
-            <>
-              <Field label={pool.base.symbol}>
-                {balances ? num(token) : "…"}
-                {balances ? <span className="ml-3 text-muted-foreground">{usd(value)}</span> : null}
-              </Field>
-              <Field label="Value">{balances && price ? usd(eth * price + value) : "…"}</Field>
-              <Field label="Bought">{usd(bought)}</Field>
-              <Field label="Sold">{usd(sold)}</Field>
-              <Field label="PnL" className={tone(pnl)}>
-                {mine.length ? `${pnl >= 0 ? "+" : "-"}${usd(Math.abs(pnl))}` : "—"}
-              </Field>
-              <Field label="Activity">{mine.length} {mine.length === 1 ? "trade" : "trades"} in this pool</Field>
-            </>
-          ) : null}
-        </>
-      ) : (
-        <div className="px-2 py-1">
-          <p>No account</p>
-          <p className="mt-4 text-sky-400">
-            <Key k="W" onClick={() => connect().catch(e => pushStatus({ tone: "bad", text: (e as Error).message }))} color="text-sky-400">
+    <Box
+      title={<Key k="W" onClick={() => (account ? disconnect() : open())}>Wallet</Key>}
+      right={worth === undefined ? null : <span title="ETH, WETH, USDC and the coins you trade here" className="whitespace-nowrap tabular-nums"><span className="text-muted-foreground max-sm:hidden">Portfolio </span>{priceText(worth)}</span>}
+    >
+      <Stats>
+        {account ? (
+          <>
+            <StatRow label="Account">
+              <button type="button" onClick={() => copyAddress(account)} title="Copy address" className="text-sky-400 hover:text-foreground">
+                {account}
+              </button>
+            </StatRow>
+            <Balance label="ETH" held={balances ? eth : undefined} worth={price ? eth * price : undefined} />
+            {pool ? <Balance label={pool.base.symbol} held={balances ? token : undefined} worth={value} /> : null}
+            {quote ? <Balance label={quote.symbol} held={balances ? other : undefined} worth={otherUsd} /> : null}
+            {pool && mine.length ? (
+              <>
+                <Stat label="PnL" className={tone(pnl)}>{`${pnl >= 0 ? "+" : "-"}${usd(Math.abs(pnl))}`}</Stat>
+                <Stat label="Bought">{usd(bought)}</Stat>
+                <Stat label="Sold">{usd(sold)}</Stat>
+              </>
+            ) : null}
+          </>
+        ) : (
+          <div className="col-span-full text-sky-400">
+            <Key k="W" onClick={open} color="text-sky-400">
               connect a wallet
             </Key>
-          </p>
-        </div>
-      )}
-      <Field label="Status" fade className={status?.tone === "bad" ? "text-bad" : status?.tone === "good" ? "text-good" : ""}>
-        <span role="status">{status?.text ?? "Ready."}</span>
-        {status?.hash ? (
-          <a href={`https://basescan.org/tx/${status.hash}`} target="_blank" rel="noreferrer" className="ml-2 text-sky-400 underline">
-            basescan
-          </a>
-        ) : null}
-      </Field>
+          </div>
+        )}
+        <StatRow label="Status" className={status?.tone === "bad" ? "text-bad" : status?.tone === "good" ? "text-good" : ""}>
+          <span role="status">{status?.text ?? "Ready."}</span>
+          {status?.hash ? (
+            <a href={`https://basescan.org/tx/${status.hash}`} target="_blank" rel="noreferrer" className="ml-2 text-sky-400 underline">
+              basescan
+            </a>
+          ) : null}
+        </StatRow>
+      </Stats>
     </Box>
   );
 };
 
-const PoolBox = ({ pool }: { pool: Pool }) => (
-  <Box title={<Key k="p">Pool</Key>}>
-    <Field label="Protocol" className="text-brand" fade>
-      Uniswap {version(pool.dex).toUpperCase()} {pool.base.symbol}/{pool.quote.symbol}
-    </Field>
-    <Field label="Coin" fade>{pool.base.name}</Field>
-    <Field label="Token" fade>{pool.base.address}</Field>
-    <Field label="Pool" fade>{pool.address}</Field>
-    <Field label="Price">{usd(pool.priceUsd)}</Field>
-    <Field label="Mkt Cap">{usd(pool.marketCap)}</Field>
-    <Field label="Liquidity">{usd(pool.liquidity)}</Field>
-    <Field label="Vol 24h">{usd(pool.volume24)}</Field>
-    <Field label="Change">
-      {(["m5", "h1", "h6", "h24"] as const).map(f => (
-        <span key={f} className="mr-4">
-          <span className="text-muted-foreground">{f.slice(1) + f[0]} </span>
-          <span className={tone(pool.change[f])}>{pct(pool.change[f])}</span>
+type Count = { buys: number; sells: number };
+type Counts = { "1m"?: Count; "15m"?: Count };
+const PERIODS = ["1m", "5m", "15m", "1h"] as const;
+
+const Txns = ({ pool, counts }: { pool: Pool; counts: Counts }) => {
+  const [saved, setSpan] = useStored("trenches.txns", "5m");
+  const span = PERIODS.find(p => p === saved) ?? "5m";
+  const shown = { ...counts, "5m": pool.txns.m5, "1h": pool.txns.h1 }[span];
+  return (
+    <>
+      <Stat label="Txns" order="@max-xl:order-1">
+        {shown ? (
+          <>
+            <span title="Buys" className="text-good">
+              {shown.buys.toLocaleString("en-US")}
+              <span className="hidden @3xl:inline"> buys</span>
+            </span>
+            <span className="text-muted-foreground"> / </span>
+            <span title="Sells" className="text-bad">
+              {shown.sells.toLocaleString("en-US")}
+              <span className="hidden @3xl:inline"> sells</span>
+            </span>
+          </>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        )}
+      </Stat>
+      <Stat label="Period" order="@max-xl:order-1" className="flex gap-1 @xl:gap-2 @3xl:gap-3">
+        {PERIODS.map(s => (
+          <button key={s} type="button" aria-pressed={s === span} onClick={() => setSpan(s)} className={s === span ? "text-foreground underline underline-offset-4" : "text-muted-foreground hover:text-foreground"}>
+            {s}
+          </button>
+        ))}
+      </Stat>
+    </>
+  );
+};
+
+const PoolBox = ({ pool, counts }: { pool: Pool; counts: Counts }) => (
+  <Box
+    title={
+      <Key k="p">
+        {pool.base.symbol}/{pool.quote.symbol} <span className="text-muted-foreground max-sm:hidden">Uniswap {version(pool.dex).toUpperCase()}</span>
+      </Key>
+    }
+    right={
+      <span className="whitespace-nowrap tabular-nums">
+        <span className="text-muted-foreground">Mkt Cap </span>
+        {usd(pool.marketCap)}
+      </span>
+    }
+  >
+    <Stats>
+      <StatRow label="Token">
+        <a href={`https://basescan.org/token/${pool.base.address}`} target="_blank" rel="noreferrer" title={pool.base.name} className="hover:text-foreground">
+          {pool.base.address}
+        </a>
+      </StatRow>
+      <Stat label="Price">{priceText(pool.priceUsd)}</Stat>
+      <Stat label="Age">{ago(pool.createdAt)}</Stat>
+      <Stat label="Liquidity">{usd(pool.liquidity)}</Stat>
+      <Txns pool={pool} counts={counts} />
+      <Stat label="Vol 24h">{usd(pool.volume24)}</Stat>
+      <div className="col-span-full flex min-w-0 gap-2 whitespace-nowrap @max-xl:order-1">
+        <span className="hidden w-16 shrink-0 text-brand @xl:inline @3xl:w-20">Change</span>
+        <span className="flex min-w-0 flex-1 justify-between overflow-hidden tabular-nums @xl:justify-start @xl:gap-5">
+          {(["m5", "h1", "h6", "h24"] as const).map(f => (
+            <span key={f}>
+              <span className="text-muted-foreground">{f.slice(1) + f[0]} </span>
+              <span className={tone(pool.change[f])}>{pct(pool.change[f])}</span>
+            </span>
+          ))}
         </span>
-      ))}
-    </Field>
-    <Field label="Txns 5m">
-      <span className="text-good">{pool.txns.m5.buys} buys</span> <span className="text-bad">{pool.txns.m5.sells} sells</span>
-    </Field>
-    <Field label="Age">{ago(pool.createdAt)}</Field>
+      </div>
+    </Stats>
   </Box>
 );
 
 const EmptyPool = ({ act }: { act: (k: string) => void }) => (
   <Box title={<Key k="p">Pool</Key>}>
-    <div className="px-2 py-1">
-      <p>No pool selected</p>
-      <div className="mt-4 flex flex-col items-start text-sky-400">
-        <Key k="f" onClick={() => act("f")} color="text-sky-400">
-          find pools in the trenches
-        </Key>
-        <Key k="k" onClick={() => act("k")} color="text-sky-400">
-          top tokens
-        </Key>
-        <Key k="n" onClick={() => act("n")} color="text-sky-400">
-          new pairs
-        </Key>
-      </div>
+    <div className="flex flex-wrap gap-x-6 text-sky-400">
+      <Key k="f" onClick={() => act("f")} color="text-sky-400">
+        find pools in the trenches
+      </Key>
+      <Key k="k" onClick={() => act("k")} color="text-sky-400">
+        top tokens
+      </Key>
+      <Key k="n" onClick={() => act("n")} color="text-sky-400">
+        new pairs
+      </Key>
     </div>
   </Box>
 );
@@ -377,6 +477,18 @@ const ownFill = (t: LedgerTrade): Fill => ({
   at: new Date(t.ts).toISOString(),
 });
 
+const SHOWN = 300;
+
+const liveFill = (s: Swap, quoteUsd: number): Fill => ({
+  hash: s.hash,
+  kind: s.buy ? "buy" : "sell",
+  usd: s.quote * quoteUsd,
+  baseAmount: s.base,
+  priceUsd: s.price * quoteUsd,
+  from: "",
+  at: new Date(s.ts * 1000).toISOString(),
+});
+
 const PanelKeys = ({ panel, act }: { panel: PanelId; act: (k: string) => void }) => (
   <>
     {PANELS.map(([k, name]) => (
@@ -388,14 +500,13 @@ const PanelKeys = ({ panel, act }: { panel: PanelId; act: (k: string) => void })
 );
 
 const TradesBox = ({ pool, trades, me, title, right, empty }: { pool: Pool; trades: Fill[]; me?: string; title?: string; right?: ReactNode; empty?: string }) => {
-  const cols = "grid grid-cols-[1.5rem_3.5rem_2.5rem_3.5rem_8rem_7rem_6rem_8rem_1fr] gap-3";
+  const cols = "grid grid-cols-[3.5rem_2.5rem_3.5rem_8rem_7rem_6rem_8rem_1fr] gap-3";
   return (
     <Box title={title ?? `Trades (${trades.length}) ⭐ = you`} right={right} className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-auto">
         {empty && trades.length === 0 ? <p className="pt-4 text-center text-muted-foreground italic">{empty}</p> : (
-        <div className="min-w-[980px] tabular-nums">
+        <div className="min-w-[940px] tabular-nums">
           <div className={`${cols} sticky top-0 z-10 bg-background text-sky-400 head-fade`}>
-            <span />
             <span>age</span>
             <span>pool</span>
             <span>action</span>
@@ -409,16 +520,13 @@ const TradesBox = ({ pool, trades, me, title, right, empty }: { pool: Pool; trad
             const mine = !!me && t.from.toLowerCase() === me.toLowerCase();
             return (
               <div key={t.hash + t.from + t.baseAmount} className={`${cols} ${mine ? "bg-brand/15" : ""}`}>
-                <span>{mine ? "⭐" : ""}</span>
                 <span className="text-muted-foreground">{ago(t.at)}</span>
                 <span className="text-brand">{version(pool.dex)}</span>
                 <span className={t.kind === "buy" ? "text-good" : "text-bad"}>{t.kind.toUpperCase()}</span>
                 <span>{num(t.baseAmount)}</span>
-                <span>{usd(t.priceUsd)}</span>
+                <span>{priceText(t.priceUsd)}</span>
                 <span className={t.kind === "buy" ? "text-good" : "text-bad"}>{usd(t.usd)}</span>
-                <a href={`https://basescan.org/address/${t.from}`} target="_blank" rel="noreferrer" className="hover:text-foreground">
-                  {short(t.from)}
-                </a>
+                <Trader hash={t.hash} from={t.from} mine={mine} />
                 <a href={`https://basescan.org/tx/${t.hash}`} target="_blank" rel="noreferrer" className="fade-x overflow-hidden whitespace-nowrap text-muted-foreground hover:text-foreground">
                   {t.hash}
                 </a>
@@ -510,7 +618,7 @@ const MarketsBox = ({
               </span>
               <span className="text-brand">{version(p.dex)}</span>
               <span className="text-muted-foreground">{ago(p.createdAt)}</span>
-              <span>{usd(p.priceUsd)}</span>
+              <span>{priceText(p.priceUsd)}</span>
               <span>{usd(p.marketCap)}</span>
               <span>{usd(p.liquidity)}</span>
               <span>{usd(p.volume.h1)}</span>
@@ -528,7 +636,7 @@ const MarketsBox = ({
   );
 };
 
-const KeyBar = ({ inPool, board, size, sellPct, act }: { inPool: boolean; board: boolean; size: string; sellPct: number; act: (k: string) => void }) => (
+const KeyBar = ({ inPool, ethPool, board, size, sellPct, act }: { inPool: boolean; ethPool: boolean; board: boolean; size: string; sellPct: number; act: (k: string) => void }) => (
   <footer className="flex items-center gap-5 border border-brand/70 px-3 py-2">
     <div className="fade-x flex min-w-0 flex-1 gap-5 overflow-x-auto">
       {board ? (
@@ -543,11 +651,13 @@ const KeyBar = ({ inPool, board, size, sellPct, act }: { inPool: boolean; board:
       {inPool && !board ? (
         <>
           <Key k="s" onClick={() => act("s")} color="text-bad">
-            sell {sellPct}%
+            sell {ethPool ? `${size} ETH` : `${sellPct}%`}
           </Key>
-          <Key k="x" onClick={() => act("x")}>
-            sell-all
-          </Key>
+          {ethPool ? null : (
+            <Key k="x" onClick={() => act("x")}>
+              sell-all
+            </Key>
+          )}
           <Key k="Esc" onClick={() => act("Escape")}>
             back
           </Key>
@@ -662,14 +772,40 @@ export const Trade = () => {
   }, [highlighted?.address]);
 
   const fetched = usePoll(() => (poolAddress ? poolByAddress(poolAddress) : Promise.resolve(undefined)), [poolAddress], 15_000);
-  const pool = poolAddress ? (fetched.value ?? (seed?.address === poolAddress ? seed : undefined)) : undefined;
+  const known = poolAddress ? (fetched.value ?? (seed?.address === poolAddress ? seed : undefined)) : undefined;
+  const live = useLive(view === "trade" ? known : undefined);
+  const pool = useMemo(() => {
+    const last = live.on ? live.swaps.at(-1) : undefined;
+    const price = (last?.price ?? 0) * live.quoteUsd;
+    if (!known || !last || !price) return known;
+    const since = Date.now() / 1000 - 300;
+    const before = live.swaps.findLast(s => s.ts < since) ?? live.swaps[0]!;
+    return {
+      ...known,
+      priceUsd: price,
+      marketCap: known.priceUsd ? (known.marketCap * price) / known.priceUsd : known.marketCap,
+      change: { ...known.change, m5: (last.price / before.price - 1) * 100 },
+      txns: { ...known.txns, m5: { ...known.txns.m5, ...countSince(live.swaps, since) } },
+    };
+  }, [known, live]);
+  const counts = useMemo((): Counts => {
+    const now = Date.now() / 1000;
+    return live.on ? { "1m": countSince(live.swaps, now - 60), "15m": countSince(live.swaps, now - 900) } : {};
+  }, [known, live]);
   const tape = usePoll(() => (pool && view === "trade" ? poolTrades(pool.address, pool.base.address) : Promise.resolve([] as Fill[])), [pool?.address, view === "trade"], 5_000);
   const ledger = useTrades();
-  const own = useMemo(() => ledger.filter(t => t.account === wallet.account?.toLowerCase() && t.token === pool?.base.address.toLowerCase()).sort((a, b) => a.ts - b.ts), [ledger, wallet.account, pool?.base.address]);
+  const own = useMemo(() => {
+    if (!pool) return [];
+    const traded = ledger.filter(t => t.account === wallet.account?.toLowerCase() && t.token === tradedCoin(pool).address.toLowerCase()).sort((a, b) => a.ts - b.ts);
+    return isEthPool(pool) ? traded.map(fromEthSide) : traded;
+  }, [ledger, wallet.account, pool?.address]);
   const trades = useMemo(() => {
     const seen = new Set(own.map(t => t.hash));
-    return [...own.map(ownFill), ...(tape.value ?? []).filter(t => !seen.has(t.hash))].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-  }, [own, tape.value]);
+    const listed = (tape.value ?? []).filter(t => !seen.has(t.hash));
+    for (const t of listed) seen.add(t.hash);
+    const fresh = live.swaps.filter(s => !seen.has(s.hash)).slice(-SHOWN).reverse().map(s => liveFill(s, live.quoteUsd));
+    return [...own.map(ownFill), ...[...fresh, ...listed].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, SHOWN)].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  }, [own, tape.value, live]);
   const mine = wallet.account ? trades.filter(t => t.from.toLowerCase() === wallet.account!.toLowerCase()) : [];
   const balances = useBalances(wallet.account, pool?.base.address, refresh);
   const sellAmount = (p: number) => (balances ? (balances.token * BigInt(p)) / 100n : 0n);
@@ -716,9 +852,9 @@ export const Trade = () => {
     else if (k === "Enter" && finder && !pool && highlighted) (setSeed(highlighted), open(highlighted.address));
     else if (k === "b") {
       const target = pool ?? (finder ? highlighted : undefined);
-      if (target) trade(target, "buy", parseEther(size || "0"), wallet.account, done);
-    } else if (k === "s" && pool) trade(pool, "sell", sellAmount(sellPct), wallet.account, done);
-    else if (k === "x" && pool) trade(pool, "sell", sellAmount(100), wallet.account, done);
+      if (target) trade(target, "buy", isEthPool(target) ? costOfEth(target, size) : parseEther(size || "0"), wallet.account, done);
+    } else if (k === "s" && pool) trade(pool, "sell", isEthPool(pool) ? parseEther(size || "0") : sellAmount(sellPct), wallet.account, done);
+    else if (k === "x" && pool && !isEthPool(pool)) trade(pool, "sell", sellAmount(100), wallet.account, done);
     else return false;
   };
   useKeys(e => act(e.key), [pool, pools, highlighted, size, sellPct, balances, wallet.account, list, finder, panel, view, agentId, agents.rows, row]);
@@ -743,7 +879,7 @@ export const Trade = () => {
           <div className="grid shrink-0 gap-4 lg:grid-cols-2">
             <WalletBox pool={pool} mine={mine} refresh={refresh} status={status} />
             {pool ? (
-              <PoolBox pool={pool} />
+              <PoolBox pool={pool} counts={counts} />
             ) : poolAddress ? (
               <Box title="Pool">
                 <p className="px-2 py-1 text-muted-foreground">{fetched.error ?? "loading pool…"}</p>
@@ -769,7 +905,7 @@ export const Trade = () => {
           ) : !pool ? (
             <EmptyTrades act={act} right={tabs} />
           ) : panel === "c" ? (
-            <ChartBox pool={pool} mine={own} right={tabs} />
+            <ChartBox pool={pool} mine={own} live={live} right={tabs} />
           ) : panel === "o" ? (
             <TradesBox pool={pool} trades={mine} me={wallet.account} title={`Orders (${mine.length})`} right={tabs} empty={wallet.account ? "no orders from your wallet in this pool yet" : "connect a wallet to see your orders"} />
           ) : (
@@ -777,7 +913,7 @@ export const Trade = () => {
           )}
         </div>
       )}
-      {view === "pnl" || view === "agents" ? null : <KeyBar inPool={!!pool} board={board} size={size} sellPct={sellPct} act={act} />}
+      {view === "pnl" || view === "agents" ? null : <KeyBar inPool={!!pool} ethPool={!!pool && isEthPool(pool)} board={board} size={size} sellPct={sellPct} act={act} />}
       <ShortcutsOverlay open={help} onClose={() => setHelp(false)} />
       {modal === "settings" ? <SettingsModal size={size} sellPct={sellPct} onSize={setSize} onSellPct={setSellPct} onClose={() => setModal(undefined)} /> : null}
       {modal === "profile" ? <ProfileModal onClose={() => setModal(undefined)} /> : null}

@@ -125,17 +125,16 @@ export const walletClient = async () => {
   return createWalletClient({ account: state.account, chain: base, transport: custom(state.active.provider) });
 };
 
-export const useBalances = (account: Address | undefined, tokenAddress: string | undefined, refresh: number) => {
-  const [balances, setBalances] = useState<{ eth: bigint; token: bigint } | null>(null);
+export const useBalances = (account: Address | undefined, tokenAddress: string | undefined, refresh: number, quoteAddress?: string) => {
+  const [balances, setBalances] = useState<{ of: string; eth: bigint; token: bigint; quote: bigint } | null>(null);
+  const of = [account, tokenAddress, quoteAddress].join();
   useEffect(() => {
     if (!account) return setBalances(null);
     let stopped = false;
     const load = async () => {
-      const [eth, tok] = await Promise.all([
-        publicClient.getBalance({ address: account }),
-        tokenAddress ? publicClient.readContract({ address: tokenAddress as Address, abi: erc20Abi, functionName: "balanceOf", args: [account] }) : Promise.resolve(0n),
-      ]);
-      if (!stopped) setBalances({ eth, token: tok });
+      const held = (token?: string) => (token ? publicClient.readContract({ address: token as Address, abi: erc20Abi, functionName: "balanceOf", args: [account] }) : Promise.resolve(0n));
+      const [eth, token, quote] = await Promise.all([publicClient.getBalance({ address: account }), held(tokenAddress), held(quoteAddress)]);
+      if (!stopped) setBalances({ of, eth, token, quote });
     };
     load().catch(() => {});
     const id = setInterval(() => load().catch(() => {}), 10_000);
@@ -143,6 +142,6 @@ export const useBalances = (account: Address | undefined, tokenAddress: string |
       stopped = true;
       clearInterval(id);
     };
-  }, [account, tokenAddress, refresh]);
-  return balances;
+  }, [account, tokenAddress, quoteAddress, refresh]);
+  return balances?.of === of ? balances : null;
 };
