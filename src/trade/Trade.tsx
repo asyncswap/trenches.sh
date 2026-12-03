@@ -171,13 +171,18 @@ const Header = ({ onHelp, onProfile, onPending, view, act }: { onHelp: () => voi
       }
     >
       <div className="flex items-center justify-between gap-4">
-        <a href="/" className="flex items-center gap-3">
-          <img src={baseLogo} alt="Base" className="size-[clamp(1.75rem,5vw,3.25rem)]" />
-          <span className="display text-[clamp(2rem,6vw,4rem)] text-brand leading-none">BASE</span>
+        <a href="/" className="display flex min-w-0 items-center gap-[0.3em] text-[clamp(1.375rem,6vw,4rem)] text-brand leading-none">
+          <svg viewBox="0 0 8 14" fill="currentColor" shapeRendering="crispEdges" aria-hidden className="h-[0.72em] shrink-0">
+            <path d="M0 0h4v7H0zM4 7h4v7H4z" />
+          </svg>
+          TRENCHES
         </a>
         <div className="flex shrink-0 items-center gap-4 sm:gap-6">
           <div className="text-right leading-snug">
-            <div className="text-brand">{FORK ? "Base Fork" : "Base Mainnet"}</div>
+            <div className="flex items-center justify-end gap-2 whitespace-nowrap text-brand">
+              <img src={baseLogo} alt="" className="size-3" />
+              {FORK ? "Base Fork" : "Base Mainnet"}
+            </div>
             <div>
               <span className={block.value && block.value.ms < 300 ? "text-good" : "text-brand"}>{block.value ? `${block.value.ms}ms` : "…"}</span> latency
             </div>
