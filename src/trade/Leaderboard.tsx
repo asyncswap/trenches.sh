@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { agentFills, agentStats, rank, topicReader, type Entry, type TopicMessage, type HouseAgent, type Owner, type Stats, type Status } from "./board";
 import type { BoardMember } from "../../worker/store";
 import { isActive } from "./connections";
@@ -264,8 +264,8 @@ const AgentCalendar = ({ entries, month, day, onMonth, onDay }: { entries: Entry
   );
 };
 
-export const Feed = ({ title, feed, empty, link }: { title: string; feed: Entry[]; empty: string; link?: (e: Entry) => string }) => (
-  <Box title={title} className="flex min-h-72 flex-1 flex-col">
+export const Feed = ({ title, feed, empty, link, right }: { right?: ReactNode; title: string; feed: Entry[]; empty: string; link?: (e: Entry) => string }) => (
+  <Box title={title} right={right} className="flex min-h-72 flex-1 flex-col">
     <ol className="min-h-0 flex-1 basis-0 overflow-auto tabular-nums">
       {feed.length === 0 ? <li className="pt-4 text-center text-muted-foreground italic">{empty}</li> : null}
       {feed.map(e => (

@@ -68,7 +68,7 @@ export const handleMe = async (request: Request, env: StoreEnv, path: string) =>
     const [plan, decisions, trades] = await Promise.all([
       db.prepare("SELECT plan FROM plans WHERE user_id = ?1").bind(user).first<{ plan: string }>(),
       db.prepare("SELECT entry FROM decisions WHERE user_id = ?1 ORDER BY ms DESC LIMIT ?2").bind(user, KEEP).all<{ entry: string }>(),
-      db.prepare("SELECT * FROM trades WHERE user_id = ?1 AND chain = ?2 ORDER BY ts").bind(user, chainOf(env)).all<Record<string, unknown>>(),
+      db.prepare("SELECT * FROM trades WHERE user_id = ?1 AND chain = ?2 ORDER BY ts, block, rowid").bind(user, chainOf(env)).all<Record<string, unknown>>(),
     ]);
     return json({
       plan: plan ? JSON.parse(plan.plan) : null,

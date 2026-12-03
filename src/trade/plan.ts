@@ -28,6 +28,7 @@ export const chatPrompt = ({ strategy, candle, max, wallet }: { strategy: string
     strategy === AI_PICKS ? `Read all four strategies on ${candle} candles and decide which one to trust.` : `Use the ${strategy} strategy on ${candle} candles.`,
     `You decide how much to trade each time, from how sure you are, the pool's liquidity and what I already hold. Never spend more than ${max} ETH on one buy.`,
     wallet ? `My wallet is ${wallet}, so check what I hold with get_wallet first.` : "",
+    "Start with the coins I already hold. When the strategy is out on one of them, propose selling it before you look for something to buy.",
     "Check liquidity and the latest trades. A buy and a sell cost about 1% in fees together, so skip moves smaller than that.",
     "When you want to buy or sell, give me the propose_trade link with your reason and why you chose that size. If nothing looks good, tell me and do not trade.",
   ]

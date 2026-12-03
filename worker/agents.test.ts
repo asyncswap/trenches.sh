@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { addAgent, agentByKey, agentScores, answerProposal, connections, MAX_AGENTS, proposalFor, removeAgent, saveProposal, type AgentRef } from "./agents";
+import { addAgent, agentByKey, agentScores, answerProposal, connections, MAX_AGENTS, proposalFor, removeAgent, saveProposal, touchAgent, type AgentRef } from "./agents";
 import type { Env } from "./index";
 import { describeCall, handleMcp } from "./mcp";
 import { localDb } from "./sqlite";
@@ -21,10 +21,10 @@ const agentOf = async (db: Db, user: string, app = "Claude Code") => (await agen
 const rpc = (env: Partial<Env>, key: string, method: string, params: unknown) =>
   handleMcp(new Request(`http://x/mcp/${key}`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) }), env as Env, key);
 const trade = (n: number, side: "buy" | "sell", eth: string, extra = {}) => ({ account: WALLET, side, token: TOKEN, symbol: "ABC", decimals: 18, tokens: "1000", eth, gas: "0", ethUsd: 2000, ts: 1000 * n, hash: `0x${String(n).padStart(64, "0")}`, ...extra });
-const insert = (db: Db, user: string, t: ReturnType<typeof trade>, agent: AgentRef) =>
+const insert = (db: Db, user: string, t: ReturnType<typeof trade> & { block?: number }, agent: AgentRef) =>
   db
-    .prepare("INSERT INTO trades (hash, chain, user_id, account, side, token, symbol, decimals, tokens, eth, gas, eth_usd, ts, block, agent_id) VALUES (?1, 8453, ?2, ?3, ?4, ?5, 'ABC', 18, ?6, ?7, '0', 2000, ?8, 1, ?9)")
-    .bind(t.hash, user, t.account, t.side, t.token, t.tokens, t.eth, t.ts, agent.id)
+    .prepare("INSERT INTO trades (hash, chain, user_id, account, side, token, symbol, decimals, tokens, eth, gas, eth_usd, ts, block, agent_id) VALUES (?1, 8453, ?2, ?3, ?4, ?5, 'ABC', 18, ?6, ?7, '0', 2000, ?8, ?10, ?9)")
+    .bind(t.hash, user, t.account, t.side, t.token, t.tokens, t.eth, t.ts, agent.id, t.block ?? 1)
     .run();
 
 test("a link belongs to one user, is stored as a hash and stops when removed", async () => {
@@ -152,4 +152,17 @@ test("an agent checks in, the user sees its message, and it gets their settings 
   expect(big.isError).toBe(true);
   expect(big.content[0]!.text).toContain("up to 0.005 ETH");
   expect((await connections(db, "u1")).agents[0]).toMatchObject({ last: "proposed a buy of a pool, but it did not work" });
+  const { log } = await connections(db, "u1");
+  expect(log.map(l => (l as { text: string }).text)).toEqual(["checked in", "checked in", "proposed a buy of a pool, but it did not work"]);
+  expect(log.at(-1)).toMatchObject({ app: "Codex", error: "The user allows up to 0.005 ETH a buy. Propose a smaller one" });
+
+  await insert(db, "u1", trade(1, "buy", "1000000000000000", { tokens: "2000000000000000000" }), agent);
+  const again = JSON.parse((await call("check_in", { message: "Hi" })).content[0]!.text);
+  expect(again.holding).toMatchObject([{ symbol: "ABC", token: TOKEN, pool: POOL, amount: 2, averagePriceUsd: 1 }]);
+  expect(again.next).toContain("They hold ABC");
+  await insert(db, "u1", trade(3, "sell", "1", { tokens: "5000000000000000000", ts: 9000, block: 9 }), agent);
+  await insert(db, "u1", trade(2, "buy", "1", { tokens: "3000000000000000000", ts: 9000, block: 8 }), agent);
+  expect(JSON.parse((await call("check_in", { message: "Hi" })).content[0]!.text).holding).toEqual([]);
+  for (let i = 0; i < 210; i++) await touchAgent(db, agent, { last: `call ${i}` });
+  expect(await db.prepare("SELECT COUNT(*) AS n FROM agent_log").first<{ n: number }>()).toEqual({ n: 200 });
 });

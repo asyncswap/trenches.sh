@@ -8,15 +8,16 @@ import { walletClient } from "./wallet";
 
 export type Connected = { id: string; app: string; client: string | null; created: number; seen: number | null; last: string | null; lastAt: number | null; hello: string | null; helloAt: number | null };
 export type Pending = Proposal & { id: string; symbol: string; app: string };
-type Me = { agents: Connected[]; pending: Pending[]; wallets: string[]; decisions: Entry[] };
+export type AgentLine = { at: number; app: string; text: string; error: string | null };
+type Me = { agents: Connected[]; pending: Pending[]; wallets: string[]; decisions: Entry[]; log: AgentLine[] };
 type State = Me & { ready: boolean; error?: string };
 
 const EVERY = 10_000;
-const EVERY_WAITING = 3_000;
+const EVERY_LIVE = 3_000;
 export const ACTIVE_FOR = 10 * 60_000;
 export const isActive = (a: { seen: number | null }, now = Date.now()) => !!a.seen && now - a.seen < ACTIVE_FOR;
 
-const EMPTY: State = { agents: [], pending: [], wallets: [], decisions: [], ready: false };
+const EMPTY: State = { agents: [], pending: [], wallets: [], decisions: [], log: [], ready: false };
 let state = EMPTY;
 let turn = 0;
 const listeners = new Set<() => void>();
@@ -50,8 +51,8 @@ export const watchConnections = () => {
   refreshConnections();
   let checked = Date.now();
   const id = setInterval(() => {
-    const waiting = state.agents.some(a => !a.helloAt && Date.now() - a.created < ACTIVE_FOR);
-    if (document.visibilityState !== "visible" || Date.now() - checked < (waiting ? EVERY_WAITING : EVERY) - 100) return;
+    const live = state.agents.some(a => isActive(a) || (!a.helloAt && Date.now() - a.created < ACTIVE_FOR));
+    if (document.visibilityState !== "visible" || Date.now() - checked < (live ? EVERY_LIVE : EVERY) - 100) return;
     checked = Date.now();
     refreshConnections();
   }, 1_000);

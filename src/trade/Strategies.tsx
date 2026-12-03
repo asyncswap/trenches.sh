@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { backtest, FEE, HOLD, MIN_CANDLES, STRATEGIES, WARMUP, type Line } from "./backtest";
 import { CANDLES, candleSeconds, type CandleSize } from "./candles";
 import { fastCandles } from "../../worker/fast";
-import type { LedgerTrade } from "./fills";
+import { openLots, type LedgerTrade } from "./fills";
 import { poolCandles, type Candle } from "./market";
 import { candleAt } from "./PriceChart";
-import { Box, Field, pct, tone, usePoll } from "./ui";
+import { Box, Field, num, pct, tone, usePoll } from "./ui";
 
 const WETH = "0x4200000000000000000000000000000000000006";
 const WETH_USDC = "0xd0b53d9277642d899df5c87a3966a349a798f224";
@@ -106,6 +106,7 @@ export const StrategyBox = ({ coin, initial, candle: given, picker = true, names
   const closes = candles.value?.map(c => c.c);
   const tests = useMemo(() => (closes && closes.length >= MIN_CANDLES ? [...STRATEGIES, HOLD].map(s => backtest(s, closes)) : undefined), [candles.value]);
   const strategy = STRATEGIES[picked]!;
+  const lot = openLots(mine)[0];
   const marks = mine.flatMap(t => {
     const i = candles.value && candleAt(candles.value.map(c => c.t), seconds, t.ts);
     return i === undefined || i < WARMUP ? [] : [{ i, hash: t.hash, buy: t.side === "buy" }];
@@ -144,6 +145,12 @@ export const StrategyBox = ({ coin, initial, candle: given, picker = true, names
         <div className="grid gap-x-8 lg:grid-cols-2">
           <div className="min-w-0">
             <Field label="Now" className={result.inNow ? "text-good" : "text-muted-foreground"}>{result.inNow ? "holding" : "out"}</Field>
+            {lot ? (
+              <Field label="You hold" className="whitespace-normal!">
+                {num(lot.qty)} {symbol} <span className={tone(closes.at(-1)! - lot.costUsd / lot.qty)}>{pct((closes.at(-1)! / (lot.costUsd / lot.qty) - 1) * 100)}</span>
+                {result.inNow ? null : <span className="ml-3 text-bad">{strategy.name} says sell</span>}
+              </Field>
+            ) : null}
             <Field label="Return" className={result.entries.length ? tone(result.returnPct) : "text-muted-foreground"}>{result.entries.length ? pct(result.returnPct) : "no trades"}</Field>
             <Field label="Buy and hold" className={tone(hold.returnPct)}>{pct(hold.returnPct)}</Field>
             <Field label="Wins">{result.entries.length ? `${result.wins} of ${result.entries.length}` : "—"}</Field>

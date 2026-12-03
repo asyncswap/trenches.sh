@@ -6,6 +6,7 @@ import { saveChatPlan, useChatLog, useChatPlan } from "./chat";
 import { ProveWallet } from "./ProveWallet";
 import { addConnection, isActive, removeConnection, useConnections, type Pending } from "./connections";
 import { Feed } from "./Leaderboard";
+import { LogsBox, StatusRow, type LogLine } from "./Logs";
 import type { LedgerTrade } from "./fills";
 import { AI_PICKS, chatPrompt, CHECK_IN_PROMPT, CHOICES, HELLO_PROMPT, LIMITS, type Plan } from "./plan";
 import { CandlePicker, StrategyBox, type Coin } from "./Strategies";
@@ -210,7 +211,6 @@ const ChatBox = ({ title, wallet, member }: { title: ReactNode; wallet?: string;
   );
   return (
     <Box className="shrink-0" title={title}>
-      <p className="mb-3 text-muted-foreground">Your own chat is the trader. It decides, you approve each trade here with your wallet. No API key needed.</p>
       <div className={STEP}>
         <h2 className="text-brand">1. Connect your chat</h2>
         <Key k="c" onClick={() => setModal("connect")}>{agents.length ? "add another" : "connect"}</Key>
@@ -239,7 +239,7 @@ const ChatBox = ({ title, wallet, member }: { title: ReactNode; wallet?: string;
 
 const when = (ms: number) => ago(new Date(ms).toISOString());
 
-const ConnectedBox = ({ member, wallet, onPending }: { member: boolean; wallet?: string; onPending: (p: Pending) => void }) => {
+const ConnectedBox = ({ member, wallet, logs, onLogs, onPending }: { logs: LogLine[]; onLogs: () => void; member: boolean; wallet?: string; onPending: (p: Pending) => void }) => {
   const { agents, pending, ready, error } = useConnections();
   const [removing, setRemoving] = useState<string>();
   const [problem, setProblem] = useState<string>();
@@ -274,8 +274,7 @@ const ConnectedBox = ({ member, wallet, onPending }: { member: boolean; wallet?:
             </span>
             <span className={`whitespace-nowrap max-sm:order-3 ${color}`}>{called && a.seen ? `${active ? "active" : "quiet"} ${when(a.seen)} ago` : a.seen ? "link found" : "waiting"}</span>
             <span className="fade-x min-w-0 overflow-hidden whitespace-nowrap text-muted-foreground max-sm:order-4 max-sm:col-span-2">
-              {called ? a.last : "Ask it to say hello to trenches"}
-              {a.hello ? <span className="ml-3 text-foreground">“{a.hello}”</span> : null}
+              {a.hello ? <span className="text-foreground">{a.hello}</span> : called ? a.last : "Ask it to say hello to trenches"}
             </span>
             <button
               type="button"
@@ -292,17 +291,19 @@ const ConnectedBox = ({ member, wallet, onPending }: { member: boolean; wallet?:
       {agents.length ? null : (
         <p className={error ? "text-bad" : "text-muted-foreground"}>{error ?? (member ? (ready ? "No agent yet. Connect your chat in step 1 and it shows up here." : "loading") : "Log in and connect your chat. You then see here what it is doing.")}</p>
       )}
+      {agents.length || logs.length ? <StatusRow logs={logs} onClick={onLogs} /> : null}
       <ProveWallet wallet={wallet} />
       {problem ? <p role="alert" className="text-bad">{problem}</p> : null}
     </Box>
   );
 };
 
-export const Agents = ({ coin, mine, wallet, onBack, onPending }: { coin?: Coin; mine?: LedgerTrade[]; wallet?: string; onBack: () => void; onPending: (p: Pending) => void }) => {
+export const Agents = ({ coin, mine, logs, wallet, onBack, onPending }: { coin?: Coin; logs: LogLine[]; mine?: LedgerTrade[]; wallet?: string; onBack: () => void; onPending: (p: Pending) => void }) => {
   const member = !!useWallet().profile || FORK;
   const [all, setAll] = useState<Agent[]>([]);
   const [error, setError] = useState<string>();
   const [index, setIndex] = useState(0);
+  const [showLogs, setShowLogs] = useState(false);
   const chatPlan = useChatPlan();
   const chatLog = useChatLog();
   const turn = useRef(0);
@@ -334,6 +335,7 @@ export const Agents = ({ coin, mine, wallet, onBack, onPending }: { coin?: Coin;
       if (e.key === "Escape") onBack();
       else if (names[Number(e.key) - 1]) setIndex(Number(e.key) - 1);
       else if (e.key === " " && agent) toggle();
+      else if (e.key === "d" || e.key === "l") setShowLogs(e.key === "l");
       else return false;
     },
     [agent, names.length],
@@ -342,6 +344,11 @@ export const Agents = ({ coin, mine, wallet, onBack, onPending }: { coin?: Coin;
   const feed = (agent?.entries ?? chatLog).filter(e => e.kind !== "mark").reverse();
   const used = [...new Set(feed.flatMap(e => (e.strategy && e.strategy !== AI_PICKS ? [e.strategy] : [])))];
   const status = agent && statusOf(agent);
+  const tabs = (["d", "l"] as const).map(k => (
+    <button key={k} type="button" title={k === "l" ? "logs" : "decisions"} aria-pressed={showLogs === (k === "l")} onClick={() => setShowLogs(k === "l")} className={showLogs === (k === "l") ? "text-sky-400" : "text-brand/60 hover:text-brand"}>
+      [{k}]
+    </button>
+  ));
   const mark = agent?.entries.findLast(e => e.kind === "mark");
   const title = (
     <span className="fade-x flex min-w-0 gap-4 overflow-x-auto whitespace-nowrap pr-6">
@@ -370,7 +377,7 @@ export const Agents = ({ coin, mine, wallet, onBack, onPending }: { coin?: Coin;
         ) : (
           <>
             <ChatBox title={title} wallet={wallet} member={member} />
-            <ConnectedBox member={member} wallet={wallet} onPending={onPending} />
+            <ConnectedBox member={member} wallet={wallet} logs={logs} onLogs={() => setShowLogs(!showLogs)} onPending={onPending} />
           </>
         )}
         <StrategyBox
@@ -382,11 +389,16 @@ export const Agents = ({ coin, mine, wallet, onBack, onPending }: { coin?: Coin;
           names={plan.strategy === AI_PICKS ? used : [plan.strategy]}
           empty={agent ? "No strategy used yet. The ones this agent trades with show up here." : "No strategy yet. Pick one in step 2, or leave it on AI picks and the ones your chat uses show up here after its first trade."}
         />
-        <Feed
-          title={`Decisions (${feed.length})`}
-          feed={feed}
-          empty={agent ? "no decisions yet" : "Nothing yet. Send your chat the message in step 3. Each trade it suggests waits here for your yes or no."}
-        />
+        {showLogs ? (
+          <LogsBox logs={logs} right={tabs} className="min-h-72" />
+        ) : (
+          <Feed
+            title={`Decisions (${feed.length})`}
+            right={tabs}
+            feed={feed}
+            empty={agent ? "no decisions yet" : "Nothing yet. Send your chat the message in step 3. Each trade it suggests waits here for your yes or no."}
+          />
+        )}
       </div>
       <footer className="border border-brand/70 px-3 py-2">
         <div className="fade-x flex gap-5 overflow-x-auto pr-6">
