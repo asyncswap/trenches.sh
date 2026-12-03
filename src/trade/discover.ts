@@ -28,7 +28,12 @@ export const spike = (p: Pool) => {
 export const hasTraction = (p: Pool, now = Date.now()) =>
   ageMs(p, now) < 24 * HOUR && p.liquidity >= 20_000 && p.txns.h1.buyers >= 10 && p.txns.h1.buys > p.txns.h1.sells;
 
-export const suspect = (p: Pool, now = Date.now()) => ageMs(p, now) < 7 * 24 * HOUR && (p.liquidity > 5_000_000 || p.marketCap > 500_000_000);
+export const suspect = (p: Pool, now = Date.now()) => {
+  const age = ageMs(p, now);
+  if (age < 24 * HOUR && (p.liquidity > 1_000_000 || p.marketCap > 100_000_000)) return true;
+  if (p.liquidity > 1_000_000 && p.volume.h24 < p.liquidity / 100) return true;
+  return age < 7 * 24 * HOUR && (p.liquidity > 5_000_000 || p.marketCap > 500_000_000);
+};
 
 const major = (symbol: string) => MAJORS.has(symbol.toUpperCase()) || /USD/i.test(symbol);
 
@@ -45,7 +50,7 @@ export const flags = (p: Pool, now = Date.now()): Flag[] => {
 };
 
 export const FLAG_TEXT: Record<Flag, string> = {
-  suspect: "under a week old with millions in liquidity or a huge market cap, the price is likely made up",
+  suspect: "too young or too quiet for this much liquidity, the price is likely made up",
   thin: "liquidity under $50K, hard to sell",
   dumping: "sells are more than twice the buys this hour",
   fresh: "pool under an hour old",

@@ -940,9 +940,9 @@ export const Trade = () => {
       if (board) show("trade");
       if (pool) open(null);
       setFinder(true);
-      if (k === "k") setList("top");
-      else if (k === "n") setList("new");
-      else setTimeout(() => document.getElementById("trenches-find")?.focus(), 0);
+      if (k === "n") setList("new");
+      else setList("top");
+      if (k === "f") setTimeout(() => document.getElementById("trenches-find")?.focus(), 0);
     } else if (k === "[") setSize(stepSize(size, -1));
     else if (k === "]") setSize(stepSize(size, 1));
     else if (k === "(") setSellPct(String(stepPct(sellPct, -1)));
