@@ -3,6 +3,7 @@ import plugin from "bun-plugin-tailwind";
 import { existsSync } from "fs";
 import { rm } from "fs/promises";
 import path from "path";
+import wrangler from "./wrangler.jsonc";
 
 if (process.argv.includes("--help") || process.argv.includes("-h")) {
   console.log(`
@@ -131,7 +132,7 @@ const result = await Bun.build({
   sourcemap: "linked",
   define: {
     "process.env.NODE_ENV": JSON.stringify("production"),
-    "process.env.BUN_PUBLIC_PRIVY_APP_ID": JSON.stringify(process.env.BUN_PUBLIC_PRIVY_APP_ID ?? ""),
+    "process.env.BUN_PUBLIC_PRIVY_APP_ID": JSON.stringify(process.env.BUN_PUBLIC_PRIVY_APP_ID || wrangler.vars.PRIVY_APP_ID),
     "process.env.BUN_PUBLIC_FORK": JSON.stringify(""),
     "process.env.TRENCHES_COMMIT": JSON.stringify(Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"]).stdout.toString().trim() || "dev"),
   },
