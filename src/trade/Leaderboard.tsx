@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { agentFills, agentStats, rank, topicReader, type Entry, type TopicMessage, type HouseAgent, type Owner, type Stats, type Status } from "./board";
 import type { BoardMember } from "../../worker/store";
 import { isActive } from "./connections";
@@ -95,9 +95,10 @@ const User = ({ owner, fallback = "you" }: { owner?: Owner; fallback?: string })
     <span className="text-muted-foreground">—</span>
   );
 
-const BOARD_COLS = "grid grid-cols-[1.5rem_8rem_6rem_4rem_3.5rem_2.5rem_6rem_6rem_7rem_3.5rem_minmax(5.5rem,1fr)_3.75rem_4rem_4.5rem_2.5rem] items-center gap-2";
+const COLS = "grid grid-cols-[1.5rem_8rem_6.5rem_4rem_3.5rem_2.5rem_minmax(6rem,1fr)_6rem_7rem_3.5rem_2.5rem] items-center gap-2";
+const HOUSE_COLS = "grid grid-cols-[1.5rem_8rem_6.5rem_4rem_3.5rem_2.5rem_6rem_6rem_7rem_3.5rem_minmax(5.5rem,1fr)_3.75rem_4rem_4.5rem_2.5rem] items-center gap-2";
 
-const BoardHead = ({ cols }: { cols: string }) => (
+const BoardHead = ({ cols, house }: { cols: string; house: boolean }) => (
   <div className={`${cols} sticky top-0 z-10 bg-background text-sky-400 head-fade`}>
     <span>#</span>
     <span>user</span>
@@ -109,10 +110,14 @@ const BoardHead = ({ cols }: { cols: string }) => (
     <span>status</span>
     <span>strategy</span>
     <span>candle</span>
-    <span>model</span>
-    <span title="Annualized from hourly returns, shown after 24 hours">sharpe</span>
-    <span title="Annualized from hourly returns, shown after 24 hours">sortino</span>
-    <span>drawdown</span>
+    {house ? (
+      <>
+        <span>model</span>
+        <span title="Annualized from hourly returns, shown after 24 hours">sharpe</span>
+        <span title="Annualized from hourly returns, shown after 24 hours">sortino</span>
+        <span>drawdown</span>
+      </>
+    ) : null}
     <span>age</span>
   </div>
 );
@@ -144,13 +149,13 @@ const Holds = ({ symbols }: { symbols: string[] }) => (
   </span>
 );
 
-const MemberRow = ({ m, place }: { m: Member; place?: number }) => (
-  <div className={`${BOARD_COLS} text-muted-foreground`}>
+const MemberRow = ({ m, place, cols, house }: { m: Member; place?: number; cols: string; house: boolean }) => (
+  <div className={`${cols} text-muted-foreground`}>
     <span>{place ?? "—"}</span>
     <span className="text-foreground" title={m.wallet ?? undefined}>
       <User owner={{ handle: m.handle ?? undefined, image: m.image ?? undefined }} fallback={m.wallet ?? "anon"} />
     </span>
-    <span className={`whitespace-nowrap ${m.agent ? "text-foreground" : ""}`}>{m.agent ?? "—"}</span>
+    <span className={`whitespace-nowrap ${m.agent ? "text-foreground" : ""}`}>{m.agent ?? (m.trades ? "by hand" : "—")}</span>
     <span title="Profit on closed trades, after fees and gas, against what they cost" className={m.returnPct === null ? "" : tone(m.returnPct)}>{m.returnPct === null ? "—" : pct(m.returnPct)}</span>
     <span className="text-foreground">{m.trades}</span>
     <span>{m.winRatePct === null ? "—" : `${m.winRatePct.toFixed(0)}%`}</span>
@@ -164,16 +169,21 @@ const MemberRow = ({ m, place }: { m: Member; place?: number }) => (
     )}
     <span className="whitespace-nowrap">{m.strategy ?? "—"}</span>
     <span>{m.candle ?? "—"}</span>
-    <span>—</span>
-    <span>—</span>
-    <span>—</span>
-    <span>—</span>
+    {house ? (
+      <>
+        <span>—</span>
+        <span>—</span>
+        <span>—</span>
+        <span>—</span>
+      </>
+    ) : null}
     <span>{since(m.joined)}</span>
   </div>
 );
 
 export const BoardBox = ({ board, cursor, onOpen }: { board: Board; cursor: number; onOpen: (id: string) => void }) => {
-  const cols = BOARD_COLS;
+  const hasHouse = board.rows.length > 0;
+  const cols = hasHouse ? HOUSE_COLS : COLS;
   const ownerOf = useOwner();
   const members = useMembers();
   const { account: wallet } = useWallet();
@@ -187,8 +197,8 @@ export const BoardBox = ({ board, cursor, onOpen }: { board: Board; cursor: numb
         {empty ? (
           <p className="pt-4 text-center text-muted-foreground italic">{members ? "No one here yet. Log in and you are the first." : "loading"}</p>
         ) : (
-          <div className="min-w-[1230px] tabular-nums">
-            <BoardHead cols={cols} />
+          <div className={`tabular-nums ${hasHouse ? "min-w-[1238px]" : "min-w-[900px]"}`}>
+            <BoardHead cols={cols} house={hasHouse} />
             {board.rows.map((a, i) => (
               <div key={a.id} onClick={() => onOpen(a.id)} className={`${cols} cursor-pointer ${i === cursor ? "bg-brand/15" : "hover:bg-muted/50"}`}>
                 <span className={i === cursor ? "text-brand" : "text-muted-foreground"}>{place(a.stats.returnPct) ?? "—"}</span>
@@ -209,7 +219,7 @@ export const BoardBox = ({ board, cursor, onOpen }: { board: Board; cursor: numb
               </div>
             ))}
             {members?.map(m => (
-              <MemberRow key={m.id ?? `${m.handle}${m.wallet}${m.joined}`} m={m} place={place(m.returnPct)} />
+              <MemberRow key={m.id ?? `${m.handle}${m.wallet}${m.joined}`} cols={cols} house={hasHouse} m={m} place={place(m.returnPct)} />
             ))}
           </div>
         )}
@@ -264,8 +274,8 @@ const AgentCalendar = ({ entries, month, day, onMonth, onDay }: { entries: Entry
   );
 };
 
-export const Feed = ({ title, feed, empty, link }: { title: string; feed: Entry[]; empty: string; link?: (e: Entry) => string }) => (
-  <Box title={title} className="flex min-h-72 flex-1 flex-col">
+export const Feed = ({ title, feed, empty, link, right }: { right?: ReactNode; title: string; feed: Entry[]; empty: string; link?: (e: Entry) => string }) => (
+  <Box title={title} right={right} className="flex min-h-72 flex-1 flex-col">
     <ol className="min-h-0 flex-1 basis-0 overflow-auto tabular-nums">
       {feed.length === 0 ? <li className="pt-4 text-center text-muted-foreground italic">{empty}</li> : null}
       {feed.map(e => (

@@ -9,22 +9,21 @@ import { ethPriceUsd } from "./ethPrice";
 import { NATIVE, execute, getQuote } from "./swap";
 import { Agents } from "./Agents";
 import { AgentBox, BoardBox, useBoard } from "./Leaderboard";
+import { LogsBox, mergeLogs, type LogLine, type Status } from "./Logs";
 import { Pnl } from "./Pnl";
 import { useTrades, type LedgerTrade } from "./ledger";
 import { ChartBox, priceOf } from "./PriceChart";
 import { ProposalModal, useProposal } from "./Approve";
 import { isActive, pendingLink, useConnections, type Pending } from "./connections";
 import { recordTrade } from "./record";
-import { Action, Avatar, Box, Field, INPUT, Key, Modal, num, pct, short, tone, useKeys, usePoll } from "./ui";
+import { Action, Avatar, Box, Field, INPUT, Key, Modal, num, pct, short, tone, useKeys, usePoll, useStored } from "./ui";
 import { FORK, connect, disconnect, openLogin, logout, publicClient, useBalances, useWallet } from "./wallet";
 
 const SpendModal = process.env.NODE_ENV === "production" ? undefined : lazy(() => import("./Spend"));
 
 type PanelId = "t" | "c" | "o" | "l";
-type LogLine = Status & { at: number };
 type View = "trade" | "board" | "pnl" | "agents";
 type List = "trending" | "top" | "new";
-type Status = { tone: "info" | "good" | "bad"; text: string; hash?: string };
 
 const LISTS: List[] = ["trending", "top", "new"];
 const SIZES = ["0.0005", "0.001", "0.002", "0.005", "0.01", "0.02", "0.05", "0.1", "0.2", "0.5", "1"];
@@ -49,12 +48,6 @@ const stepSize = (v: string, dir: 1 | -1) => {
 const stepPct = (v: number, dir: 1 | -1) => {
   const i = SELL_PCTS.indexOf(v);
   return SELL_PCTS[Math.max(0, Math.min(SELL_PCTS.length - 1, (i < 0 ? 2 : i) + dir))]!;
-};
-
-const useStored = (key: string, initial: string) => {
-  const [v, setV] = useState<string>(() => localStorage.getItem(key) ?? initial);
-  useEffect(() => localStorage.setItem(key, v), [key, v]);
-  return [v, setV] as const;
 };
 
 const version = (dex: string) => dex.match(/v\d/)?.[0] ?? "";
@@ -389,27 +382,6 @@ const PanelKeys = ({ panel, act }: { panel: PanelId; act: (k: string) => void })
   </>
 );
 
-const LogsBox = ({ logs, right }: { logs: LogLine[]; right: ReactNode }) => (
-  <Box title={`Logs (${logs.length})`} right={right} className="flex min-h-0 flex-1 flex-col">
-    <ol className="min-h-0 flex-1 overflow-auto tabular-nums">
-      {logs.length === 0 ? <li className="pt-4 text-center text-muted-foreground italic">nothing logged yet</li> : null}
-      {[...logs].reverse().map((l, i) => (
-        <li key={l.at + ":" + i} className="flex gap-3">
-          <span className="shrink-0 text-muted-foreground">{new Date(l.at).toLocaleTimeString()}</span>
-          <span className={`fade-x min-w-0 flex-1 overflow-hidden whitespace-nowrap ${l.tone === "bad" ? "text-bad" : l.tone === "good" ? "text-good" : ""}`}>
-            {l.text}
-            {l.hash ? (
-              <a href={`https://basescan.org/tx/${l.hash}`} target="_blank" rel="noreferrer" className="ml-2 text-sky-400 underline">
-                {short(l.hash)}
-              </a>
-            ) : null}
-          </span>
-        </li>
-      ))}
-    </ol>
-  </Box>
-);
-
 const TradesBox = ({ pool, trades, me, title, right, empty }: { pool: Pool; trades: Fill[]; me?: string; title?: string; right?: ReactNode; empty?: string }) => {
   const cols = "grid grid-cols-[1.5rem_3.5rem_2.5rem_3.5rem_8rem_7rem_6rem_8rem_1fr] gap-3";
   return (
@@ -620,7 +592,9 @@ export const Trade = () => {
   const [themes, setThemes] = useState(false);
   const [modal, setModal] = useState<"settings" | "spend" | "profile">();
   const [status, setStatusRaw] = useState<Status>();
-  const [logs, setLogs] = useState<LogLine[]>([]);
+  const [ownLogs, setLogs] = useState<LogLine[]>([]);
+  const { log: agentLog } = useConnections();
+  const logs = useMemo(() => mergeLogs(ownLogs, agentLog), [ownLogs, agentLog]);
   const [panelRaw, setPanel] = useStored("trenches.panel", "t");
   const panel = (["t", "c", "o", "l"].includes(panelRaw) ? panelRaw : "t") as PanelId;
   const setStatus = (s: Status) => (setStatusRaw(s), setLogs(l => [...l.slice(-199), { ...s, at: Date.now() }]));
@@ -752,7 +726,7 @@ export const Trade = () => {
       {view === "pnl" ? (
         <Pnl onBack={() => show("trade")} />
       ) : view === "agents" ? (
-        <Agents coin={pool && { pool: pool.address, symbol: pool.base.symbol }} mine={own} wallet={wallet.account} onBack={() => show("trade")} onPending={review} />
+        <Agents coin={pool && { pool: pool.address, symbol: pool.base.symbol }} mine={own} logs={logs} wallet={wallet.account} onBack={() => show("trade")} onPending={review} />
       ) : board ? (
         agentId ? (
           <AgentBox agent={agent} network={agents.network} />

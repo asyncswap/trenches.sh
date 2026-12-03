@@ -21,6 +21,12 @@ export const usePoll = <T,>(load: () => Promise<T>, deps: unknown[], everyMs: nu
   return { value, error };
 };
 
+export const useStored = (key: string, initial: string) => {
+  const [v, setV] = useState<string>(() => localStorage.getItem(key) ?? initial);
+  useEffect(() => localStorage.setItem(key, v), [key, v]);
+  return [v, setV] as const;
+};
+
 export const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 export const num = (n: number, digits = 6) => n.toLocaleString(undefined, { maximumSignificantDigits: digits });
 export const pct = (n: number) => `${n >= 0 ? "+" : ""}${n.toFixed(Math.abs(n) >= 100 ? 0 : 1)}%`;

@@ -144,7 +144,7 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     {
       instructions:
         "trenches finds and trades new token pairs on Base through the Uniswap Trading API, with a 0.5% front-end fee. Use discover or find_pools to pick a pool, and get_pool, pool_trades and pool_candles to read it. pool_candles also returns a text chart: when the chat does not draw charts, show it to the user in a code block when they ask for a chart or when you propose a trade. To trade for a person in a chat, call propose_trade and show them the link: they approve it with their own wallet on trenches, and nothing trades until they do. get_wallet shows what they hold afterwards. Use quote_trade and prepare_trade only when you control a wallet yourself: trenches never signs or sends, so that wallet sends the approval first when one is returned, then calls prepare_trade again for the swap. Thin and new pools are risky: check liquidity and the trade tape before trading." +
-        (agent ? " Call check_in first, with a short hello: the user is waiting to see it, and it returns their settings, their wallet and what they answered to your earlier trades. Call it again before each new look. When you look at a coin and decide not to trade it, call report_skip with the reason, so the user sees what you passed on." : ""),
+        (agent ? " Call check_in first, with a short hello: the user is waiting to see it, and it returns their settings, their wallet, the coins they hold and what they answered to your earlier trades. Call it again before each new look, and read the coins they hold before you look for new ones. When you look at a coin and decide not to trade it, call report_skip with the reason, so the user sees what you passed on." : ""),
     },
   );
 
@@ -310,7 +310,7 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
       "check_in",
       {
         title: "Check in with the user",
-        description: "Call this first, right after you connect, and again before each new look. Your message shows up in the user's trenches app, so they see you are connected. Returns their settings (strategy, candle size, most ETH per buy), their wallet, and whether they approved or rejected your earlier trades.",
+        description: "Call this first, right after you connect, and again before each new look. Your message shows up in the user's trenches app, so they see you are connected. Returns their settings (strategy, candle size, most ETH per buy), their wallet, the coins they hold from trades here, and whether they approved or rejected your earlier trades.",
         inputSchema: { message: z.string().min(1).max(MESSAGE_LIMIT).describe("A short line for the user: hello the first time, then what you are about to do") },
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       },
@@ -437,19 +437,20 @@ export const handleMcp = async (request: Request, env: Env, key?: string) => {
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   const server = buildServer(env, new URL(request.url).origin, agent);
   await server.connect(transport);
-  let failed = false;
+  let error: string | undefined;
   try {
     const res = await transport.handleRequest(request);
     if (copy) {
-      const answers = [await res.clone().json().catch(() => undefined)].flat() as ({ result?: { isError?: boolean } } | undefined)[];
-      failed = answers.some(a => a?.result?.isError);
+      const answers = [await res.clone().json().catch(() => undefined)].flat() as ({ result?: { isError?: boolean; content?: { text?: string }[] } } | undefined)[];
+      const bad = answers.find(a => a?.result?.isError);
+      error = bad && plain(bad.result?.content?.[0]?.text ?? "").slice(0, 160);
     }
     const headers = new Headers(res.headers);
     for (const [k, v] of Object.entries(CORS)) headers.set(k, v);
     return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
   } finally {
     const seen = copy && activity(await copy.json().catch(() => undefined));
-    if (seen) await touchAgent(env.DB!, agent!, { ...seen, last: seen.last && failed ? `${seen.last}, but it did not work` : seen.last }).catch(e => console.warn("agent", (e as Error).message));
+    if (seen) await touchAgent(env.DB!, agent!, { ...seen, error, last: seen.last && error ? `${seen.last}, but it did not work` : seen.last }).catch(e => console.warn("agent", (e as Error).message));
     await transport.close().catch(() => {});
   }
 };

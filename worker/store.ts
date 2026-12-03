@@ -3,7 +3,7 @@ import { mirrorUrl, type HouseAgent } from "../src/trade/board";
 import type { LedgerTrade } from "../src/trade/fills";
 import house from "../src/trade/house-agents.json";
 import { readReceipt } from "../src/trade/receipt";
-import { addAgent, agentScores, answerProposal, connections, proposalFor, proveWallet, removeAgent } from "./agents";
+import { addAgent, answerProposal, connections, proposalFor, proveWallet, removeAgent, scoreKey, tradeScores } from "./agents";
 import { clientFor } from "./rpc";
 
 export type Stmt = { bind: (...values: unknown[]) => Stmt; all: <T = Record<string, unknown>>() => Promise<{ results: T[] }>; first: <T = Record<string, unknown>>() => Promise<T | null>; run: () => Promise<unknown> };
@@ -68,7 +68,7 @@ export const handleMe = async (request: Request, env: StoreEnv, path: string) =>
     const [plan, decisions, trades] = await Promise.all([
       db.prepare("SELECT plan FROM plans WHERE user_id = ?1").bind(user).first<{ plan: string }>(),
       db.prepare("SELECT entry FROM decisions WHERE user_id = ?1 ORDER BY ms DESC LIMIT ?2").bind(user, KEEP).all<{ entry: string }>(),
-      db.prepare("SELECT * FROM trades WHERE user_id = ?1 AND chain = ?2 ORDER BY ts").bind(user, chainOf(env)).all<Record<string, unknown>>(),
+      db.prepare("SELECT * FROM trades WHERE user_id = ?1 AND chain = ?2 ORDER BY ts, block, rowid").bind(user, chainOf(env)).all<Record<string, unknown>>(),
     ]);
     return json({
       plan: plan ? JSON.parse(plan.plan) : null,
@@ -166,16 +166,28 @@ export const handleUsers = async (env: StoreEnv) => {
       .all<{ id: string; handle: string | null; image: string | null; wallet: string | null; created_at: number; trades: number }>(),
     db
       .prepare(
-        "SELECT a.id, a.user_id, a.app, a.created_at, a.seen_at, (SELECT strategy FROM proposals p WHERE p.agent_id = a.id ORDER BY at DESC LIMIT 1) AS strategy, (SELECT candle FROM proposals p WHERE p.agent_id = a.id ORDER BY at DESC LIMIT 1) AS candle FROM agents a WHERE a.removed_at IS NULL AND a.last IS NOT NULL ORDER BY a.seen_at DESC LIMIT 500",
+        "SELECT a.id, a.user_id, a.app, a.created_at, a.seen_at, a.removed_at, (SELECT strategy FROM proposals p WHERE p.agent_id = a.id ORDER BY at DESC LIMIT 1) AS strategy, (SELECT candle FROM proposals p WHERE p.agent_id = a.id ORDER BY at DESC LIMIT 1) AS candle FROM agents a WHERE a.last IS NOT NULL ORDER BY a.removed_at IS NOT NULL, a.seen_at DESC LIMIT 500",
       )
-      .all<{ id: string; user_id: string; app: string; created_at: number; seen_at: number; strategy: string | null; candle: string | null }>(),
-    agentScores(db, chain),
+      .all<{ id: string; user_id: string; app: string; created_at: number; seen_at: number; removed_at: number | null; strategy: string | null; candle: string | null }>(),
+    tradeScores(db, chain),
   ]);
+  const none = { trades: 0, holds: [], returnPct: null, winRatePct: null };
   const rows = users.results.flatMap((u): BoardMember[] => {
-    const who = { handle: u.handle, image: u.image, wallet: short(u.wallet), joined: u.created_at };
-    const own = agents.results.filter(a => a.user_id === u.id);
-    if (!own.length) return [{ ...who, id: null, agent: null, seen: null, strategy: null, candle: null, trades: u.trades, holds: [], returnPct: null, winRatePct: null }];
-    return own.map(a => ({ ...who, joined: a.created_at, id: a.id, agent: a.app, seen: a.seen_at, strategy: a.strategy, candle: a.candle, ...(scores.get(a.id) ?? { trades: 0, holds: [], returnPct: null, winRatePct: null }) }));
+    const scoreOf = (app: string | null) => {
+      const score = scores.get(scoreKey(u.id, app));
+      return score && { trades: score.trades, holds: score.holds, returnPct: score.returnPct, winRatePct: score.winRatePct };
+    };
+    const who = { handle: u.handle, image: u.image, wallet: short(u.wallet) };
+    const links = Map.groupBy(agents.results.filter(a => a.user_id === u.id), a => a.app);
+    const byAgent = [...links].flatMap(([app, [a, ...older]]): BoardMember[] => {
+      const score = scoreOf(app);
+      if (a!.removed_at !== null && !score) return [];
+      const joined = Math.min(a!.created_at, ...(score ? older.map(o => o.created_at) : []));
+      return [{ ...who, joined, id: a!.id, agent: app, seen: a!.removed_at === null ? a!.seen_at : null, strategy: a!.strategy, candle: a!.candle, ...(score ?? none) }];
+    });
+    const byHand = scoreOf(null);
+    if (byAgent.length && !byHand) return byAgent;
+    return [...byAgent, { ...who, joined: u.created_at, id: null, agent: null, seen: null, strategy: null, candle: null, ...(byHand ?? none) }];
   });
   rows.sort((a, b) => (b.returnPct ?? -Infinity) - (a.returnPct ?? -Infinity) || (b.seen ?? 0) - (a.seen ?? 0) || b.trades - a.trades || 0);
   return new Response(JSON.stringify(rows), { headers: { "content-type": "application/json", "cache-control": "public, max-age=10" } });

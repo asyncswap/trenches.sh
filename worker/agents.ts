@@ -9,6 +9,7 @@ export type AgentRef = { id: string; user: string; app: string };
 export const APPS = ["Claude Code", "Codex", "Claude", "ChatGPT", "Other"];
 export const MAX_AGENTS = 10;
 const KEEP_DECISIONS = 1000;
+const KEEP_LOG = 200;
 const PROOF_AGE = 10 * 60_000;
 const KEY = /^k_[0-9a-f]{48}$/;
 
@@ -34,11 +35,17 @@ export const agentByKey = async (db: Db | undefined, key: string): Promise<Agent
   return row ? { id: row.id, user: row.user_id, app: row.app } : undefined;
 };
 
-export const touchAgent = (db: Db, agent: AgentRef, { last, client }: { last?: string; client?: string }, now = Date.now()) =>
-  db
+export const touchAgent = async (db: Db, agent: AgentRef, { last, client, error }: { last?: string; client?: string; error?: string }, now = Date.now()) => {
+  await db
     .prepare("UPDATE agents SET seen_at = ?2, last = COALESCE(?3, last), last_at = CASE WHEN ?3 IS NULL THEN last_at ELSE ?2 END, client = COALESCE(?4, client) WHERE id = ?1")
     .bind(agent.id, now, last ?? null, client ?? null)
     .run();
+  if (!last) return;
+  await db.batch([
+    db.prepare("INSERT INTO agent_log (user_id, agent_id, at, text, error) VALUES (?1, ?2, ?3, ?4, ?5)").bind(agent.user, agent.id, now, last, error ?? null),
+    db.prepare("DELETE FROM agent_log WHERE user_id = ?1 AND id <= (SELECT id FROM agent_log WHERE user_id = ?1 ORDER BY id DESC LIMIT 1 OFFSET ?2)").bind(agent.user, KEEP_LOG),
+  ]);
+};
 
 export const saveProposal = async (db: Db, agent: AgentRef, p: Proposal, token: string, symbol: string) => {
   const id = random(8);
@@ -68,16 +75,38 @@ export const planOf = async (db: Db, user: string) => {
   return readPlan(row ? JSON.parse(row.plan) : null);
 };
 
+type Row = { account: string; side: "buy" | "sell"; token: string; symbol: string; decimals: number; tokens: string; eth: string; gas: string; eth_usd: number; ts: number; hash: string };
+
+const heldBy = async (db: Db, user: string, chain: number) => {
+  const [trades, pools] = await Promise.all([
+    db
+      .prepare("SELECT t.account, t.side, t.token, t.symbol, t.decimals, t.tokens, t.eth, t.gas, t.eth_usd, t.ts, t.hash FROM trades t JOIN wallets w ON w.address = t.account AND w.user_id = t.user_id WHERE t.user_id = ?1 AND t.chain = ?2 ORDER BY t.ts, t.block, t.rowid")
+      .bind(user, chain)
+      .all<Row>(),
+    db.prepare("SELECT token, pool FROM proposals WHERE user_id = ?1 ORDER BY at").bind(user).all<{ token: string; pool: string }>(),
+  ]);
+  const poolOf = new Map(pools.results.map(p => [p.token, p.pool]));
+  return openLots(trades.results.map(({ eth_usd, ...t }) => ({ ...t, ethUsd: eth_usd }))).map(l => ({
+    symbol: l.symbol,
+    token: l.token,
+    pool: poolOf.get(l.token) ?? "use find_pools with the token",
+    amount: Number(l.qty.toPrecision(6)),
+    averagePriceUsd: Number((l.costUsd / l.qty).toPrecision(6)),
+    heldMinutes: Math.round((Date.now() - l.openedAt) / 60_000),
+  }));
+};
+
 export const checkIn = async (db: Db, agent: AgentRef, message: string, chain: number, now = Date.now()) => {
   const first = await db.prepare("SELECT hello_at FROM agents WHERE id = ?1").bind(agent.id).first<{ hello_at: number | null }>();
   await db.prepare("UPDATE agents SET hello = ?2, hello_at = ?3 WHERE id = ?1").bind(agent.id, message, now).run();
   if (!first?.hello_at) await saveEntry(db, agent, { action: "hello", reason: message }, now);
-  const [plan, wallet, proposals] = await Promise.all([
+  const [plan, wallet, holding, proposals] = await Promise.all([
     planOf(db, agent.user),
     db
       .prepare("SELECT COALESCE((SELECT address FROM wallets WHERE user_id = ?1 ORDER BY proved_at DESC LIMIT 1), (SELECT wallet FROM users WHERE id = ?1)) AS address")
       .bind(agent.user)
       .first<{ address: string | null }>(),
+    heldBy(db, agent.user, chain),
     db
       .prepare("SELECT p.side, p.amount, p.symbol, p.token, p.pool, p.at, p.answer, t.hash FROM proposals p LEFT JOIN trades t ON t.proposal_id = p.id AND t.chain = ?2 WHERE p.agent_id = ?1 ORDER BY p.at DESC LIMIT 10")
       .bind(agent.id, chain)
@@ -88,6 +117,8 @@ export const checkIn = async (db: Db, agent: AgentRef, message: string, chain: n
     settings: { strategy: plan.strategy, candle: plan.candle, maxEthPerBuy: plan.max },
     wallet: wallet?.address ?? null,
     instructions: chatPrompt({ ...plan, wallet: wallet?.address ?? undefined }),
+    holding,
+    ...(holding.length ? { next: `They hold ${holding.map(h => h.symbol).join(", ")}. Read each one first, and check the exact balance with get_wallet. If your strategy is out, propose selling it.` } : {}),
     yourTrades: proposals.results.map(p => ({
       trade: p.side === "buy" ? `buy ${p.symbol} with ${p.amount} ETH` : `sell ${p.amount}% of their ${p.symbol}`,
       token: p.token,
@@ -110,7 +141,7 @@ const saveEntry = async (db: Db, agent: AgentRef, what: { action: string; reason
 };
 
 export const connections = async (db: Db, user: string, now = Date.now()) => {
-  const [agents, pending, wallets, skips] = await Promise.all([
+  const [agents, pending, wallets, skips, log] = await Promise.all([
     db.prepare("SELECT id, app, client, created_at AS created, seen_at AS seen, last, last_at AS lastAt, hello, hello_at AS helloAt FROM agents WHERE user_id = ?1 AND removed_at IS NULL ORDER BY created_at").bind(user).all(),
     db
       .prepare("SELECT p.id, p.pool, p.symbol, p.side, p.amount, p.reason, p.strategy, p.candle, p.at, a.app FROM proposals p JOIN agents a ON a.id = p.agent_id WHERE p.user_id = ?1 AND p.answer IS NULL AND p.at > ?2 AND a.removed_at IS NULL ORDER BY p.at DESC LIMIT 10")
@@ -118,8 +149,9 @@ export const connections = async (db: Db, user: string, now = Date.now()) => {
       .all(),
     db.prepare("SELECT address FROM wallets WHERE user_id = ?1").bind(user).all<{ address: string }>(),
     db.prepare("SELECT entry FROM decisions WHERE user_id = ?1 AND kind = 'decision' ORDER BY ms DESC LIMIT 20").bind(user).all<{ entry: string }>(),
+    db.prepare("SELECT l.at, l.text, l.error, a.app FROM agent_log l JOIN agents a ON a.id = l.agent_id WHERE l.user_id = ?1 ORDER BY l.id DESC LIMIT 100").bind(user).all(),
   ]);
-  return { agents: agents.results, pending: pending.results, wallets: wallets.results.map(w => w.address), decisions: skips.results.map(r => JSON.parse(r.entry)).reverse() };
+  return { agents: agents.results, pending: pending.results, wallets: wallets.results.map(w => w.address), decisions: skips.results.map(r => JSON.parse(r.entry)).reverse(), log: log.results.reverse() };
 };
 
 export const proofMessage = (user: string, address: string, at: number) =>
@@ -141,23 +173,27 @@ export const proveWallet = async (env: StoreEnv, user: string, input: { address:
   return { ok: true };
 };
 
-type Row = { agent_id: string; account: string; side: "buy" | "sell"; token: string; symbol: string; decimals: number; tokens: string; eth: string; gas: string; eth_usd: number; ts: number; hash: string };
+export const scoreKey = (user: string, app: string | null) => `${user} ${app ?? ""}`;
 
-export const agentScores = async (db: Db, chain: number) => {
+export const tradeScores = async (db: Db, chain: number) => {
   const { results } = await db
-    .prepare("SELECT t.agent_id, t.account, t.side, t.token, t.symbol, t.decimals, t.tokens, t.eth, t.gas, t.eth_usd, t.ts, t.hash FROM trades t JOIN wallets w ON w.address = t.account AND w.user_id = t.user_id WHERE t.agent_id IS NOT NULL AND t.chain = ?1 ORDER BY t.ts DESC, t.rowid DESC LIMIT 5000")
+    .prepare("SELECT t.user_id, a.app, t.account, t.side, t.token, t.symbol, t.decimals, t.tokens, t.eth, t.gas, t.eth_usd, t.ts, t.hash FROM trades t JOIN wallets w ON w.address = t.account AND w.user_id = t.user_id LEFT JOIN agents a ON a.id = t.agent_id WHERE t.chain = ?1 ORDER BY t.ts DESC, t.block DESC, t.rowid DESC LIMIT 5000")
     .bind(chain)
-    .all<Row>();
-  const byAgent = new Map<string, LedgerTrade[]>();
-  for (const { agent_id, eth_usd, ...t } of results.reverse()) byAgent.set(agent_id, [...(byAgent.get(agent_id) ?? []), { ...t, ethUsd: eth_usd }]);
+    .all<Row & { user_id: string; app: string | null }>();
+  const rows = results.reverse().map(({ user_id, app, eth_usd, ...t }) => ({ user: user_id, app, trade: { ...t, ethUsd: eth_usd } as LedgerTrade }));
+  const open = new Map([...Map.groupBy(rows, r => r.user)].map(([user, list]) => [user, new Set(openLots(list.map(r => r.trade)).map(l => l.token))]));
   return new Map(
-    [...byAgent].map(([id, trades]) => {
+    [...Map.groupBy(rows, r => scoreKey(r.user, r.app))].map(([key, list]) => {
+      const { user, app } = list[0]!;
+      const trades = list.map(r => r.trade);
       const closed = toFills(trades).filter(f => f.costKnown);
       const cost = closed.reduce((s, f) => s + f.cost, 0);
       return [
-        id,
+        key,
         {
-          holds: [...new Set(openLots(trades).map(o => o.symbol))],
+          user,
+          app,
+          holds: [...new Set(openLots(trades).filter(l => open.get(user)!.has(l.token)).map(l => l.symbol))],
           trades: trades.length,
           returnPct: cost > 0 ? (closed.reduce((s, f) => s + f.pnl, 0) / cost) * 100 : null,
           winRatePct: closed.length ? (closed.filter(f => f.pnl > 0).length / closed.length) * 100 : null,
