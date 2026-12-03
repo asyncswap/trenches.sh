@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { openLots, type LedgerTrade } from "./fills";
 import { poolCandles, usd, type Candle, type Pool } from "./market";
+import { withSwaps, type Swap } from "./swaps";
 import { Box, num, pct, tone, usePoll, useStored } from "./ui";
 
 const SIZES = ["1m", "5m", "15m", "1h", "4h", "1d", "all"] as const;
@@ -11,6 +12,7 @@ const STEPS = [60, 300, 900, 3600, 14_400, 43_200, DAY];
 const SHOWN = 150;
 const DAYS = 1000;
 const WIDEST = 11;
+type Live = { swaps: Swap[]; quoteUsd: number };
 const W = 1000;
 const H = 100;
 
@@ -37,9 +39,9 @@ export const candleAt = (times: number[], seconds: number, ms: number) => {
   return i < times.length - 1 || ms < (times[i]! + seconds) * 1000 ? i : undefined;
 };
 
-const PriceChart = ({ pool, size, mine }: { pool: Pool; size: Size; mine: LedgerTrade[] }) => {
+const PriceChart = ({ pool, size, mine, live }: { live: Live; pool: Pool; size: Size; mine: LedgerTrade[] }) => {
   const { value, error } = usePoll(() => load(pool, size), [pool.address, size], 20_000);
-  const candles = value?.candles;
+  const candles = useMemo(() => value && withSwaps(value.candles, value.seconds, live.swaps, live.quoteUsd), [value, live]);
   if (!candles?.length) return <p className={`pt-4 text-center ${error ? "text-bad" : "text-muted-foreground italic"}`}>{error?.endsWith("429") ? "market data is busy, trying again soon" : (error ?? (candles ? "no trades at this candle size" : "loading the chart"))}</p>;
   const seconds = value!.seconds;
   const cut = size === "all" && candles[0]!.t * 1000 > Date.parse(pool.createdAt) + 2 * DAY * 1000;
@@ -136,7 +138,7 @@ const PriceChart = ({ pool, size, mine }: { pool: Pool; size: Size; mine: Ledger
   );
 };
 
-export const ChartBox = ({ pool, mine, right }: { pool: Pool; mine: LedgerTrade[]; right: ReactNode }) => {
+export const ChartBox = ({ pool, mine, live, right }: { live: Live; pool: Pool; mine: LedgerTrade[]; right: ReactNode }) => {
   const [saved, setSaved] = useStored("trenches.candle", "5m");
   const [source, setSource] = useStored("trenches.chart", "own");
   const size = SIZES.find(s => s === saved) ?? "5m";
@@ -154,7 +156,7 @@ export const ChartBox = ({ pool, mine, right }: { pool: Pool; mine: LedgerTrade[
           GeckoTerminal
         </button>
       </div>
-      {outside ? <iframe title="chart" src={`https://www.geckoterminal.com/base/pools/${pool.address}?embed=1&info=0&swaps=0`} className="min-h-0 w-full flex-1" /> : <PriceChart pool={pool} size={size} mine={mine} />}
+      {outside ? <iframe title="chart" src={`https://www.geckoterminal.com/base/pools/${pool.address}?embed=1&info=0&swaps=0`} className="min-h-0 w-full flex-1" /> : <PriceChart pool={pool} size={size} mine={mine} live={live} />}
     </Box>
   );
 };
