@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_FILTERS, flags, hasTraction, passes, rank, spike } from "./discover";
+import { DEFAULT_FILTERS, flags, hasTraction, nextSort, passes, rank, sortPools, spike } from "./discover";
 import type { Pool } from "./market";
 
 const NOW = Date.parse("2026-12-03T12:00:00Z");
@@ -74,5 +74,25 @@ describe("discover", () => {
   test("flags", () => {
     expect(flags(pool({ liquidity: 10_000, hoursOld: 0.2 }), NOW)).toEqual(["thin", "fresh"]);
     expect(flags(pool({ txns: { m5: tx(), h1: tx(3, 20), h6: tx(), h24: tx() } }), NOW)).toEqual(["dumping"]);
+  });
+});
+
+describe("sorting", () => {
+  test("a header click sorts high to low, then low to high, then back to the list order", () => {
+    const a = pool({ liquidity: 60_000 });
+    const b = pool({ liquidity: 900_000 });
+    let s = nextSort(null, "liq");
+    expect(sortPools([a, b], s, NOW)).toEqual([b, a]);
+    s = nextSort(s, "liq");
+    expect(sortPools([a, b], s, NOW)).toEqual([a, b]);
+    s = nextSort(s, "liq");
+    expect(s).toBeNull();
+    expect(sortPools([b, a], s, NOW)).toEqual([b, a]);
+  });
+
+  test("age sorts newest first", () => {
+    const old = pool({ hoursOld: 100 });
+    const young = pool({ hoursOld: 1 });
+    expect(sortPools([old, young], { key: "age", desc: true }, NOW)).toEqual([young, old]);
   });
 });

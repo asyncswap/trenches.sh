@@ -38,14 +38,21 @@ against sells. The green number in Txns is buys and the red one is sells.
 - **spikes** trade far more this hour than they usually do.
 - **traction** are under a day old, with real liquidity and more buys than sells.
 
-`1` to `4` change the filters: least liquidity, oldest pool, ETH or USDC pairs,
-and whether to hide stablecoins and wrapped ETH and BTC. Markets shows one pool
+The funnel on a column title filters it: least liquidity on **liq**, oldest pool
+on **age**, and ETH or USDC pairs and hiding stablecoins and wrapped ETH and BTC
+on **token**. `1` to `4` step through the same filters. Markets shows one pool
 per coin, the deepest, and leaves out pools with little trading and pools under
 a week old that claim millions in liquidity, since their price is likely made up.
 
-Flags warn you about a pool: **suspect** looks like a made-up price, **thin** has under $50K of liquidity, **dumping**
-has twice as many sells as buys this hour, **fresh** is under an hour old, and
-**spike** trades over 3x its daily pace.
+The last column warns you about a pool. Hover an icon for the reason.
+
+- ⚠️ the price looks made up, liquidity is under $50K, or sells are twice the
+  buys this hour.
+- 🆕 the pool is under an hour old.
+- 🔥 it trades over 3x its daily pace this hour.
+
+The arrows on a column title sort by it, high to low. Click again for low to
+high, and a third time to go back to the list's own order. Your choice is remembered.
 
 Move with `↑` `↓` and press `enter`.
 

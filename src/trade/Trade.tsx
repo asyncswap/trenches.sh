@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSync } from "./useSync";
 import { erc20Abi, formatEther, formatUnits, parseEther, type Address } from "viem";
 import pkg from "../../package.json";
@@ -6,8 +6,9 @@ import baseLogo from "../assets/chains/base.svg";
 import { ShortcutsOverlay, ThemeMenu } from "../components/shell";
 import { Docs } from "./Docs";
 import { shortcutRows } from "./keys";
+import { MarketHead } from "./MarketHead";
 import { NAV_SEARCH, NavSearch } from "./NavSearch";
-import { AGES, DEFAULT_FILTERS, FLAG_TEXT, LIQUIDITY, LISTS, PAIRS, filterText, flags, rank, sources, type Filters, type Flag, type List } from "./discover";
+import { AGES, DEFAULT_FILTERS, FLAG_TEXT, LIQUIDITY, LISTS, PAIRS, flags, nextSort, rank, sortPools, sources, type Filters, type Flag, type List, type Sort, type SortKey } from "./discover";
 import { ago, newPools, poolByAddress, poolTrades, searchPools, priceText, trendingPools, usd, type Pool, type Trade as Fill } from "./market";
 import { ethPriceUsd } from "./ethPrice";
 import { NATIVE, Reverted, execute, getQuote } from "./swap";
@@ -400,13 +401,13 @@ const EmptyPool = ({ act }: { act: (k: string) => void }) => (
   <Box title={<Key k="p">Pool</Key>}>
     <div className="flex flex-wrap gap-x-6 text-sky-400">
       <Key k="f" onClick={() => act("f")} color="text-sky-400">
-        find pools in the trenches
+        find tokens
       </Key>
       <Key k="k" onClick={() => act("k")} color="text-sky-400">
         top tokens
       </Key>
       <Key k="n" onClick={() => act("n")} color="text-sky-400">
-        new pairs
+        new tokens
       </Key>
     </div>
   </Box>
@@ -547,7 +548,19 @@ const TradesBox = ({ pool, trades, me, title, right, empty }: { pool: Pool; trad
   );
 };
 
-const FLAG_TONE: Record<Flag, string> = { suspect: "text-bad", thin: "text-bad", dumping: "text-bad", fresh: "text-sky-400", spike: "text-good" };
+const WARNINGS: Flag[] = ["suspect", "thin", "dumping"];
+
+const FlagIcons = ({ pool }: { pool: Pool }) => {
+  const all = flags(pool);
+  const warn = all.filter(f => WARNINGS.includes(f));
+  return (
+    <span className="flex gap-1.5 whitespace-nowrap">
+      {warn.length ? <span title={warn.map(f => FLAG_TEXT[f]).join("\n")} aria-label={warn.join(", ")}>⚠️</span> : null}
+      {all.includes("fresh") ? <span title={FLAG_TEXT.fresh} aria-label="fresh">🆕</span> : null}
+      {all.includes("spike") ? <span title={FLAG_TEXT.spike} aria-label="spike">🔥</span> : null}
+    </span>
+  );
+};
 
 const MarketsBox = ({
   list,
@@ -560,8 +573,14 @@ const MarketsBox = ({
   cursor,
   onOpen,
   filters,
+  sort,
+  onSort,
+  onFilters,
 }: {
   filters: Filters;
+  sort: Sort;
+  onSort: (key: SortKey) => void;
+  onFilters: (f: Filters) => void;
   list: List;
   act: (k: string) => void;
   query: string;
@@ -572,7 +591,11 @@ const MarketsBox = ({
   cursor: number;
   onOpen: (p: Pool) => void;
 }) => {
-  const cols = "grid grid-cols-[1.5rem_minmax(9rem,1.4fr)_2.5rem_5rem_6rem_6rem_6rem_6rem_7rem_5.5rem_minmax(7rem,1fr)] items-center gap-3";
+  const cols = "grid grid-cols-[1.5rem_minmax(9rem,1.4fr)_2.5rem_5rem_6rem_6rem_6rem_6rem_7rem_5.5rem_4.5rem] items-center gap-3";
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!pools.length && scroller.current) scroller.current.scrollLeft = 0;
+  }, [pools.length]);
   return (
     <Box
       title={
@@ -609,31 +632,9 @@ const MarketsBox = ({
           className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
         />
       </label>
-      <div className="fade-x mb-2 flex gap-4 overflow-x-auto whitespace-nowrap">
-        {filterText(filters).map((t, i) => (
-          <Key key={t} k={String(i + 1)} onClick={() => act(String(i + 1))}>
-            <span className="text-muted-foreground">{t}</span>
-          </Key>
-        ))}
-      </div>
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div ref={scroller} className={`min-h-0 overflow-auto ${pools.length ? "flex-1" : ""}`}>
         <div className="min-w-[980px] tabular-nums">
-          <div className={`${cols} sticky top-0 z-10 bg-background text-sky-400 head-fade`}>
-            <span />
-            <span>token</span>
-            <span>pool</span>
-            <span>age</span>
-            <span>price</span>
-            <span>mkt cap</span>
-            <span>liq</span>
-            <span>vol 1h</span>
-            <span>txns 5m</span>
-            <span>5m</span>
-            <span>flags</span>
-          </div>
-          {error && !pools.length ? <p className="text-bad">{error}</p> : null}
-          {loading ? <p className="text-muted-foreground">loading pairs…</p> : null}
-          {!loading && !pools.length && !error ? <p className="text-muted-foreground">No Uniswap pairs on Base for that. Loosen the filters with 1 to 4.</p> : null}
+          <MarketHead cols={cols} sort={sort} onSort={onSort} filters={filters} onFilters={onFilters} />
           {pools.map((p, i) => (
             <div key={p.address} data-pool={p.address} onClick={() => onOpen(p)} className={`${cols} cursor-pointer ${i === cursor ? "bg-brand/15" : "hover:bg-muted/50"}`}>
               <span className="text-brand">{i === cursor ? "›" : ""}</span>
@@ -655,17 +656,27 @@ const MarketsBox = ({
                 <span className="text-bad">{p.txns.m5.sells}</span>
               </span>
               <span className={tone(p.change.m5)}>{pct(p.change.m5)}</span>
-              <span className="fade-x flex gap-2 overflow-hidden whitespace-nowrap">
-                {flags(p).map(f => (
-                  <span key={f} title={FLAG_TEXT[f]} className={FLAG_TONE[f]}>
-                    {f}
-                  </span>
-                ))}
-              </span>
+              <FlagIcons pool={p} />
             </div>
           ))}
         </div>
       </div>
+      {pools.length ? null : (
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
+          {loading ? (
+            <p className="text-muted-foreground italic">loading pairs</p>
+          ) : error ? (
+            <p className="text-bad">{error}</p>
+          ) : (
+            <>
+              <p className="text-muted-foreground">No pairs match these filters.</p>
+              <button type="button" onClick={() => onFilters(DEFAULT_FILTERS)} className="text-brand hover:text-foreground">
+                reset filters
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </Box>
   );
 };
@@ -750,6 +761,14 @@ export const Trade = () => {
     }
   }, [filtersRaw]);
   const setFilters = (f: Filters) => setFiltersRaw(JSON.stringify(f));
+  const [sortRaw, setSortRaw] = useStored("trenches.sort", "null");
+  const sort = useMemo<Sort>(() => {
+    try {
+      return JSON.parse(sortRaw) as Sort;
+    } catch {
+      return null;
+    }
+  }, [sortRaw]);
   const next = <T,>(all: readonly T[], v: T) => all[(all.indexOf(v) + 1) % all.length]!;
   const [cursor, setCursor] = useState(0);
   const [finder, setFinder] = useState(false);
@@ -821,8 +840,8 @@ export const Trade = () => {
     [list, search, view === "trade"],
     search ? 30_000 : 15_000,
   );
-  const pools = useMemo(() => (search ? (markets.value ?? []) : rank(markets.value ?? [], list, filters)), [markets.value, list, search, filters]);
-  useEffect(() => setCursor(0), [list, search, filtersRaw]);
+  const pools = useMemo(() => sortPools(search ? (markets.value ?? []) : rank(markets.value ?? [], list, filters), sort), [markets.value, list, search, filters, sort]);
+  useEffect(() => setCursor(0), [list, search, filtersRaw, sortRaw]);
   const highlighted = pools[cursor];
   useEffect(() => {
     if (highlighted) document.querySelector(`[data-pool="${highlighted.address}"]`)?.scrollIntoView({ block: "nearest" });
@@ -974,6 +993,9 @@ export const Trade = () => {
               error={markets.error}
               cursor={cursor}
               filters={filters}
+              sort={sort}
+              onFilters={setFilters}
+              onSort={key => setSortRaw(JSON.stringify(nextSort(sort, key)))}
               onOpen={p => (setSeed(p), open(p.address))}
             />
           ) : panel === "a" ? (

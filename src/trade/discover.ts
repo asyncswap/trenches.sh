@@ -83,9 +83,25 @@ export const rank = (pools: Pool[], list: List, f: Filters, now = Date.now()) =>
 
 export const sources = (list: List): ("trending" | "new")[] => (list === "new" || list === "traction" ? ["new"] : list === "trending" || list === "top" ? ["trending"] : ["trending", "new"]);
 
-export const filterText = (f: Filters) => [
-  `liq ${f.minLiquidity ? `$${f.minLiquidity / 1000}K+` : "any"}`,
-  `age ${f.maxAge}`,
-  `pair ${f.pair}`,
-  f.hideMajors ? "no majors" : "majors",
-];
+
+export const SORTS = ["age", "price", "mcap", "liq", "vol", "txns", "change"] as const;
+export type SortKey = (typeof SORTS)[number];
+export type Sort = { key: SortKey; desc: boolean } | null;
+
+const SORT_VALUE: Record<SortKey, (p: Pool, now: number) => number> = {
+  age: (p, now) => -ageMs(p, now),
+  price: p => p.priceUsd,
+  mcap: p => p.marketCap,
+  liq: p => p.liquidity,
+  vol: p => p.volume.h1,
+  txns: p => p.txns.m5.buys + p.txns.m5.sells,
+  change: p => p.change.m5,
+};
+
+export const sortPools = (pools: Pool[], sort: Sort, now = Date.now()) => {
+  if (!sort) return pools;
+  const value = SORT_VALUE[sort.key];
+  return [...pools].sort((a, b) => (sort.desc ? value(b, now) - value(a, now) : value(a, now) - value(b, now)));
+};
+
+export const nextSort = (sort: Sort, key: SortKey): Sort => (sort?.key !== key ? { key, desc: true } : sort.desc ? { key, desc: false } : null);
