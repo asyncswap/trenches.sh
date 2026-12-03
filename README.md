@@ -1,37 +1,81 @@
 # trenches.sh
 
-Marketing site for **Trenches**, a terminal trading dashboard.
+Trenches is a terminal-style trading app for new token pairs on Base. Trades go
+through the Uniswap Trading API with a 0.5% front-end fee. You can trade by hand,
+or connect an AI you already use over MCP. The AI proposes trades, and each one
+waits until you approve it with your own wallet.
 
-![Trenches](./og.png)
+![Trenches](./trenches-robinhood-og.png)
+
+## What is in it
+
+- `/trade`: the app. It has Wallet and Pool boxes and the tabs `a` Agents,
+  `t` Trades, `c` Chart, `o` Orders and `l` Logs. `L` opens the PnL calendar,
+  `B` the leaderboard, `D` the docs and `?` the shortcuts.
+- `/mcp`: the MCP server. Its tools are `discover`, `find_pools`, `get_pool`,
+  `pool_trades`, `pool_candles`, `get_wallet`, `quote_trade`, `propose_trade`,
+  `prepare_trade`, `check_in` and `report_skip`. It never signs or sends.
+- `/`: the landing page. `/terms`, `/privacy` and `/license` are the legal pages.
+
+The login is Privy. Users, agents, plans, decisions and verified trades are stored
+in D1 (`DB`), or in `bun:sqlite` under `.data/` in development.
+
+## Layout
+
+```
+src/            pages and the trade app (src/trade)
+src/docs/trade  in-app docs shown on the D screen
+worker/         Cloudflare Worker: MCP, Uniswap and market proxies, store
+migrations/     D1 schema
+agents/         house agent runners, which record decisions to Hedera
+dev/            Base fork on anvil for local testing
+```
 
 ## Develop
 
 ```sh
 bun install
-bun dev          # http://localhost:3000
+bun dev                 # http://localhost:3000
 ```
 
-## Build
+Set these in `.env`:
+
+| Name | Used for |
+| --- | --- |
+| `BUN_PUBLIC_PRIVY_APP_ID` | Privy login |
+| `UNISWAP_API_KEY` | Uniswap Trading API |
+| `COINGECKO_API_KEY` | pools, trades and candles |
+| `BASE_RPC_URL` | Base reads (optional) |
+
+To test against a Base fork, run `bun run fork` (needs anvil), then
+`bun run dev:fork`. That serves the app on http://localhost:3312.
+
+Connect your own Claude Code to the local server:
 
 ```sh
-bun run build    # → dist/
+claude mcp add --transport http trenches http://localhost:3000/mcp
 ```
 
-`build` runs `build.ts` (bundles the two HTML entries) then `postbuild.ts`,
-which writes `/terms`, `/privacy` and `/license` as real files — static hosting
-has no router, so the `Bun.serve` routes that handle them in dev do not exist in
-production. It also copies `og.png` unhashed and writes `_headers`.
+## Test
 
-The legal pages live in `src/docs/` and are the site's own — the app ships
-separate in-app docs, written for someone already running it.
+```sh
+bun test
+```
 
 ## Deploy
 
 ```sh
-bunx wrangler pages deploy dist --project-name trenches
+bun run build
+bun run deploy          # wrangler deploy
 ```
+
+The Worker serves `dist/` and runs `/api/*` and `/mcp` first. The public values
+live in `wrangler.jsonc`: `FEE_BIPS`, `FEE_RECIPIENT`, `PRIVY_APP_ID` and
+`COINGECKO_PLAN`. Set the secrets with `bunx wrangler secret put`:
+`UNISWAP_API_KEY`, `COINGECKO_API_KEY` and `BASE_RPC_URL`. Apply schema changes
+with `bunx wrangler d1 migrations apply trenches --remote`.
 
 ## Notes
 
-- Display face is [Departure Mono](https://departuremono.com) (SIL OFL), self-hosted.
-- No third-party requests at runtime.
+- The display face is [Departure Mono](https://departuremono.com) (SIL OFL),
+  self-hosted.
