@@ -452,7 +452,7 @@ export const Agents = ({ coin, mine, logs, wallet, right, onLogs, onPending }: {
         initial={plan.strategy === AI_PICKS ? used[0] : plan.strategy}
         candle={plan.candle}
         picker={false}
-        names={plan.strategy === AI_PICKS ? used : [plan.strategy]}
+        names={plan.strategy !== AI_PICKS ? [plan.strategy] : used.length ? used : undefined}
         empty={agent ? "No strategy used yet. The ones this agent trades with show up here." : "No strategy yet. Pick one in step 2, or leave it on AI picks and the ones your chat uses show up here after its first trade."}
       />
       <Feed
