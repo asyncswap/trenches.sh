@@ -10,6 +10,7 @@ import { StatusRow, type LogLine } from "./Logs";
 import type { LedgerTrade } from "./fills";
 import { AI_PICKS, chatPrompt, CHECK_IN_PROMPT, CHOICES, HELLO_PROMPT, LIMITS, OFF, TARGETS, type Plan } from "./plan";
 import { CandlePicker, StrategyBox, type Coin } from "./Strategies";
+import { withSaid } from "./watching";
 import { Action, Box, Field, Key, Modal, useKeys } from "./ui";
 import { FORK, openLogin, useWallet } from "./wallet";
 
@@ -292,7 +293,7 @@ const Connected = ({ member, wallet, logs, onLogs, onPending }: { logs: LogLine[
             </span>
             <span className={`whitespace-nowrap max-sm:order-3 ${color}`}>{called && a.seen ? `${active ? "active" : "quiet"} ${when(a.seen)} ago` : a.seen ? "link found" : "waiting"}</span>
             <span className="fade-x min-w-0 overflow-hidden whitespace-nowrap text-muted-foreground max-sm:order-4 max-sm:col-span-2">
-              {a.hello ? <span className="text-foreground">{a.hello}</span> : called ? a.last : "Ask it to say hello to trenches"}
+              {called ? "" : "Ask it to say hello to trenches"}
             </span>
             <button
               type="button"
@@ -322,7 +323,7 @@ export const Agents = ({ coin, mine, logs, wallet, right, onLogs, onPending }: {
   const [error, setError] = useState<string>();
   const [index, setIndex] = useState(0);
   const chatPlan = useChatPlan();
-  const chatLog = useChatLog();
+  const chatLog = withSaid(useChatLog(), useConnections().agents);
   const turn = useRef(0);
   const request = (init?: RequestInit) => {
     const mine = ++turn.current;
