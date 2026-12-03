@@ -325,7 +325,7 @@ const Connected = ({ member, wallet, logs, onLogs, onPending }: { logs: LogLine[
   );
   return (
     <div className="min-w-0">
-      <h2 className="text-brand">Connected ({agents.length})</h2>
+      <h2 className="text-brand">Connected</h2>
       {pending.map((p, i) => (
         <div key={p.id} className="flex flex-wrap gap-x-4">
           <span className={p.side === "buy" ? "text-good" : "text-bad"}>
@@ -416,7 +416,7 @@ export const Agents = ({ coin, mine, logs, wallet, right, onLogs, onPending }: {
   const used = [...new Set(feed.flatMap(e => (e.strategy && e.strategy !== AI_PICKS ? [e.strategy] : [])))];
   const status = agent && statusOf(agent);
   const mark = agent?.entries.findLast(e => e.kind === "mark");
-  const title = (
+  const title = agents.length ? (
     <span className="fade-x flex min-w-0 gap-4 overflow-x-auto whitespace-nowrap pr-6">
       Agents
       {names.map((name, i) => (
@@ -425,6 +425,8 @@ export const Agents = ({ coin, mine, logs, wallet, right, onLogs, onPending }: {
         </Key>
       ))}
     </span>
+  ) : (
+    "Agents"
   );
   return (
     <>
