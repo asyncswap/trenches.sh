@@ -173,21 +173,27 @@ export const proveWallet = async (env: StoreEnv, user: string, input: { address:
   return { ok: true };
 };
 
-export const agentScores = async (db: Db, chain: number) => {
+export const scoreKey = (user: string, app: string | null) => `${user} ${app ?? ""}`;
+
+export const tradeScores = async (db: Db, chain: number) => {
   const { results } = await db
-    .prepare("SELECT t.agent_id, t.account, t.side, t.token, t.symbol, t.decimals, t.tokens, t.eth, t.gas, t.eth_usd, t.ts, t.hash FROM trades t JOIN wallets w ON w.address = t.account AND w.user_id = t.user_id WHERE t.agent_id IS NOT NULL AND t.chain = ?1 ORDER BY t.ts DESC, t.block DESC, t.rowid DESC LIMIT 5000")
+    .prepare("SELECT t.user_id, a.app, t.account, t.side, t.token, t.symbol, t.decimals, t.tokens, t.eth, t.gas, t.eth_usd, t.ts, t.hash FROM trades t JOIN wallets w ON w.address = t.account AND w.user_id = t.user_id LEFT JOIN agents a ON a.id = t.agent_id WHERE t.chain = ?1 ORDER BY t.ts DESC, t.block DESC, t.rowid DESC LIMIT 5000")
     .bind(chain)
-    .all<Row & { agent_id: string }>();
-  const byAgent = new Map<string, LedgerTrade[]>();
-  for (const { agent_id, eth_usd, ...t } of results.reverse()) byAgent.set(agent_id, [...(byAgent.get(agent_id) ?? []), { ...t, ethUsd: eth_usd }]);
+    .all<Row & { user_id: string; app: string | null }>();
+  const rows = results.reverse().map(({ user_id, app, eth_usd, ...t }) => ({ user: user_id, app, trade: { ...t, ethUsd: eth_usd } as LedgerTrade }));
+  const open = new Map([...Map.groupBy(rows, r => r.user)].map(([user, list]) => [user, new Set(openLots(list.map(r => r.trade)).map(l => l.token))]));
   return new Map(
-    [...byAgent].map(([id, trades]) => {
+    [...Map.groupBy(rows, r => scoreKey(r.user, r.app))].map(([key, list]) => {
+      const { user, app } = list[0]!;
+      const trades = list.map(r => r.trade);
       const closed = toFills(trades).filter(f => f.costKnown);
       const cost = closed.reduce((s, f) => s + f.cost, 0);
       return [
-        id,
+        key,
         {
-          holds: [...new Set(openLots(trades).map(o => o.symbol))],
+          user,
+          app,
+          holds: [...new Set(openLots(trades).filter(l => open.get(user)!.has(l.token)).map(l => l.symbol))],
           trades: trades.length,
           returnPct: cost > 0 ? (closed.reduce((s, f) => s + f.pnl, 0) / cost) * 100 : null,
           winRatePct: closed.length ? (closed.filter(f => f.pnl > 0).length / closed.length) * 100 : null,

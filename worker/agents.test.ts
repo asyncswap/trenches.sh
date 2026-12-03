@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { addAgent, agentByKey, agentScores, answerProposal, connections, MAX_AGENTS, proposalFor, removeAgent, saveProposal, touchAgent, type AgentRef } from "./agents";
+import { addAgent, agentByKey, answerProposal, connections, MAX_AGENTS, proposalFor, removeAgent, saveProposal, scoreKey, touchAgent, tradeScores, type AgentRef } from "./agents";
 import type { Env } from "./index";
 import { describeCall, handleMcp } from "./mcp";
 import { localDb } from "./sqlite";
@@ -21,10 +21,10 @@ const agentOf = async (db: Db, user: string, app = "Claude Code") => (await agen
 const rpc = (env: Partial<Env>, key: string, method: string, params: unknown) =>
   handleMcp(new Request(`http://x/mcp/${key}`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) }), env as Env, key);
 const trade = (n: number, side: "buy" | "sell", eth: string, extra = {}) => ({ account: WALLET, side, token: TOKEN, symbol: "ABC", decimals: 18, tokens: "1000", eth, gas: "0", ethUsd: 2000, ts: 1000 * n, hash: `0x${String(n).padStart(64, "0")}`, ...extra });
-const insert = (db: Db, user: string, t: ReturnType<typeof trade> & { block?: number }, agent: AgentRef) =>
+const insert = (db: Db, user: string, t: ReturnType<typeof trade> & { block?: number }, agent?: AgentRef) =>
   db
     .prepare("INSERT INTO trades (hash, chain, user_id, account, side, token, symbol, decimals, tokens, eth, gas, eth_usd, ts, block, agent_id) VALUES (?1, 8453, ?2, ?3, ?4, ?5, 'ABC', 18, ?6, ?7, '0', 2000, ?8, ?10, ?9)")
-    .bind(t.hash, user, t.account, t.side, t.token, t.tokens, t.eth, t.ts, agent.id, t.block ?? 1)
+    .bind(t.hash, user, t.account, t.side, t.token, t.tokens, t.eth, t.ts, agent?.id ?? null, t.block ?? 1)
     .run();
 
 test("a link belongs to one user, is stored as a hash and stops when removed", async () => {
@@ -107,15 +107,37 @@ test("a wallet is linked only with a signature from it, and trades count only af
   await db.prepare("UPDATE agents SET seen_at = 5, last = 'checked in'").bind().run();
   await insert(db, "u1", trade(1, "buy", "1000", { account: address }), agent);
   await insert(db, "u1", trade(2, "sell", "1100", { account: address, ts: 1000 }), agent);
-  expect((await agentScores(db, 8453)).size).toBe(0);
+  const key = scoreKey("u1", "Claude Code");
+  expect((await tradeScores(db, 8453)).size).toBe(0);
   await proveWallet(env, "u1", { address, at, signature: await owner.signMessage({ message }) });
-  expect((await agentScores(db, 8453)).get(agent.id)).toMatchObject({ trades: 2, winRatePct: 100 });
-  expect((await agentScores(db, 8453)).get(agent.id)!.returnPct).toBeCloseTo(10);
+  expect((await tradeScores(db, 8453)).get(key)).toMatchObject({ trades: 2, winRatePct: 100 });
+  expect((await tradeScores(db, 8453)).get(key)!.returnPct).toBeCloseTo(10);
   const rows = (await (await handleUsers({ DB: db })).json()) as { agent: string | null; returnPct: number | null }[];
   expect(rows).toHaveLength(2);
   expect(rows[0]).toMatchObject({ agent: "Claude Code", seen: 5, trades: 2 });
   expect(rows[1]).toMatchObject({ agent: null, trades: 0 });
   expect(JSON.stringify(rows)).not.toContain("u1");
+});
+
+test("the leaderboard keeps trades from removed links and trades made by hand", async () => {
+  const db = await setup("u1");
+  await db.prepare("INSERT INTO wallets (address, user_id, proved_at) VALUES (?1, 'u1', 1)").bind(WALLET).run();
+  const board = async () => (await (await handleUsers({ DB: db })).json()) as Record<string, unknown>[];
+  const old = await agentOf(db, "u1");
+  await touchAgent(db, old, { last: "checked in" });
+  await insert(db, "u1", trade(1, "buy", "1000"), old);
+  await insert(db, "u1", trade(2, "sell", "1100", { ts: 2000 }), old);
+  await removeAgent(db, "u1", old.id);
+  expect(await board()).toMatchObject([{ agent: "Claude Code", trades: 2, seen: null }]);
+  const now = await agentOf(db, "u1");
+  await touchAgent(db, now, { last: "checked in" }, 5);
+  await insert(db, "u1", trade(3, "buy", "1000", { ts: 3000 }));
+  const rows = await board();
+  expect(rows).toHaveLength(2);
+  expect(rows.find(r => r.agent)).toMatchObject({ id: now.id, trades: 2, seen: 5, winRatePct: 100, holds: [] });
+  expect(rows.find(r => !r.agent)).toMatchObject({ trades: 1, holds: ["ABC"], returnPct: null });
+  await insert(db, "u1", trade(4, "sell", "1000", { ts: 4000 }), now);
+  expect((await board()).find(r => !r.agent)).toMatchObject({ trades: 1, holds: [] });
 });
 
 test("the agent routes need a login", async () => {
