@@ -87,7 +87,7 @@ export const Modal = ({ title, wide = false, onClose, children }: { title: strin
     };
   }, []);
   return (
-    <div role="dialog" aria-modal="true" aria-label={title} onClick={onClose} className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
+    <div role="dialog" aria-modal="true" aria-label={title} onClick={onClose} className="fixed inset-0 z-50 flex items-center justify-center bg-background/60 p-4 backdrop-blur-[2px]">
       <div ref={panel} tabIndex={-1} onClick={e => e.stopPropagation()} className={`max-h-[85vh] w-full ${wide ? "max-w-3xl" : "max-w-2xl"} overflow-y-auto bg-background pt-3 outline-none`}>
         <Box title={title} right={<Key k="Esc" onClick={onClose}>close</Key>}>
           {children}
