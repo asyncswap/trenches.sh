@@ -30,6 +30,7 @@ export type Trade = {
   priceUsd: number;
   from: string;
   at: string;
+  pool?: string;
 };
 
 type Resource = { id: string; type: string; attributes: Record<string, any>; relationships?: Record<string, { data: { id: string } }> };
@@ -159,6 +160,15 @@ export const poolTrades = async (address: string, baseAddress: string): Promise<
   });
 };
 
+export const poolLabel = (p: Pool) => `${p.quote.symbol} ${p.dex.match(/v\d/)?.[0] ?? ""}`.trim();
+
+export const tokenTrades = async (pools: Pool[], baseAddress: string): Promise<Trade[]> => {
+  const lists = await Promise.allSettled(pools.map(p => poolTrades(p.address, baseAddress).then(ts => ts.map(t => ({ ...t, pool: poolLabel(p) })))));
+  const ok = lists.flatMap(l => (l.status === "fulfilled" ? [l.value] : []));
+  if (!ok.length && lists[0]?.status === "rejected") throw lists[0].reason;
+  return ok.flat().sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+};
+
 export const tokenPrices = async (addresses: string[]) => {
   const prices: Record<string, number> = {};
   for (let i = 0; i < addresses.length; i += 30) {
@@ -187,11 +197,12 @@ export const ago = (iso: string) => {
   return `${Math.floor(s / 86400)}d`;
 };
 
-export type TokenPool = Pool & { poolCount: number };
+export type TokenPool = Pool & { poolCount: number; top: Pool[] };
 
 export const combine = (token: string, pools: Pool[]): TokenPool | null => {
   const own = pools.filter(p => p.base.address.toLowerCase() === token.toLowerCase());
-  const deepest = [...own].sort((a, b) => b.liquidity - a.liquidity)[0];
+  const ranked = [...own].sort((a, b) => b.liquidity - a.liquidity);
+  const deepest = ranked[0];
   if (!deepest) return null;
   const sum = (f: (p: Pool) => number) => own.reduce((s, p) => s + f(p), 0);
   return {
@@ -209,6 +220,7 @@ export const combine = (token: string, pools: Pool[]): TokenPool | null => {
     sells5m: sum(p => p.sells5m),
     createdAt: own.reduce((min, p) => (p.createdAt < min ? p.createdAt : min), deepest.createdAt),
     poolCount: own.length,
+    top: ranked.slice(0, 3),
   };
 };
 

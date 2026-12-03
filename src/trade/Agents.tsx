@@ -212,27 +212,23 @@ const PlanModal = ({ linked, onClose }: { linked: boolean; onClose: () => void }
   );
 };
 
-const loopFor = (client: ClientName, prompt: string): { steps: string[]; copy: string; stop: string } =>
+const loopFor = (client: ClientName, prompt: string): { steps: string[]; copy: string } =>
   ({
     "Claude Code": {
       steps: ["Start claude in your terminal and paste this. It looks again every 5 minutes.", "The first time it asks to use trenches, choose yes and don't ask again. If not, it stops there and waits for you."],
       copy: `/loop 5m ${prompt}`,
-      stop: "It runs while that terminal stays open. To stop it, ask it to stop the loop.",
     },
     Codex: {
       steps: ["The terminal version has no schedule. Open the desktop app instead and paste this in a chat."],
       copy: `Schedule this in this chat, every 5 minutes: ${prompt}`,
-      stop: "To stop it, ask in the same chat, or open Scheduled in the app.",
     },
     Claude: {
       steps: ["Paste this in a chat with trenches turned on, then choose Schedule. It needs a paid plan.", "Let it use trenches without asking each time. If not, it can stop and wait for you."],
       copy: `Schedule this every hour: ${prompt}`,
-      stop: "Once an hour is the fastest it goes. For every 5 minutes, use Claude Code. To stop it, open Scheduled.",
     },
     ChatGPT: {
       steps: ["Paste this in a chat with trenches turned on. Every hour needs a paid plan."],
       copy: `Schedule this every hour: ${prompt}`,
-      stop: "Once an hour is the fastest it goes. If the task cannot use trenches, use Claude Code. To stop it, open Scheduled.",
     },
   })[client];
 
@@ -250,8 +246,6 @@ const LoopModal = ({ prompt, onClose }: { prompt: string; onClose: () => void })
       ))}
       <code className="my-3 block max-h-48 overflow-y-auto border border-brand/40 p-3 break-words text-sky-400">{loop.copy}</code>
       <Action onClick={() => copy(loop.copy)}>{label}</Action>
-      <p className="mt-3 text-muted-foreground">{loop.stop}</p>
-      <p className="text-muted-foreground">Each look uses some of your plan with that app. Every trade still waits for your yes.</p>
     </Modal>
   );
 };

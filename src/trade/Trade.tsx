@@ -6,10 +6,12 @@ import baseLogo from "../assets/chains/base.svg";
 import { ShortcutsOverlay, ThemeMenu } from "../components/shell";
 import { Docs } from "./Docs";
 import { shortcutRows } from "./keys";
+import { ChevronDown } from "lucide-react";
 import { MarketHead } from "./MarketHead";
+import { TokenPools } from "./TokenPools";
 import { NAV_SEARCH, NavSearch } from "./NavSearch";
 import { AGES, DEFAULT_FILTERS, FLAG_TEXT, LIQUIDITY, LISTS, PAIRS, flags, nextSort, rank, sortPools, sources, type Filters, type Flag, type List, type Sort, type SortKey } from "./discover";
-import { ago, topPools, newPools, poolByAddress, poolTrades, tokenPool, type TokenPool, searchPools, priceText, trendingPools, usd, type Pool, type Trade as Fill } from "./market";
+import { ago, topPools, newPools, poolByAddress, poolTrades, tokenPool, tokenTrades, poolLabel, type TokenPool, searchPools, priceText, trendingPools, usd, type Pool, type Trade as Fill } from "./market";
 import { ethPriceUsd } from "./ethPrice";
 import { NATIVE, Reverted, execute, getQuote } from "./swap";
 import { Agents } from "./Agents";
@@ -357,15 +359,17 @@ const Txns = ({ pool, counts }: { pool: Pool; counts: Counts }) => {
   );
 };
 
-const PoolBox = ({ pool, counts }: { pool: Pool; counts: Counts }) => (
+const PoolBox = ({ pool, counts, menu, onMenu, onPick, onAll }: { pool: Pool; counts: Counts; menu: boolean; onMenu: (open: boolean) => void; onPick: (p: Pool) => void; onAll: () => void }) => (
   <Box
     title={
-      <Key k="p">
-        <span className="inline-flex items-center gap-2">
+      <span className="relative">
+        <button type="button" title="Pools (p)" aria-expanded={menu} onClick={() => onMenu(!menu)} className="inline-flex items-center gap-2 whitespace-nowrap hover:text-foreground">
           <TokenIcon token={pool.base} />
           {pool.base.symbol} <span className="text-muted-foreground max-sm:hidden">{pool.base.name}</span>
-        </span>
-      </Key>
+          <ChevronDown className={`size-3.5 text-muted-foreground transition-transform ${menu ? "rotate-180" : ""}`} />
+        </button>
+        {menu ? <TokenPools token={pool.base.address} current={pool.address} whole={"poolCount" in pool} onPick={onPick} onAll={onAll} onClose={() => onMenu(false)} /> : null}
+      </span>
     }
     right={
       <span className="whitespace-nowrap tabular-nums">
@@ -514,12 +518,12 @@ const PanelKeys = ({ panel, act }: { panel: PanelId; act: (k: string) => void })
 );
 
 const TradesBox = ({ pool, trades, me, title, right, empty }: { pool: Pool; trades: Fill[]; me?: string; title?: string; right?: ReactNode; empty?: string }) => {
-  const cols = "grid grid-cols-[3.5rem_2.5rem_3.5rem_8rem_7rem_6rem_8rem_1fr] gap-3";
+  const cols = "grid grid-cols-[3.5rem_6rem_3.5rem_8rem_7rem_6rem_8rem_1fr] gap-3";
   return (
     <Box title={title ?? `Trades (${trades.length}) ⭐ = you`} right={right} className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-auto">
         {empty && trades.length === 0 ? <p className="pt-4 text-center text-muted-foreground italic">{empty}</p> : (
-        <div className="min-w-[940px] tabular-nums">
+        <div className="min-w-[980px] tabular-nums">
           <div className={`${cols} sticky top-0 z-10 bg-background text-sky-400 head-fade`}>
             <span>age</span>
             <span>pool</span>
@@ -535,7 +539,7 @@ const TradesBox = ({ pool, trades, me, title, right, empty }: { pool: Pool; trad
             return (
               <div key={t.hash + t.from + t.baseAmount} className={`${cols} ${mine ? "bg-brand/15" : ""}`}>
                 <span className="text-muted-foreground">{ago(t.at)}</span>
-                <span className="text-brand">{version(pool.dex)}</span>
+                <span className="fade-x overflow-hidden whitespace-nowrap text-brand">{t.pool ?? ((pool as TokenPool).top?.length > 1 ? poolLabel(pool) : version(pool.dex))}</span>
                 <span className={t.kind === "buy" ? "text-good" : "text-bad"}>{t.kind.toUpperCase()}</span>
                 <span>{num(t.baseAmount)}</span>
                 <span>{priceText(t.priceUsd)}</span>
@@ -750,6 +754,7 @@ export const Trade = () => {
   const [tokenAddress, setTokenAddress] = useState(() => new URLSearchParams(location.search).get("token")?.toLowerCase() ?? null);
   const [poolAddress, setPoolAddress] = useState(() => (new URLSearchParams(location.search).get("token") ? null : (new URLSearchParams(location.search).get("pool")?.toLowerCase() ?? null)));
   const [seed, setSeed] = useState<Pool>();
+  const [poolsMenu, setPoolsMenu] = useState(false);
   const [listRaw, setList] = useStored("trenches.list", "trending");
   const list = (LISTS.includes(listRaw as List) ? listRaw : "trending") as List;
   const [size, setSize] = useStored("trenches.quickBuy", "0.001");
@@ -894,7 +899,7 @@ export const Trade = () => {
     const now = Date.now() / 1000;
     return live.on ? { "1m": countSince(live.swaps, now - 60), "15m": countSince(live.swaps, now - 900) } : {};
   }, [known, live]);
-  const tape = usePoll(() => (pool && view === "trade" ? poolTrades(pool.address, pool.base.address) : Promise.resolve([] as Fill[])), [pool?.address, view === "trade"], 5_000);
+  const tape = usePoll(() => (pool && view === "trade" ? ((pool as TokenPool).top?.length > 1 ? tokenTrades((pool as TokenPool).top, pool.base.address.toLowerCase()) : poolTrades(pool.address, pool.base.address)) : Promise.resolve([] as Fill[])), [pool?.address, view === "trade"], 5_000);
   const ledger = useTrades();
   const own = useMemo(() => {
     if (!pool) return [];
@@ -943,7 +948,8 @@ export const Trade = () => {
       if (k === "n") setList("new");
       else setList("top");
       if (k === "f") setTimeout(() => document.getElementById("trenches-find")?.focus(), 0);
-    } else if (k === "[") setSize(stepSize(size, -1));
+    } else if (k === "p" && pool) setPoolsMenu(m => !m);
+    else if (k === "[") setSize(stepSize(size, -1));
     else if (k === "]") setSize(stepSize(size, 1));
     else if (k === "(") setSellPct(String(stepPct(sellPct, -1)));
     else if (k === ")") setSellPct(String(stepPct(sellPct, 1)));
@@ -998,7 +1004,7 @@ export const Trade = () => {
           <div className="grid shrink-0 gap-4 lg:grid-cols-2">
             <WalletBox pool={pool} mine={mine} refresh={refresh} status={status} />
             {pool ? (
-              <PoolBox pool={pool} counts={counts} />
+              <PoolBox pool={pool} counts={counts} menu={poolsMenu} onMenu={setPoolsMenu} onPick={p => (setPoolsMenu(false), setSeed(p), open(p.address))} onAll={() => (setPoolsMenu(false), openToken(pool))} />
             ) : poolAddress || tokenAddress ? (
               <Box title="Pool">
                 <p className="px-2 py-1 text-muted-foreground">{fetched.error ?? "loading pool…"}</p>

@@ -15,7 +15,7 @@
 last thing that happened.
 
 **Pool** shows the open token: its price, market cap, and its liquidity, volume
-and buys against sells added up across all its Uniswap pools. The green number in Txns is buys and the red one is sells.
+and buys against sells added up across all its Uniswap pools. The green number in Txns is buys and the red one is sells. Trades come from its three deepest pools, each row tagged with its pair, like WETH v3.
 
 ## The tabs
 
