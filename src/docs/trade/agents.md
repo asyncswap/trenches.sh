@@ -68,7 +68,20 @@ propose_trade   ask you to approve a trade
 prepare_trade   build a trade for a wallet to sign
 check_in        say what it is doing and get your settings
 report_skip     say why it passed on a coin
+hedera_pools    list SaucerSwap pools on Hedera testnet
+propose_hedera_trade  ask you to approve a buy on Hedera
 ```
+
+## Trading on Hedera
+
+Your chat can also propose a buy on SaucerSwap, on Hedera testnet, paid in HBAR.
+The link opens a Trade on Hedera window. Approve it and the trenches agent
+account makes the trade, up to 25 HBAR, and writes your chat's reason to a
+Hedera topic. The window shows the result and a HashScan link.
+
+Press `C`, or click the chain in the top right, to open Select chain. Pick
+Hedera Testnet with the arrows and `enter`. Markets then lists SaucerSwap pools. Click one, or press `b`,
+to buy it with HBAR through the same agent account. Press `C` and pick Base to go back.
 
 ## Following along
 

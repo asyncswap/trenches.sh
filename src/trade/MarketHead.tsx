@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, ArrowUpDown, Funnel } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AGES, DEFAULT_FILTERS, LIQUIDITY, PAIRS, type Filters, type Sort, type SortKey } from "./discover";
+import { AGES, defaultFilters, LIQUIDITY, PAIRS, type Filters, type Sort, type SortKey } from "./discover";
 
 type FilterId = "token" | "age" | "liq";
 
@@ -65,7 +65,7 @@ const FilterMenu = ({ id, filters, onFilters }: { id: FilterId; filters: Filters
                   </>
                 )}
           <div className="my-1 border-border border-t" />
-          <Option on={false} onClick={() => onFilters(DEFAULT_FILTERS)}>
+          <Option on={false} onClick={() => onFilters(defaultFilters())}>
             reset filters
           </Option>
         </div>

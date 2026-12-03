@@ -1,0 +1,2 @@
+ALTER TABLE hedera_trades ADD COLUMN side TEXT NOT NULL DEFAULT 'buy';
+ALTER TABLE hedera_trades ADD COLUMN pct REAL;

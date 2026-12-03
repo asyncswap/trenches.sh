@@ -4,6 +4,7 @@ import type { LedgerTrade } from "../src/trade/fills";
 import house from "../src/trade/house-agents.json";
 import { readReceipt } from "../src/trade/receipt";
 import { addAgent, answerProposal, connections, proposalFor, proveWallet, removeAgent, scoreKey, traderDetail, traderKey, tradeScores } from "./agents";
+import { answerHederaTrade, buyOnHedera, hederaTrade, hederaTradesOf, sellOnHedera } from "./hedera";
 import { clientFor } from "./rpc";
 
 export type Stmt = { bind: (...values: unknown[]) => Stmt; all: <T = Record<string, unknown>>() => Promise<{ results: T[] }>; first: <T = Record<string, unknown>>() => Promise<T | null>; run: () => Promise<unknown> };
@@ -128,6 +129,25 @@ export const handleMe = async (request: Request, env: StoreEnv, path: string) =>
     if (request.method === "POST" && path === "/agents") return json(await addAgent(db, user, (await body(request)).app, now));
     if (request.method === "DELETE" && path.startsWith("/agents/")) {
       await removeAgent(db, user, path.slice("/agents/".length), now);
+      return json({ ok: true });
+    }
+    if (request.method === "GET" && path === "/hedera") return json(await hederaTradesOf(db, user));
+    if (request.method === "GET" && path.startsWith("/hedera/")) {
+      const t = await hederaTrade(db, user, path.slice("/hedera/".length));
+      return t ? json(t) : json({ error: "not found" }, 404);
+    }
+    if (request.method === "POST" && path === "/hedera/sell") {
+      const p = await body(request);
+      return json({ id: await sellOnHedera(db, user, String(p.tokenId ?? ""), Number(p.pct)) });
+    }
+    if (request.method === "POST" && path === "/hedera/buy") {
+      const p = await body(request);
+      return json({ id: await buyOnHedera(db, user, String(p.tokenId ?? ""), Number(p.hbar)) });
+    }
+    if (request.method === "POST" && path === "/hedera") {
+      const p = await body(request);
+      if (typeof p.id !== "string" || (p.answer !== "approved" && p.answer !== "rejected")) return json({ error: "send an id and an answer" }, 400);
+      await answerHederaTrade(db, user, p.id, p.answer);
       return json({ ok: true });
     }
     if (request.method === "POST" && path === "/proposals") {

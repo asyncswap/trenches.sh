@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { flags, rank } from "./discover";
-import { priceText, searchPools, usd, type Pool } from "./market";
+import { onHederaNet, priceText, searchPools, usd, type Pool } from "./market";
 import { TokenIcon, pct, tone } from "./ui";
 
 const ANY = { minLiquidity: 0, maxAge: "any", pair: "any", hideMajors: false } as const;
@@ -92,7 +92,7 @@ export const NavSearch = ({ onOpen }: { onOpen: (p: Pool) => void }) => {
             <div style={{ top: rect.bottom + 6, left: Math.min(rect.left - 28, innerWidth - 528) }} className="fixed z-40 w-[32rem] max-w-[calc(100vw-1rem)] border border-brand/70 bg-background p-2 font-mono text-[14px] leading-6 tabular-nums">
               {state === "loading" && !results.length ? <p className="text-muted-foreground italic">searching</p> : null}
               {state === "error" ? <p className="text-bad">Search failed. Try again in a moment.</p> : null}
-              {state === "idle" && !results.length ? <p className="text-muted-foreground">No Uniswap pairs on Base for that.</p> : null}
+              {state === "idle" && !results.length ? <p className="text-muted-foreground">{onHederaNet() ? "No SaucerSwap pairs on Hedera testnet for that." : "No Uniswap pairs on Base for that."}</p> : null}
               {results.map((p, i) => (
                 <button
                   key={p.address}

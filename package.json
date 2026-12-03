@@ -14,6 +14,7 @@
     "sync-shortcuts": "cp ../trenches-bot/shortcuts.json src/shortcuts.json",
     "agents:setup": "bun --env-file=agents/.env agents/setup.ts",
     "agents": "bun --env-file=agents/.env agents/run.ts",
+    "agents:hedera": "bun --env-file=agents/.env agents/hedera-runner.ts",
     "agents:house:setup": "bun --env-file=agents/.env agents/house/setup.ts",
     "agents:house": "bun --env-file=agents/.env agents/house/run.ts",
     "agents:fork": "bun --env-file=agents/.env dev/agents-fork.ts",

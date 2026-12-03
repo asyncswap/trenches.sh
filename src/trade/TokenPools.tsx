@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { poolsOfToken, usd, type Pool } from "./market";
+import { poolsOfToken, usd, venue, type Pool } from "./market";
 
 const version = (dex: string) => dex.match(/v\d/)?.[0] ?? "";
 
@@ -42,7 +42,7 @@ export const TokenPools = ({ token, current, whole, onPick, onAll, onClose }: { 
 
   return (
     <div ref={box} className="absolute top-6 left-0 z-30 w-[30rem] max-w-[calc(100vw-2rem)] border border-brand/70 bg-background p-2 text-foreground tabular-nums">
-      <div className="mb-1 text-muted-foreground">Uniswap pools on Base, deepest first</div>
+      <div className="mb-1 text-muted-foreground">{venue()}, deepest first</div>
       <button type="button" onMouseEnter={() => setCursor(-1)} onClick={onAll} className={`grid w-full grid-cols-[1rem_minmax(0,1fr)] gap-2 px-1 text-left ${cursor === -1 ? "bg-brand/15" : ""}`}>
         <span className="text-brand">{whole ? "›" : ""}</span>
         <span>all pools, added up</span>
