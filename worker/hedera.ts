@@ -1,3 +1,4 @@
+import { claimStarter, finishStarter, pendingStarters } from "./hedera-starter";
 import type { AgentRef } from "./agents";
 import type { Db } from "./store";
 
@@ -150,6 +151,14 @@ export const handleRunner = async (request: Request, env: { DB?: Db; RUNNER_TOKE
   const token = request.headers.get("authorization")?.replace(/^Bearer /, "");
   if (!env.RUNNER_TOKEN || token !== env.RUNNER_TOKEN) return json({ error: "not allowed" }, 401);
   if (!env.DB) return json({ error: "storage is not set up" }, 503);
+  if (request.method === "GET" && path === "/starters") return json({ starters: await pendingStarters(env.DB) });
+  if (request.method === "POST" && path.startsWith("/starters/") && path.endsWith("/claim")) return json({ claimed: await claimStarter(env.DB, path.slice("/starters/".length, -"/claim".length)) });
+  if (request.method === "POST" && path.startsWith("/starters/")) {
+    const r = (await request.json()) as { status?: string; txId?: string; error?: string };
+    if (r.status !== "sent" && r.status !== "failed") return json({ error: "send a status" }, 400);
+    await finishStarter(env.DB, path.slice("/starters/".length), { status: r.status, txId: r.txId, error: r.error });
+    return json({ ok: true });
+  }
   if (request.method === "GET" && path === "/hedera") return json({ trades: await approvedHederaTrades(env.DB) });
   if (request.method === "POST" && path.startsWith("/hedera/") && path.endsWith("/claim")) {
     return json({ claimed: await claimHederaTrade(env.DB, path.slice("/hedera/".length, -"/claim".length)) });

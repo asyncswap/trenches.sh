@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPublicClient, createWalletClient, custom, erc20Abi, http, type Address, type EIP1193Provider } from "viem";
-import { base } from "viem/chains";
+import { base, hederaTestnet, type Chain } from "viem/chains";
 
 type Announced = { info: { uuid: string; name: string; icon: string; rdns: string }; provider: EIP1193Provider };
 
@@ -58,29 +58,22 @@ export const useWallet = () =>
     () => state,
   );
 
-const BASE_HEX = `0x${base.id.toString(16)}`;
-
-const ensureBase = async (provider: EIP1193Provider) => {
+const ensureChain = async (provider: EIP1193Provider, chain: Chain, explorer: string) => {
+  const hex = `0x${chain.id.toString(16)}`;
   const current = (await provider.request({ method: "eth_chainId" })) as string;
-  if (current.toLowerCase() === BASE_HEX) return;
+  if (current.toLowerCase() === hex) return;
   try {
-    await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: BASE_HEX }] });
+    await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: hex }] });
   } catch (error) {
     if ((error as { code?: number }).code !== 4902) throw error;
     await provider.request({
       method: "wallet_addEthereumChain",
-      params: [
-        {
-          chainId: BASE_HEX,
-          chainName: "Base",
-          nativeCurrency: base.nativeCurrency,
-          rpcUrls: ["https://mainnet.base.org"],
-          blockExplorerUrls: ["https://basescan.org"],
-        },
-      ],
+      params: [{ chainId: hex, chainName: chain.name, nativeCurrency: chain.nativeCurrency, rpcUrls: [chain.rpcUrls.default.http[0]!], blockExplorerUrls: [explorer] }],
     });
   }
 };
+
+const ensureBase = (provider: EIP1193Provider) => ensureChain(provider, base, "https://basescan.org");
 
 let privy: { login: () => void; loginSocial: () => void; logout: () => Promise<void>; token: () => Promise<string | null> } | undefined;
 export const accessToken = async () => (FORK ? "fork" : ((await privy?.token()) ?? null));
@@ -123,6 +116,12 @@ export const walletClient = async () => {
   if (!state.active || !state.account) throw new Error("Connect a wallet first");
   await ensureBase(state.active.provider);
   return createWalletClient({ account: state.account, chain: base, transport: custom(state.active.provider) });
+};
+
+export const hederaWalletClient = async () => {
+  if (!state.active || !state.account) throw new Error("Log in first");
+  await ensureChain(state.active.provider, hederaTestnet, "https://hashscan.io/testnet");
+  return createWalletClient({ account: state.account, chain: hederaTestnet, transport: custom(state.active.provider) });
 };
 
 export const useBalances = (account: Address | undefined, tokenAddress: string | undefined, refresh: number, quoteAddress?: string) => {

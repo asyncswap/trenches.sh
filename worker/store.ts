@@ -1,3 +1,4 @@
+import { askStarter, starterOf } from "./hedera-starter";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { mirrorUrl, type HouseAgent } from "../src/trade/board";
 import type { LedgerTrade } from "../src/trade/fills";
@@ -135,6 +136,11 @@ export const handleMe = async (request: Request, env: StoreEnv, path: string) =>
     if (request.method === "GET" && path.startsWith("/hedera/")) {
       const t = await hederaTrade(db, user, path.slice("/hedera/".length));
       return t ? json(t) : json({ error: "not found" }, 404);
+    }
+    if (request.method === "GET" && path === "/hedera/starter") return json((await starterOf(db, user)) ?? null);
+    if (request.method === "POST" && path === "/hedera/starter") {
+      const p = await body(request);
+      return json(await askStarter(db, user, typeof p.address === "string" ? p.address : undefined));
     }
     if (request.method === "POST" && path === "/hedera/sell") {
       const p = await body(request);

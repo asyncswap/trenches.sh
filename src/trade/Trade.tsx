@@ -26,7 +26,8 @@ import { useTrades, type LedgerTrade } from "./ledger";
 import { ChartBox, priceOf } from "./PriceChart";
 import { ProposalModal, useProposal } from "./Approve";
 import { HederaModal, clearHederaId, hederaIdOf } from "./HederaApprove";
-import { buyHederaNow, HederaTrades, HederaWallet, sellHederaNow, useHederaAccount, useHederaTrades } from "./Hedera";
+import { HederaWallet, useHederaAccount } from "./Hedera";
+import { buyOnHedera as hederaBuy, sellOnHedera as hederaSell } from "./hederaSwap";
 import { ChainPicker } from "./ChainPicker";
 import { isActive, pendingLink, useConnections, type Pending } from "./connections";
 import { recordTrade } from "./record";
@@ -209,7 +210,7 @@ const Header = ({ onHelp, onProfile, onPending, onOpenPool, view, act, onHedera 
             <button type="button" title="Change chain (C)" onClick={() => act("C")} className="flex items-center justify-end gap-2 whitespace-nowrap text-brand hover:text-foreground">
               <span>[C]</span>
               <img src={onHedera ? hederaLogo : baseLogo} alt="" className="size-3" />
-              {onHedera ? "Hedera Testnet" : FORK ? "Base Fork" : "Base Mainnet"}
+              {onHedera ? "Hedera testnet" : FORK ? "Base Fork" : "Base Mainnet"}
             </button>
             <div>
               <span className={block.value && block.value.ms < 300 ? "text-good" : "text-brand"}>{block.value ? `${block.value.ms}ms` : "…"}</span> latency
@@ -766,19 +767,30 @@ export const Trade = () => {
   setMarketNetwork(onHedera ? "hedera-testnet" : "base");
   const [hbarSize, setHbarSize] = useStored("trenches.hbar", "5");
   const [hederaStatus, setHederaStatus] = useState<string>();
-  const hederaTrades = useHederaTrades();
-  const hederaAcct = useHederaAccount(onHedera, wallet.account, hederaTrades.value?.length);
+  const hederaAcct = useHederaAccount(onHedera, wallet.account, hederaStatus);
   const hederaErr = (e: unknown) => setHederaStatus((e as Error).message === "log in first" ? "Log in first." : (e as Error).message);
+  const feeOf = (p: Pool) => Math.round(Number(p.name.match(/([\d.]+)%/)?.[1] ?? 0.3) * 10_000);
+  const hederaReady = () => {
+    if (!wallet.account) return void (setHederaStatus("Log in first."), connect().catch(() => {}));
+    if (!hederaAcct.value?.account) return void setHederaStatus("Your Hedera account is still opening. Try again in a few seconds.");
+    return wallet.account;
+  };
   const buyHedera = (p: Pool) => {
+    const me = hederaReady();
+    if (!me) return;
     setHederaStatus(`Buying ${p.base.symbol} with ${hbarSize} HBAR…`);
-    buyHederaNow(p.base.address, Number(hbarSize))
-      .then(() => setHederaStatus(`Sent. The agent account is buying ${p.base.symbol}.`))
+    hederaBuy(me, p.base.address, feeOf(p), Number(hbarSize), setHederaStatus)
+      .then(r => setHederaStatus(`Bought ${p.base.symbol}. ${r.hash.slice(0, 10)}…`))
       .catch(hederaErr);
   };
   const sellHedera = (p: Pool, pct: number) => {
+    const me = hederaReady();
+    if (!me) return;
+    const held = BigInt(hederaAcct.value?.tokens.find(t => t.tokenId === p.base.address)?.balance ?? "0");
+    if (held === 0n) return void setHederaStatus(`You hold no ${p.base.symbol}.`);
     setHederaStatus(`Selling ${pct}% of ${p.base.symbol}…`);
-    sellHederaNow(p.base.address, pct)
-      .then(() => setHederaStatus(`Sent. The agent account is selling ${pct}% of ${p.base.symbol}.`))
+    hederaSell(me, p.base.address, feeOf(p), (held * BigInt(pct)) / 100n, setHederaStatus)
+      .then(r => setHederaStatus(`Sold ${pct}% of ${p.base.symbol}. ${r.hash.slice(0, 10)}…`))
       .catch(hederaErr);
   };
   const [chains, setChains] = useState(false);
@@ -1056,7 +1068,7 @@ export const Trade = () => {
         <div className="-mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-auto pt-3">
           <div className="grid shrink-0 gap-4 lg:grid-cols-2">
             {onHedera ? (
-              <HederaWallet acct={hederaAcct} pool={pool && { tokenId: pool.base.address, symbol: pool.base.symbol, decimals: pool.base.decimals, priceUsd: pool.priceUsd }} trades={hederaTrades.value ?? []} status={hederaStatus} />
+              <HederaWallet acct={hederaAcct} wallet={wallet.account} pool={pool && { tokenId: pool.base.address, symbol: pool.base.symbol, decimals: pool.base.decimals, priceUsd: pool.priceUsd }} status={hederaStatus} />
             ) : (
               <WalletBox pool={pool} mine={mine} refresh={refresh} status={status} />
             )}
@@ -1094,10 +1106,8 @@ export const Trade = () => {
             <EmptyTrades act={act} right={tabs} />
           ) : panel === "c" ? (
             <ChartBox pool={pool} mine={own} live={live} right={tabs} />
-          ) : panel === "o" && onHedera ? (
-            <HederaTrades title="Orders" trades={(hederaTrades.value ?? []).filter(t => t.tokenId === pool.base.address)} empty={`no orders for ${pool.base.symbol} from the agent account yet, press b to buy`} right={tabs} />
           ) : panel === "o" ? (
-            <TradesBox pool={pool} trades={mine} me={wallet.account} title={`Orders (${mine.length})`} right={tabs} empty={wallet.account ? "no orders from your wallet in this pool yet" : "connect a wallet to see your orders"} />
+            <TradesBox pool={pool} trades={mine} me={me} title={`Orders (${mine.length})`} right={tabs} empty={me ? "no orders from your wallet in this pool yet" : "connect a wallet to see your orders"} />
           ) : (
             <TradesBox pool={pool} trades={trades} me={me} right={tabs} />
           )}

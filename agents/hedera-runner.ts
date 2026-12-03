@@ -1,5 +1,6 @@
-import { TokenAssociateTransaction, TokenId } from "@hiero-ledger/sdk";
+import { AccountId, Hbar, TokenAssociateTransaction, TokenId, TransferTransaction } from "@hiero-ledger/sdk";
 import type { HederaTrade } from "../worker/hedera";
+import type { Starter } from "../worker/hedera-starter";
 import { config, mirrorNode } from "./config";
 import { hedera, operatorId, operatorKey, publish } from "./hedera";
 import { loadUniverse } from "./market";
@@ -118,9 +119,28 @@ async function sell(t: HederaTrade, pool: { fee: number; decimals: number }) {
   }
 }
 
+const sendStarter = async (s: Starter) => {
+  if (!(await call<{ claimed: boolean }>(`/starters/${s.user}/claim`, { method: "POST" })).claimed) return;
+  try {
+    if (config.dryRun) throw new Error("dry run, nothing sent");
+    const tx = await new TransferTransaction()
+      .addHbarTransfer(operatorId(), new Hbar(-s.hbar))
+      .addHbarTransfer(AccountId.fromEvmAddress(0, 0, s.address), new Hbar(s.hbar))
+      .execute(hedera());
+    const receipt = await tx.getReceipt(hedera());
+    const ok = receipt.status.toString() === "SUCCESS";
+    await call(`/starters/${s.user}`, { method: "POST", body: JSON.stringify(ok ? { status: "sent", txId: tx.transactionId.toString() } : { status: "failed", error: receipt.status.toString() }) });
+    console.log(`${ok ? "sent" : "failed"} ${s.hbar} starter HBAR to ${s.address}`);
+  } catch (e) {
+    await call(`/starters/${s.user}`, { method: "POST", body: JSON.stringify({ status: "failed", error: (e as Error).message }) });
+    console.error(`starter for ${s.address}: ${(e as Error).message}`);
+  }
+};
+
 console.log(`hedera runner on ${config.network} for ${config.operatorId()}${config.dryRun ? " (dry run)" : ""}, reading ${site}`);
 while (true) {
   try {
+    for (const s of (await call<{ starters: Starter[] }>("/starters")).starters) await sendStarter(s);
     for (const t of (await call<{ trades: HederaTrade[] }>("/hedera")).trades) await run(t);
   } catch (e) {
     console.error((e as Error).message);
