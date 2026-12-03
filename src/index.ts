@@ -3,8 +3,23 @@ import index from "./index.html";
 import legal from "./legal.html";
 import desk from "./desk.html";
 import trade from "./trade.html";
-import { gecko, uniswap } from "../worker/index";
+import { FORK_RPC } from "../dev/anvil";
+import { agentsRoute } from "../dev/agents";
+import { permissionRoute } from "../dev/permission";
+import { candles, gecko, uniswap } from "../worker/index";
 import { handleMcp } from "../worker/mcp";
+import { localDb } from "../worker/sqlite";
+import { handleBoard, handleMe, handleUsers, indexTopics } from "../worker/store";
+
+const fork = process.env.BUN_PUBLIC_FORK === "1";
+const store = {
+  ...process.env,
+  DB: localDb(`${import.meta.dir}/../.data/${fork ? "fork" : "dev"}.sqlite`),
+  PRIVY_APP_ID: process.env.BUN_PUBLIC_PRIVY_APP_ID,
+  DEV_USER: fork ? "fork" : undefined,
+  BASE_RPC_URL: fork ? FORK_RPC : process.env.BASE_RPC_URL,
+};
+setInterval(() => indexTopics(store).catch(e => console.error("index", (e as Error).message)), 5 * 60_000);
 
 const server = serve({
   routes: {
@@ -32,17 +47,18 @@ const server = serve({
 
     "/desk": desk,
     "/trade": trade,
-    "/api/dev/permission": {
-      async POST(req) {
-        await Bun.write("agents/house/permission.json", await req.text());
-        return Response.json({ saved: "agents/house/permission.json" });
-      },
-    },
+    "/api/dev/agents": agentsRoute,
+    "/api/dev/permission": permissionRoute,
     "/api/uniswap/*": req => uniswap(req, process.env as never, new URL(req.url).pathname.slice("/api/uniswap".length)),
-    "/mcp": req => handleMcp(req, process.env as never),
+    "/api/me": req => handleMe(req, store as never, ""),
+    "/api/me/*": req => handleMe(req, store as never, new URL(req.url).pathname.slice("/api/me".length)),
+    "/api/board": () => handleBoard(store as never),
+    "/api/users": () => handleUsers(store as never),
+    "/mcp": req => handleMcp(req, (process.env.BUN_PUBLIC_FORK === "1" ? { ...process.env, BASE_RPC_URL: FORK_RPC } : process.env) as never),
+    "/api/candles": req => candles(req, process.env as never),
     "/api/market/*": req => {
       const url = new URL(req.url);
-      return gecko(req, url.pathname.slice("/api/market".length), url.search);
+      return gecko(req, process.env as never, url.pathname.slice("/api/market".length), url.search);
     },
     "/config": legal,
     "/support": legal,

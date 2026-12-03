@@ -1551,6 +1551,14 @@ const EXAMPLE_CONFIG = `{
 function MockInstall({ cmd, note, tbd }: { cmd: string; note: string; tbd?: boolean }) {
   return (
     <div className="flex h-full min-h-0 flex-col items-center justify-center gap-4 p-5">
+      <a
+        href={`https://github.com/${REPO}/releases`}
+        target="_blank"
+        rel="noreferrer"
+        className="inline-flex h-[41px] items-center justify-center rounded-sm bg-foreground px-8 text-[15px] font-semibold whitespace-nowrap text-background no-underline transition-colors hover:bg-brand"
+      >
+        Download for desktop
+      </a>
       <div className="w-full max-w-[460px]">
         <Cmd tbd={tbd}>{cmd}</Cmd>
       </div>
@@ -1596,14 +1604,14 @@ const FEATURES: {
   mock: React.ReactNode | "launches" | "wallets" | "themes";
 }[] = [
   {
-    name: "Install",
+    name: "Desktop",
     id: "install",
-    blurb: "Install with curl, for configuration setting press D in the app for the full docs.",
-    chrome: "Install",
+    blurb: "Download the desktop app to trade from your own computer. Press D in the app for the full docs.",
+    chrome: "Desktop",
     mock: (
       <MockInstall
         cmd="curl -fsSL https://trenches.sh/install | sh"
-        note="macOS, Linux and Windows."
+        note="macOS, Linux and Windows. Or install from your terminal."
       />
     ),
   },
@@ -2745,10 +2753,10 @@ function SidebarNav({ tour }: { tour: Tour }) {
           and an outlined button beside a list of outlined links is not asking. */}
       <div className="mx-6 flex items-center gap-4">
         <a
-          href="#install"
+          href="/trade#login"
           className="inline-flex h-9 items-center justify-center rounded-sm bg-foreground px-5 text-sm font-semibold text-background transition-colors hover:bg-brand"
         >
-          <Shiny solid>Install</Shiny>
+          <Shiny solid>Log in</Shiny>
         </a>
         <GitHubLink />
       </div>
@@ -2890,7 +2898,7 @@ const FOOTER_COLS: { title: string; links: { label: string; href: string; ext?: 
   {
     title: "Docs",
     links: [
-      { label: "Install", href: "#install" },
+      { label: "Desktop", href: "#install" },
       { label: "Configuration", href: "/config" },
       { label: "Support", href: "/support" },
       { label: "Shortcuts", href: "#keys" },
@@ -3103,10 +3111,10 @@ export function App() {
                     endpoint is the product. Superscripts, so the labels
                     stay labels and the numbers stay whispers. */}
                 <a
-                  href="#install"
+                  href="/trade#login"
                   className="inline-flex h-[41px] items-center justify-center rounded-sm bg-foreground px-8 text-[15px] font-semibold whitespace-nowrap text-background transition-colors hover:bg-brand hover:text-background"
                 >
-                  Install
+                  Log in
                   <sup className="ml-1 text-[0.62em] font-medium opacity-70">free</sup>
                 </a>
                 {/* The price waits behind the hover: the label stays a

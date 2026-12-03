@@ -132,6 +132,7 @@ const result = await Bun.build({
   define: {
     "process.env.NODE_ENV": JSON.stringify("production"),
     "process.env.BUN_PUBLIC_PRIVY_APP_ID": JSON.stringify(process.env.BUN_PUBLIC_PRIVY_APP_ID ?? ""),
+    "process.env.BUN_PUBLIC_FORK": JSON.stringify(""),
     "process.env.TRENCHES_COMMIT": JSON.stringify(Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"]).stdout.toString().trim() || "dev"),
   },
   ...cliConfig,

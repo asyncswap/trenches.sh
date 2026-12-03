@@ -20,7 +20,7 @@ for (const a of AGENTS) {
     lines.push(`${a.id.toUpperCase()}_TOPIC_ID=${topic}`);
   }
   const address = privateKeyToAccount(key as `0x${string}`).address;
-  agents.push({ id: a.id, name: a.name, model: a.model, address, topic, budgetEth: house.budgetEth });
+  agents.push({ id: a.id, name: a.name, model: a.model, address, topic, budgetEth: house.budgetEth, ...(house.owner.handle ? { owner: house.owner } : {}) });
   console.log(`${a.name.padEnd(7)} wallet ${address}  topic ${topic}`);
 }
 

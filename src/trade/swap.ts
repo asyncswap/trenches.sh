@@ -1,9 +1,11 @@
 import { encodeFunctionData, erc20Abi, maxUint256, type Address, type Hex } from "viem";
 import { base } from "viem/chains";
-import { publicClient, walletClient } from "./wallet";
+import { FORK, publicClient, walletClient } from "./wallet";
 
 export const NATIVE = "0x0000000000000000000000000000000000000000";
 const PERMIT2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3" as Address;
+
+const NO_PERMIT: Record<string, string> = FORK ? { "x-permit2-disabled": "true" } : {};
 
 type Tx = { to: string; data: string; value?: string; gasLimit?: string };
 
@@ -48,7 +50,7 @@ export const getQuote = (tokenIn: string, tokenOut: string, amount: bigint, swap
       swapper,
       autoSlippage: "DEFAULT",
     },
-    tokenIn === NATIVE ? { "x-erc20eth-enabled": "true" } : {},
+    { ...NO_PERMIT, ...(tokenIn === NATIVE ? { "x-erc20eth-enabled": "true" } : {}) },
   );
 
 const send = async (tx: Tx) => {
@@ -71,7 +73,7 @@ export const execute = async (q: Quote, swapper: Address, onStep: (step: string)
 
   if (tokenIn.toLowerCase() !== NATIVE) {
     const allowance = await publicClient.readContract({ address: tokenIn as Address, abi: erc20Abi, functionName: "allowance", args: [swapper, PERMIT2] });
-    if (allowance < amountIn) {
+    if (!FORK && allowance < amountIn) {
       onStep("approve Permit2");
       await send({ to: tokenIn, data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [PERMIT2, maxUint256] }) });
     }
@@ -80,7 +82,7 @@ export const execute = async (q: Quote, swapper: Address, onStep: (step: string)
       token: tokenIn,
       amount: amountIn.toString(),
       chainId: base.id,
-    });
+    }, NO_PERMIT);
     if (approval.approval?.to && approval.approval.data) {
       onStep("approve");
       await send(approval.approval);
@@ -88,24 +90,25 @@ export const execute = async (q: Quote, swapper: Address, onStep: (step: string)
   }
 
   let signature: Hex | undefined;
-  if (q.permitData) {
+  const permit = q.permitData;
+  if (permit) {
     onStep("sign permit");
     const wallet = await walletClient();
-    const { EIP712Domain: _domain, ...types } = q.permitData.types as Record<string, { name: string; type: string }[]>;
+    const { EIP712Domain: _domain, ...types } = permit.types as Record<string, { name: string; type: string }[]>;
     const primaryType = Object.keys(types).find(t => !Object.values(types).some(fields => fields.some(f => f.type === t || f.type === `${t}[]`)))!;
     signature = await (wallet.signTypedData as (args: unknown) => Promise<Hex>)({
-      domain: q.permitData.domain as never,
+      domain: permit.domain as never,
       types: types as never,
       primaryType: primaryType as never,
-      message: q.permitData.values as never,
+      message: permit.values as never,
     });
   }
 
   onStep("build swap");
   const { swap } = await post<{ swap: Tx }>("/swap", {
     quote: q.quote,
-    ...(signature ? { signature, permitData: q.permitData } : {}),
-  });
+    ...(signature ? { signature, permitData: permit } : {}),
+  }, NO_PERMIT);
   if (tokenIn.toLowerCase() === NATIVE && BigInt(swap.value || "0") !== amountIn) {
     throw new Error("Swap value does not match the quote");
   }

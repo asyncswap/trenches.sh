@@ -41,4 +41,8 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 # house agent positions
 agents/house/state.json
+agents/house/data
 agents/house/permission.json
+agents/house/permission.fork.json
+
+.data

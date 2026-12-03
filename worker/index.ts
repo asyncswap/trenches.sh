@@ -1,8 +1,16 @@
+import { CANDLES, candleSeconds, isCandle } from "../src/trade/candles";
+import { setMarketSource } from "../src/trade/market";
+import { delayedCandles, fastCandles } from "./fast";
 import { handleMcp } from "./mcp";
+import { handleBoard, handleMe, handleUsers, indexTopics, type StoreEnv } from "./store";
 
-export type Env = {
+export type Env = StoreEnv & {
   ASSETS: { fetch: (request: Request) => Promise<Response> };
   UNISWAP_API_KEY?: string;
+  COINGECKO_API_KEY?: string;
+  COINGECKO_PLAN?: string;
+  SWAPS_RPC_URL?: string;
+  BASE_RPC_URL?: string;
   FEE_BIPS?: string;
   FEE_RECIPIENT?: string;
 };
@@ -35,21 +43,44 @@ export const callUniswap = async (env: Env, path: string, input: Record<string, 
 
 export const uniswap = async (request: Request, env: Env, path: string) => {
   if (request.method !== "POST" || !ALLOWED_UNISWAP.has(path)) return json({ error: "not found" }, 404);
-  const erc20eth = request.headers.get("x-erc20eth-enabled");
-  return callUniswap(env, path, (await request.json()) as Record<string, unknown>, erc20eth ? { "x-erc20eth-enabled": erc20eth } : {});
+  const passed = ["x-erc20eth-enabled", "x-permit2-disabled"].flatMap(name => (request.headers.get(name) === "true" ? [[name, "true"]] : []));
+  return callUniswap(env, path, (await request.json()) as Record<string, unknown>, Object.fromEntries(passed));
+};
+
+const FRESH_ENOUGH = 60_000;
+
+const coingecko = (env: Env, key: string) => {
+  const pro = env.COINGECKO_PLAN === "pro";
+  return fetch(`https://${pro ? "pro-api" : "api"}.coingecko.com/api/v3/onchain${key}`, {
+    headers: { accept: "application/json", [pro ? "x-cg-pro-api-key" : "x-cg-demo-api-key"]: env.COINGECKO_API_KEY! },
+  });
+};
+
+export const secondCandles = async (env: Env, pool: string, seconds: number) => {
+  try {
+    return { candles: await fastCandles(env.SWAPS_RPC_URL, pool, seconds), behindSeconds: 0 };
+  } catch (e) {
+    if (!env.COINGECKO_API_KEY) throw e;
+    return delayedCandles(path => coingecko(env, path), pool, seconds).catch(() => Promise.reject(e));
+  }
 };
 
 const memory = new Map<string, { body: string; status: number; at: number }>();
 
-export const gecko = async (request: Request, path: string, search: string) => {
+export const gecko = async (request: Request, env: Env, path: string, search: string) => {
   if (request.method !== "GET") return json({ error: "not found" }, 404);
   const key = `${path}${search}`;
-  const ttl = path.endsWith("/trades") ? 4 : 10;
+  const ttl = path.endsWith("/trades") ? 4 : path.includes("/ohlcv/") ? 60 : 10;
   const reply = (body: string, status: number) =>
     new Response(body, { status, headers: { "content-type": "application/json", "cache-control": `public, max-age=${ttl}` } });
   const hit = memory.get(key);
   if (hit && Date.now() - hit.at < ttl * 1000) return reply(hit.body, hit.status);
-  const upstream = await fetch(`${GECKO}${key}`, { headers: { accept: "application/json" } });
+  let upstream = await fetch(`${GECKO}${key}`, { headers: { accept: "application/json" } });
+  if (upstream.status === 429 && env.COINGECKO_API_KEY && !(hit && Date.now() - hit.at < FRESH_ENOUGH)) {
+    const backup = await coingecko(env, key);
+    if (backup.ok) upstream = backup;
+    else console.warn(`coingecko ${backup.status} for ${path}`);
+  }
   if (!upstream.ok) return hit ? reply(hit.body, hit.status) : reply(await upstream.text(), upstream.status);
   const body = await upstream.text();
   memory.set(key, { body, status: upstream.status, at: Date.now() });
@@ -57,12 +88,35 @@ export const gecko = async (request: Request, path: string, search: string) => {
   return reply(body, upstream.status);
 };
 
+export const candles = async (request: Request, env: Env) => {
+  const url = new URL(request.url);
+  const pool = (url.searchParams.get("pool") ?? "").toLowerCase();
+  const size = url.searchParams.get("size");
+  if (request.method !== "GET" || !/^0x([0-9a-f]{40}|[0-9a-f]{64})$/.test(pool) || !isCandle(size) || candleSeconds(size) >= 60) return json({ error: `send a pool and a size of ${CANDLES.filter(c => candleSeconds(c) < 60).join(", ")}` }, 400);
+  setMarketSource(path => gecko(new Request("https://trenches.sh"), env, path, ""));
+  try {
+    const { candles: list, behindSeconds } = await secondCandles(env, pool, candleSeconds(size));
+    const res = json(list);
+    res.headers.set("x-behind-seconds", String(behindSeconds));
+    return res;
+  } catch (e) {
+    return json({ error: (e as Error).message.split("\n")[0] }, 502);
+  }
+};
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/uniswap/")) return uniswap(request, env, url.pathname.slice("/api/uniswap".length));
+    if (url.pathname === "/api/candles") return candles(request, env);
     if (url.pathname === "/mcp") return handleMcp(request, env);
-    if (url.pathname.startsWith("/api/market/")) return gecko(request, url.pathname.slice("/api/market".length), url.search);
+    if (url.pathname === "/api/me" || url.pathname.startsWith("/api/me/")) return handleMe(request, env, url.pathname.slice("/api/me".length));
+    if (url.pathname === "/api/board") return handleBoard(env);
+    if (url.pathname === "/api/users") return handleUsers(env);
+    if (url.pathname.startsWith("/api/market/")) return gecko(request, env, url.pathname.slice("/api/market".length), url.search);
     return env.ASSETS.fetch(request);
+  },
+  async scheduled(_event: unknown, env: Env, ctx: { waitUntil: (p: Promise<unknown>) => void }) {
+    ctx.waitUntil(indexTopics(env));
   },
 };

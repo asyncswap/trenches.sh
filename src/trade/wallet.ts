@@ -4,9 +4,35 @@ import { base } from "viem/chains";
 
 type Announced = { info: { uuid: string; name: string; icon: string; rdns: string }; provider: EIP1193Provider };
 
-export const publicClient = createPublicClient({ chain: base, transport: http("https://mainnet.base.org") });
+export const FORK = (() => {
+  try {
+    return process.env.BUN_PUBLIC_FORK === "1";
+  } catch {
+    return false;
+  }
+})();
+const FORK_RPC = "http://127.0.0.1:8545";
 
-type State = { wallets: Announced[]; active?: Announced; account?: Address };
+export const publicClient = createPublicClient({ chain: base, transport: http(FORK ? FORK_RPC : "https://mainnet.base.org") });
+
+const TEST_ETH = 10n ** 19n;
+
+const connectFork = async () => {
+  const provider = createPublicClient({ chain: base, transport: http(FORK_RPC) }) as unknown as EIP1193Provider;
+  const own = state.profile?.address;
+  const [first] = (await provider.request({ method: "eth_accounts" })) as Address[];
+  const account = own ?? first;
+  if (!account) throw new Error("No anvil accounts. Start the fork with bun run fork");
+  if (own) {
+    const request = provider.request as (args: { method: string; params: unknown[] }) => Promise<unknown>;
+    await request({ method: "anvil_impersonateAccount", params: [own] });
+    if (BigInt((await request({ method: "eth_getBalance", params: [own, "latest"] })) as string) < TEST_ETH / 100n) await request({ method: "anvil_setBalance", params: [own, `0x${TEST_ETH.toString(16)}`] });
+  }
+  set({ active: { info: { uuid: "anvil", name: "Anvil", icon: "", rdns: "" }, provider }, account });
+};
+
+export type Profile = { name?: string; handle?: string; image?: string; address?: Address };
+type State = { wallets: Announced[]; active?: Announced; account?: Address; profile?: Profile };
 
 let state: State = { wallets: [] };
 const listeners = new Set<() => void>();
@@ -56,14 +82,31 @@ const ensureBase = async (provider: EIP1193Provider) => {
   }
 };
 
-let privy: { login: () => void; logout: () => Promise<void> } | undefined;
+let privy: { login: () => void; loginSocial: () => void; logout: () => Promise<void>; token: () => Promise<string | null> } | undefined;
+export const accessToken = async () => (FORK ? "fork" : ((await privy?.token()) ?? null));
 export const setPrivy = (p: typeof privy) => {
   privy = p;
 };
 
 export const setWallet = (active: Announced | undefined, account?: Address) => set({ active, account });
 
+export const setProfile = (profile?: Profile) => {
+  const before = state.profile?.address;
+  set({ profile });
+  if (!FORK || profile?.address === before) return;
+  if (profile?.address) connectFork().catch(e => console.error((e as Error).message));
+  else set({ active: undefined, account: undefined });
+};
+
+export const openLogin = () => {
+  if (!privy) throw new Error("Login is not set up here. Add the Privy app ID");
+  privy.loginSocial();
+};
+
+export const logout = async () => privy?.logout();
+
 export const connect = async (wallet?: Announced) => {
+  if (FORK) return connectFork();
   if (privy && !wallet) return privy.login();
   const chosen = wallet ?? state.wallets[0];
   const provider = chosen?.provider ?? ((window as { ethereum?: EIP1193Provider }).ethereum as EIP1193Provider | undefined);
@@ -74,7 +117,7 @@ export const connect = async (wallet?: Announced) => {
   provider.on?.("accountsChanged", (accounts: Address[]) => set({ account: accounts[0] }));
 };
 
-export const disconnect = () => (privy ? privy.logout() : set({ active: undefined, account: undefined }));
+export const disconnect = () => (privy && !FORK ? privy.logout() : set({ active: undefined, account: undefined }));
 
 export const walletClient = async () => {
   if (!state.active || !state.account) throw new Error("Connect a wallet first");

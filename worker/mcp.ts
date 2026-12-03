@@ -1,15 +1,20 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { createPublicClient, erc20Abi, formatUnits, http, parseUnits, type Address } from "viem";
-import { base } from "viem/chains";
+import { BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError, erc20Abi, formatEther, formatUnits, parseUnits, type Address } from "viem";
 import { z } from "zod";
+import { strategySignals } from "../src/trade/backtest";
 import { indicators } from "../src/trade/indicators";
 import { newPools, poolByAddress, poolCandles, poolTrades, searchPools, setMarketSource, trendingPools, type Pool } from "../src/trade/market";
-import { callUniswap, gecko, type Env } from "./index";
+import { CANDLES } from "../src/trade/candles";
+import { AI_PICKS, chatPrompt, CHOICES, DEFAULT_PLAN } from "../src/trade/plan";
+import { proposalLink, REASON_LIMIT, validAmount } from "../src/trade/proposal";
+import { callUniswap, gecko, secondCandles, type Env } from "./index";
+import { clientFor } from "./rpc";
 
 export const MCP_VERSION = "0.1.0";
 const NATIVE = "0x0000000000000000000000000000000000000000";
 const BASE = 8453;
+const THIN_POOL = 50_000;
 
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/, "0x-prefixed 20-byte address");
 const poolId = z.string().regex(/^0x([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/, "Pool address, or 32-byte pool id for Uniswap v4").describe("Pool address, or pool id for Uniswap v4");
@@ -40,13 +45,15 @@ const tradeInput = {
   swapper: address.describe("Wallet that will send the transactions and receive the output"),
 };
 
-const chain = createPublicClient({ chain: base, transport: http("https://mainnet.base.org") });
+const chain = clientFor();
 
 const tokenDecimals = async (token: string) => {
   const [decimals, symbol] = await Promise.all([
     chain.readContract({ address: token as Address, abi: erc20Abi, functionName: "decimals" }),
     chain.readContract({ address: token as Address, abi: erc20Abi, functionName: "symbol" }),
-  ]).catch(() => {
+  ]).catch(e => {
+    const missing = e instanceof BaseError && e.walk(x => x instanceof ContractFunctionRevertedError || x instanceof ContractFunctionZeroDataError);
+    if (!missing) throw new Error("Base is busy, try again in a few seconds");
     throw new Error(`${token} is not an ERC-20 token on Base`);
   });
   return { decimals, symbol };
@@ -91,13 +98,25 @@ const quoteFor = async (env: Env, a: z.output<z.ZodObject<typeof tradeInput>>) =
   };
 };
 
-export const buildServer = (env: Env) => {
-  setMarketSource(path => gecko(new Request("https://trenches.sh"), path, ""));
+const holdings = async (env: Env, wallet: Address, tokens: string[]) => {
+  const client = env.BASE_RPC_URL ? clientFor(env.BASE_RPC_URL) : chain;
+  const [eth, ...held] = await Promise.all([
+    client.getBalance({ address: wallet }),
+    ...tokens.map(async token => {
+      const [meta, balance] = await Promise.all([tokenDecimals(token), client.readContract({ address: token as Address, abi: erc20Abi, functionName: "balanceOf", args: [wallet] })]);
+      return { token, symbol: meta.symbol, balance: formatUnits(balance, meta.decimals) };
+    }),
+  ]);
+  return { wallet, eth: formatEther(eth), tokens: held };
+};
+
+export const buildServer = (env: Env, origin = "https://trenches.sh") => {
+  setMarketSource(path => gecko(new Request("https://trenches.sh"), env, path, ""));
   const server = new McpServer(
     { name: "trenches", version: MCP_VERSION },
     {
       instructions:
-        "trenches finds and trades new token pairs on Base through the Uniswap Trading API, with a 0.5% front-end fee. Use discover or find_pools to pick a pool, get_pool, pool_trades and pool_candles to read it, quote_trade to price a trade, and prepare_trade for the unsigned transactions. trenches never signs or sends: the swapper wallet sends the approval first when one is returned, then calls prepare_trade again for the swap. Thin and new pools are risky: check liquidity and the trade tape before trading.",
+        "trenches finds and trades new token pairs on Base through the Uniswap Trading API, with a 0.5% front-end fee. Use discover or find_pools to pick a pool, and get_pool, pool_trades and pool_candles to read it. To trade for a person in a chat, call propose_trade and show them the link: they approve it with their own wallet on trenches, and nothing trades until they do. get_wallet shows what they hold afterwards. Use quote_trade and prepare_trade only when you control a wallet yourself: trenches never signs or sends, so that wallet sends the approval first when one is returned, then calls prepare_trade again for the swap. Thin and new pools are risky: check liquidity and the trade tape before trading.",
     },
   );
 
@@ -161,19 +180,83 @@ export const buildServer = (env: Env) => {
     "pool_candles",
     {
       title: "Pool candles and indicators",
-      description: "USD candles for a pool with EMA 9 and 21, the trend between them, Bollinger bands (20, 2), where price sits in the band (0 lower, 1 upper), RSI 14 and the change over the window.",
+      description: "USD candles for a pool with EMA 9 and 21, the trend between them, Bollinger bands (20, 2), where price sits in the band (0 lower, 1 upper), RSI 14 and the change over the window. Also signals from four strategies (SMA 15/50, SMA 50/100, EMA 50/100, Bollinger 20) over up to 300 candles (240 for seconds): in or out now, how many candles ago that changed, and the backtest return after a 0.5% fee each way, next to buy and hold. Timeframe second takes an aggregate of 5, 15 or 30, is read from swaps on Base and only has closed candles; it needs a pool against ETH or USDC. Signals are missing when the pool has under 120 candles.",
       inputSchema: {
         pool: poolId,
-        timeframe: z.enum(["minute", "hour", "day"]).default("minute"),
-        aggregate: z.number().int().refine(n => [1, 4, 5, 12, 15].includes(n), "1, 4, 5, 12 or 15").default(5),
+        timeframe: z.enum(["second", "minute", "hour", "day"]).default("minute"),
+        aggregate: z.number().int().refine(n => [1, 4, 5, 12, 15, 30].includes(n), "1, 4, 5, 12, 15 or 30").default(5),
         limit: z.number().int().min(30).max(300).default(100),
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({ pool, timeframe, aggregate, limit }) => {
-      const candles = await poolCandles(pool.toLowerCase(), timeframe, aggregate, limit);
-      return text({ indicators: indicators(candles), candles: candles.slice(-30) });
+      if (timeframe === "second" && ![5, 15, 30].includes(aggregate)) throw new Error("use 5, 15 or 30 seconds");
+      if (timeframe !== "second" && aggregate === 30) throw new Error("30 is only for seconds");
+      const seconds = timeframe === "second" ? await secondCandles(env, pool.toLowerCase(), aggregate) : undefined;
+      const history = seconds?.candles ?? (await poolCandles(pool.toLowerCase(), timeframe === "second" ? "minute" : timeframe, aggregate, 300));
+      const candles = history.slice(-limit);
+      return text({
+        ...(seconds?.behindSeconds ? { note: `Base was busy, so these candles come from CoinGecko and end about ${seconds.behindSeconds} seconds ago. Treat fast signals with care.` } : {}),
+        indicators: indicators(candles), signals: strategySignals(history.map(c => c.c)), candles: candles.slice(-30) });
     },
+  );
+
+  server.registerTool(
+    "get_wallet",
+    {
+      title: "Wallet balances",
+      description: "ETH balance of a wallet on Base, and its balance of the tokens you name. Read-only.",
+      inputSchema: { wallet: address, tokens: z.array(address).max(20).default([]).describe("Tokens to check, such as ones traded earlier") },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ wallet, tokens }) => text(await holdings(env, wallet as Address, tokens)),
+  );
+
+  server.registerTool(
+    "propose_trade",
+    {
+      title: "Propose a trade",
+      description:
+        "Make a link for a trade the user can approve. Show them the link: it opens trenches with the trade, your reason and a live price, and they approve or reject it with their own wallet. This tool needs no wallet or key and moves nothing. Links are marked old after 10 minutes. Check the result later with get_wallet.",
+      inputSchema: {
+        pool: poolId,
+        side: z.enum(["buy", "sell"]).describe("buy spends ETH for the pool's token, sell turns the token back into ETH"),
+        amount: decimal.describe("For buy, the ETH to spend, such as 0.001, sized by you within the limit the user gave. For sell, the percent of their balance to sell, a whole number from 1 to 100"),
+        reason: z.string().min(1).max(REASON_LIMIT).describe("Why, in plain words for the user"),
+        strategy: z.enum(CHOICES as [string, ...string[]]).optional().describe("Strategy the decision used"),
+        candle: z.enum(CANDLES).optional().describe("Candle size the decision used"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ pool, side, amount, reason, strategy, candle }) => {
+      if (!validAmount(side, amount)) throw new Error(side === "buy" ? "amount must be more than 0 ETH" : "amount must be a whole percent from 1 to 100");
+      const p = await poolByAddress(pool.toLowerCase());
+      if (!p) throw new Error("No Uniswap pool on Base at that address");
+      return text({
+        trade: side === "buy" ? `Buy ${p.base.symbol} with ${amount} ETH` : `Sell ${amount}% of their ${p.base.symbol}`,
+        link: proposalLink(origin, { pool: p.address, side, amount, reason, strategy, candle, at: Date.now() }),
+        next: "Show the user this link. Nothing trades until they approve it there.",
+        pool: summary(p),
+        ...(p.liquidity < THIN_POOL ? { warning: "This pool has little liquidity. Tell the user it may be hard to sell." } : {}),
+      });
+    },
+  );
+
+  server.registerPrompt(
+    "trade",
+    {
+      title: "Trade on Base",
+      description: "Look for a trade with a strategy and candle size, and propose it for approval.",
+      argsSchema: {
+        strategy: z.string().optional().describe(CHOICES.join(", ")),
+        candle: z.string().optional().describe(CANDLES.join(", ")),
+        max: z.string().optional().describe("Most ETH to spend on one buy, such as 0.01"),
+        wallet: z.string().optional().describe("Your wallet address, to read what you hold"),
+      },
+    },
+    ({ strategy, candle, max, wallet }) => ({
+      messages: [{ role: "user", content: { type: "text", text: chatPrompt({ strategy: strategy || AI_PICKS, candle: candle || "1m", max: max || DEFAULT_PLAN.max, wallet }) } }],
+    }),
   );
 
   server.registerTool(
@@ -221,7 +304,7 @@ const CORS = {
 export const handleMcp = async (request: Request, env: Env) => {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
-  const server = buildServer(env);
+  const server = buildServer(env, new URL(request.url).origin);
   await server.connect(transport);
   try {
     const res = await transport.handleRequest(request);

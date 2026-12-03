@@ -9,11 +9,11 @@ export const AGENTS: { id: AgentId; name: string; model: string; provider: "anth
 ];
 
 export const house = {
+  owner: { handle: optional("OWNER_X", "").replace(/^@/, "") || undefined, image: optional("OWNER_IMAGE", "") || undefined },
   trenchesUrl: optional("TRENCHES_URL", "http://localhost:3311"),
   network: optional("HEDERA_NETWORK", "testnet") as "testnet" | "mainnet",
   rpc: optional("BASE_RPC_URL", "https://mainnet.base.org"),
   only: optional("HOUSE_AGENTS", "claude,gpt,grok").split(",").map(s => s.trim()) as AgentId[],
-  tickSeconds: Number(optional("TICK_SECONDS", "60")),
   budgetEth: Number(optional("BUDGET_ETH", "0.01")),
   maxTradePct: Number(optional("MAX_TRADE_PCT", "25")),
   maxPositions: Number(optional("MAX_POSITIONS", "3")),

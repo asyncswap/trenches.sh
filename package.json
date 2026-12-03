@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "bun --hot src/index.ts",
+    "fork": "bun dev/fork.ts",
+    "dev:fork": "BUN_PUBLIC_FORK=1 PORT=3312 bun src/index.ts",
     "start": "NODE_ENV=production bun src/index.ts",
     "build": "bun run build.ts && bun postbuild.ts",
     "deploy": "bunx wrangler deploy",
@@ -14,7 +16,9 @@
     "agents": "bun --env-file=agents/.env agents/run.ts",
     "agents:house:setup": "bun --env-file=agents/.env agents/house/setup.ts",
     "agents:house": "bun --env-file=agents/.env agents/house/run.ts",
-    "agents:spend-test": "bun --env-file=agents/.env agents/house/spend-test.ts"
+    "agents:fork": "bun --env-file=agents/.env dev/agents-fork.ts",
+    "agents:spend-test": "bun --env-file=agents/.env agents/house/spend-test.ts",
+    "agents:fork-test": "bun agents/house/fork-test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
