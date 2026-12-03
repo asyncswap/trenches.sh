@@ -7,6 +7,7 @@ export const V4_SWAP = parseAbiItem("event Swap(bytes32 indexed id, address inde
 const V2_SWAP = parseAbiItem("event Swap(address indexed sender, uint256 amount0In, uint256 amount1In, uint256 amount0Out, uint256 amount1Out, address indexed to)");
 export const ETH = "0x0000000000000000000000000000000000000000";
 export const WETH = "0x4200000000000000000000000000000000000006";
+export const USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
 const BLOCKS_PER_SECOND = 5;
 
 export const isEth = (t: TokenInfo) => ["ETH", "WETH"].includes(t.symbol.toUpperCase()) && [ETH, WETH].includes(t.address);

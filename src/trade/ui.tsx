@@ -72,7 +72,7 @@ export const useKeys = (handler: (e: KeyboardEvent) => boolean | void, deps: unk
   }, deps);
 };
 
-export const Modal = ({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) => {
+export const Modal = ({ title, wide = false, onClose, children }: { title: string; wide?: boolean; onClose: () => void; children: ReactNode }) => {
   const close = useRef(onClose);
   close.current = onClose;
   const panel = useRef<HTMLDivElement>(null);
@@ -88,7 +88,7 @@ export const Modal = ({ title, onClose, children }: { title: string; onClose: ()
   }, []);
   return (
     <div role="dialog" aria-modal="true" aria-label={title} onClick={onClose} className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
-      <div ref={panel} tabIndex={-1} onClick={e => e.stopPropagation()} className="max-h-[85vh] w-full max-w-2xl overflow-y-auto bg-background pt-3 outline-none">
+      <div ref={panel} tabIndex={-1} onClick={e => e.stopPropagation()} className={`max-h-[85vh] w-full ${wide ? "max-w-3xl" : "max-w-2xl"} overflow-y-auto bg-background pt-3 outline-none`}>
         <Box title={title} right={<Key k="Esc" onClick={onClose}>close</Key>}>
           {children}
         </Box>

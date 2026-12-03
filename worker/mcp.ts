@@ -7,6 +7,7 @@ import { indicators } from "../src/trade/indicators";
 import { newPools, poolByAddress, poolCandles, poolTrades, searchPools, setMarketSource, trendingPools, type Pool } from "../src/trade/market";
 import { CANDLES } from "../src/trade/candles";
 import { AI_PICKS, chatPrompt, CHOICES, DEFAULT_PLAN } from "../src/trade/plan";
+import { isEthPool } from "../src/trade/ethPool";
 import { proposalLink, REASON_LIMIT, validAmount } from "../src/trade/proposal";
 import { agentByKey, checkIn, planOf, saveProposal, saveSkip, touchAgent, type AgentRef } from "./agents";
 import { chartData, oneLine, textChart } from "./chart";
@@ -278,6 +279,7 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
       if (max && Number(amount) > Number(max)) throw new Error(`The user allows up to ${max} ETH a buy. Propose a smaller one`);
       const p = await poolByAddress(pool.toLowerCase());
       if (!p) throw new Error("No Uniswap pool on Base at that address");
+      if (isEthPool(p)) throw new Error("Agents cannot trade pools whose coin is ETH. Pick another coin");
       const at = Date.now();
       const proposal = { pool: p.address, side, amount, reason, strategy, candle, at };
       const id = agent && env.DB ? await saveProposal(env.DB, agent, proposal, p.base.address, oneLine(p.base.symbol)) : undefined;
@@ -310,7 +312,7 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
       "check_in",
       {
         title: "Check in with the user",
-        description: "Call this first, right after you connect, and again before each new look. Your message shows up in the user's trenches app, so they see you are connected. Returns their settings (strategy, candle size, most ETH per buy), their wallet, the coins they hold from trades here, and whether they approved or rejected your earlier trades.",
+        description: "Call this first, right after you connect, and again before each new look. Your message shows up in the user's trenches app, so they see you are connected. Returns their settings (strategy, candle size, most ETH per buy, take profit and stop loss), their wallet, the coins they hold from trades here with the gain or loss on each, and whether they approved or rejected your earlier trades.",
         inputSchema: { message: z.string().min(1).max(MESSAGE_LIMIT).describe("A short line for the user: hello the first time, then what you are about to do") },
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       },

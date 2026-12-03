@@ -1,10 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { addAgent, agentByKey, answerProposal, connections, MAX_AGENTS, proposalFor, removeAgent, saveProposal, scoreKey, touchAgent, tradeScores, type AgentRef } from "./agents";
+import { addAgent, agentByKey, answerProposal, checkIn, connections, MAX_AGENTS, proposalFor, removeAgent, saveProposal, scoreKey, touchAgent, tradeScores, type AgentRef, type Trader } from "./agents";
+import { USDC } from "../src/trade/swaps";
 import type { Env } from "./index";
 import { describeCall, handleMcp } from "./mcp";
 import { localDb } from "./sqlite";
-import { handleMe, handleUsers, type Db } from "./store";
+import { handleMe, handleTrader, handleUsers, type Db } from "./store";
 
 const POOL = `0x${"ab".repeat(20)}`;
 const TOKEN = `0x${"cd".repeat(20)}`;
@@ -187,4 +188,57 @@ test("an agent checks in, the user sees its message, and it gets their settings 
   expect(JSON.parse((await call("check_in", { message: "Hi" })).content[0]!.text).holding).toEqual([]);
   for (let i = 0; i < 210; i++) await touchAgent(db, agent, { last: `call ${i}` });
   expect(await db.prepare("SELECT COUNT(*) AS n FROM agent_log").first<{ n: number }>()).toEqual({ n: 200 });
+});
+
+test("check in tells the agent which coins reached a target, and does not repeat a sale the user answered", async () => {
+  const ETH = "1000000000000000000";
+  let price = 2300;
+  const db = await setup("u1");
+  const agent = await agentOf(db, "u1");
+  await db.prepare("INSERT INTO plans (user_id, plan, updated_at) VALUES ('u1', ?1, 1)").bind(JSON.stringify({ takeProfit: "10", stopLoss: "10" })).run();
+  await db.prepare("INSERT INTO wallets (address, user_id, proved_at) VALUES (?1, 'u1', 1)").bind(WALLET).run();
+  await insert(db, "u1", trade(1, "buy", ETH, { tokens: ETH }), agent);
+  await insert(db, "u1", trade(2, "buy", ETH, { tokens: ETH, token: USDC }), agent);
+  const now = Date.now();
+  const at = (ms: number) => checkIn(db, agent, "hi", 8453, ms, async () => ({ [TOKEN]: price }));
+  const first = await at(now);
+  expect(first.settings).toMatchObject({ takeProfit: "10%", stopLoss: "10%" });
+  expect(first.holding).toMatchObject([{ token: TOKEN, averagePriceUsd: 2000, priceUsd: 2300, changePct: 15 }]);
+  expect(first.next).toContain("ABC is up 15% and reached their take profit of 10%");
+  const id = await saveProposal(db, agent, { pool: POOL, side: "sell", amount: "100", reason: "r", at: now }, TOKEN, "ABC");
+  expect((await at(now + 1)).next).not.toContain("reached");
+  await answerProposal(db, "u1", id, "rejected");
+  expect((await at(now + 30 * 60_000)).next).not.toContain("reached");
+  expect((await at(now + 61 * 60_000)).next).toContain("reached");
+  price = 2100;
+  expect((await at(now + 61 * 60_000)).next).not.toContain("reached");
+  price = 1700;
+  expect((await at(now + 61 * 60_000)).next).toContain("down 15% and reached their stop loss of 10%");
+});
+
+test("a leaderboard row opens to its trades and coins, without the user id", async () => {
+  const ETH = "1000000000000000000";
+  const db = await setup("u1", "u2");
+  await db.prepare("INSERT INTO wallets (address, user_id, proved_at) VALUES (?1, 'u1', 1)").bind(WALLET).run();
+  const agent = await agentOf(db, "u1");
+  await touchAgent(db, agent, { last: "checked in" });
+  await insert(db, "u1", trade(1, "buy", ETH, { tokens: ETH }), agent);
+  await insert(db, "u1", trade(2, "sell", "600000000000000000", { tokens: "500000000000000000" }), agent);
+  await insert(db, "u1", trade(3, "buy", ETH, { tokens: "2000000000", token: USDC }));
+  const rows = (await (await handleUsers({ DB: db })).json()) as { key: string; agent: string | null; holds: string[]; trades: number }[];
+  const open = async (key: string) => (await handleTrader({ DB: db }, key)).json() as Promise<Trader>;
+  const mine = await open(rows.find(r => r.agent)!.key);
+  expect(mine.holds).toEqual([{ symbol: "ABC", token: TOKEN, amount: 0.5, paidUsd: 1000 }]);
+  expect(mine.trades).toMatchObject([
+    { side: "sell", symbol: "ABC", amount: 0.5, usd: 1200 },
+    { side: "buy", profitUsd: null },
+  ]);
+  expect(mine.trades[0]!.profitUsd).toBeCloseTo(200);
+  expect(mine.trades[0]!.profitPct).toBeCloseTo(20);
+  const hand = rows.find(r => !r.agent && r.trades)!;
+  expect(hand.holds).toEqual([]);
+  expect(await open(hand.key)).toMatchObject({ holds: [], trades: [{ side: "sell", symbol: "ETH", amount: 1, usd: 2000 }] });
+  expect(await open("0".repeat(16))).toEqual({ holds: [], trades: [] });
+  expect((await handleTrader({ DB: db }, "u1")).status).toBe(400);
+  expect(JSON.stringify([rows, mine])).not.toContain("u1");
 });

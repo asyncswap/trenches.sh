@@ -4,11 +4,10 @@ import { clientFor } from "../../worker/rpc";
 import { ethPriceUsd } from "./ethPrice";
 import { useTrades } from "./ledger";
 import { tokenPrices } from "./market";
-import { ETH, WETH } from "./swaps";
+import { ETH, USDC, WETH } from "./swaps";
 import { usePoll } from "./ui";
 import { FORK, publicClient } from "./wallet";
 
-const USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
 const client = FORK ? publicClient : clientFor();
 
 export type Holding = { address: string; amount: number; priceUsd: number };

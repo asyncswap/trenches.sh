@@ -8,7 +8,7 @@ import { addConnection, isActive, removeConnection, useConnections, type Pending
 import { Feed } from "./Leaderboard";
 import { LogsBox, StatusRow, type LogLine } from "./Logs";
 import type { LedgerTrade } from "./fills";
-import { AI_PICKS, chatPrompt, CHECK_IN_PROMPT, CHOICES, HELLO_PROMPT, LIMITS, type Plan } from "./plan";
+import { AI_PICKS, chatPrompt, CHECK_IN_PROMPT, CHOICES, HELLO_PROMPT, LIMITS, OFF, TARGETS, type Plan } from "./plan";
 import { CandlePicker, StrategyBox, type Coin } from "./Strategies";
 import { Action, Box, Field, Key, Modal, useKeys } from "./ui";
 import { FORK, openLogin, useWallet } from "./wallet";
@@ -170,6 +170,18 @@ const ConnectModal = ({ member, onClose }: { member: boolean; onClose: () => voi
   );
 };
 
+const TargetPicker = ({ label, value, onPick }: { label: string; value: string; onPick: (v: string) => void }) => (
+  <Field label={label}>
+    <span className="flex flex-wrap gap-x-4">
+      {TARGETS.map(v => (
+        <button key={v} type="button" onClick={() => onPick(v)} aria-pressed={v === value} className={pickStyle(v === value)}>
+          {v === OFF ? v : `${v}%`}
+        </button>
+      ))}
+    </span>
+  </Field>
+);
+
 const PlanModal = ({ linked, onClose }: { linked: boolean; onClose: () => void }) => {
   const plan = useChatPlan();
   return (
@@ -186,7 +198,10 @@ const PlanModal = ({ linked, onClose }: { linked: boolean; onClose: () => void }
           <span className="text-muted-foreground">ETH</span>
         </span>
       </Field>
-      <p className="mt-3 text-muted-foreground">{linked ? "Changes save right away. Your agent gets them at its next check in." : "Changes save right away. Send your chat the message again after a change."}</p>
+      <TargetPicker label="Take profit" value={plan.takeProfit} onPick={takeProfit => saveChatPlan({ takeProfit })} />
+      <TargetPicker label="Stop loss" value={plan.stopLoss} onPick={stopLoss => saveChatPlan({ stopLoss })} />
+      <p className="mt-3 text-muted-foreground">When a coin is up or down that much from what you paid, your agent asks to sell all of it. You still approve the sale.</p>
+      <p className="text-muted-foreground">{linked ? "Changes save right away. Your agent gets them at its next check in." : "Changes save right away. Send your chat the message again after a change."}</p>
     </Modal>
   );
 };
@@ -199,7 +214,7 @@ const ChatBox = ({ title, wallet, member }: { title: ReactNode; wallet?: string;
   const { label, copy } = useCopy();
   const [modal, setModal] = useState<"connect" | "plan">();
   const linked = agents.length > 0;
-  const prompt = linked ? CHECK_IN_PROMPT : chatPrompt({ strategy: plan.strategy, candle: plan.candle, max: plan.max, wallet });
+  const prompt = linked ? CHECK_IN_PROMPT : chatPrompt({ ...plan, wallet });
   useKeys(
     e => {
       if (e.key === "c") setModal("connect");
@@ -220,6 +235,8 @@ const ChatBox = ({ title, wallet, member }: { title: ReactNode; wallet?: string;
         <Key k="e" onClick={() => setModal("plan")}>edit</Key>
         <span className="text-muted-foreground">
           {plan.strategy}, {plan.candle} candles, up to {plan.max} ETH a buy
+          {plan.takeProfit === OFF ? "" : `, take profit ${plan.takeProfit}%`}
+          {plan.stopLoss === OFF ? "" : `, stop loss ${plan.stopLoss}%`}
         </span>
       </div>
       <div className={STEP}>

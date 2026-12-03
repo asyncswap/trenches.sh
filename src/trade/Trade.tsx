@@ -70,7 +70,7 @@ const trade = async (pool: Pool, side: "buy" | "sell", amount: bigint, account: 
     pushStatus({ tone: "info", text: `${label} · quoting` });
     if (!eth && account) {
       const held = await publicClient.readContract({ address: coin.address as Address, abi: erc20Abi, functionName: "balanceOf", args: [account] });
-      if (held < amount) throw new Error(`needs ${num(Number(formatUnits(amount, coin.decimals)), 4)} ${coin.symbol}, you have ${num(Number(formatUnits(held, coin.decimals)), 4)}`);
+      if (held < amount) throw new Error(`you pay with ${coin.symbol} here. It costs ${num(Number(formatUnits(amount, coin.decimals)), 4)} and you have ${num(Number(formatUnits(held, coin.decimals)), 4)}`);
     }
     const [tokenIn, tokenOut] = eth ? [NATIVE, coin.address] : [coin.address, NATIVE];
     const q = await getQuote(tokenIn, tokenOut, amount, account);
@@ -636,24 +636,27 @@ const MarketsBox = ({
   );
 };
 
-const KeyBar = ({ inPool, ethPool, board, size, sellPct, act }: { inPool: boolean; ethPool: boolean; board: boolean; size: string; sellPct: number; act: (k: string) => void }) => (
+const KeyBar = ({ inPool, ethPaid, board, size, sellPct, act }: { inPool: boolean; ethPaid?: string; board: boolean; size: string; sellPct: number; act: (k: string) => void }) => (
   <footer className="flex items-center gap-5 border border-brand/70 px-3 py-2">
     <div className="fade-x flex min-w-0 flex-1 gap-5 overflow-x-auto">
       {board ? (
-        <Key k="Esc" onClick={() => act("Escape")}>
-          back
-        </Key>
+        <>
+          <Key k="Esc" onClick={() => act("Escape")}>
+            back
+          </Key>
+          <Key k="↑ ↓">pick</Key>
+        </>
       ) : (
         <Key k="b" onClick={() => act("b")} color="text-good">
-          buy {size} ETH
+          buy {size} ETH{ethPaid ? ` with ${ethPaid}` : ""}
         </Key>
       )}
       {inPool && !board ? (
         <>
           <Key k="s" onClick={() => act("s")} color="text-bad">
-            sell {ethPool ? `${size} ETH` : `${sellPct}%`}
+            sell {ethPaid ? `${size} ETH for ${ethPaid}` : `${sellPct}%`}
           </Key>
-          {ethPool ? null : (
+          {ethPaid ? null : (
             <Key k="x" onClick={() => act("x")}>
               sell-all
             </Key>
@@ -726,7 +729,6 @@ export const Trade = () => {
   const [view, setView] = useState(() => viewOf(params()));
   const board = view === "board";
   const [agentId, setAgentId] = useState(() => params().get("agent"));
-  const [row, setRow] = useState(0);
   const agents = useBoard(board);
   const agent = agents.rows.find(r => r.id === agentId);
   const show = (next: View, id: string | null = null) => {
@@ -828,9 +830,6 @@ export const Trade = () => {
     else if (k === "A") show(view === "agents" ? "trade" : "agents");
     else if (view === "pnl" || view === "agents") return false;
     else if (board && k === "Escape") show(agentId ? "board" : "trade");
-    else if (board && !agentId && (k === "ArrowDown" || k === "j")) setRow(r => Math.min(agents.rows.length - 1, r + 1));
-    else if (board && !agentId && k === "ArrowUp") setRow(r => Math.max(0, r - 1));
-    else if (board && !agentId && k === "Enter" && agents.rows[row]) show("board", agents.rows[row]!.id);
     else if (board && !"fkn".includes(k)) return false;
     else if (k === "f" || k === "k" || k === "n") {
       if (board) show("trade");
@@ -857,7 +856,7 @@ export const Trade = () => {
     else if (k === "x" && pool && !isEthPool(pool)) trade(pool, "sell", sellAmount(100), wallet.account, done);
     else return false;
   };
-  useKeys(e => act(e.key), [pool, pools, highlighted, size, sellPct, balances, wallet.account, list, finder, panel, view, agentId, agents.rows, row]);
+  useKeys(e => act(e.key), [pool, pools, highlighted, size, sellPct, balances, wallet.account, list, finder, panel, view, agentId]);
 
   const tabs = <PanelKeys panel={panel} act={act} />;
 
@@ -872,7 +871,7 @@ export const Trade = () => {
         agentId ? (
           <AgentBox agent={agent} network={agents.network} />
         ) : (
-          <BoardBox board={agents} cursor={row} onOpen={id => show("board", id)} />
+          <BoardBox board={agents} onOpen={id => show("board", id)} />
         )
       ) : (
         <div className="-mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-auto pt-3">
@@ -913,7 +912,7 @@ export const Trade = () => {
           )}
         </div>
       )}
-      {view === "pnl" || view === "agents" ? null : <KeyBar inPool={!!pool} ethPool={!!pool && isEthPool(pool)} board={board} size={size} sellPct={sellPct} act={act} />}
+      {view === "pnl" || view === "agents" ? null : <KeyBar inPool={!!pool} ethPaid={pool && isEthPool(pool) ? pool.quote.symbol : undefined} board={board} size={size} sellPct={sellPct} act={act} />}
       <ShortcutsOverlay open={help} onClose={() => setHelp(false)} />
       {modal === "settings" ? <SettingsModal size={size} sellPct={sellPct} onSize={setSize} onSellPct={setSellPct} onClose={() => setModal(undefined)} /> : null}
       {modal === "profile" ? <ProfileModal onClose={() => setModal(undefined)} /> : null}

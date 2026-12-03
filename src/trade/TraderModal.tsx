@@ -1,0 +1,115 @@
+import type { BoardMember } from "../../worker/store";
+import type { Trader } from "../../worker/agents";
+import { isActive, useConnections } from "./connections";
+import { useChatLog } from "./chat";
+import { ago, tokenPrices, usd } from "./market";
+import { Field, Modal, num, pct, tone, usePoll } from "./ui";
+
+const when = (ms: number) => ago(new Date(ms).toISOString());
+const signed = (n: number) => `${n >= 0 ? "+" : "-"}${usd(Math.abs(n))}`;
+
+const HOLDS = "grid grid-cols-[minmax(4rem,1fr)_6rem_6rem_6rem_5rem] gap-3";
+const TRADES = "grid grid-cols-[2.5rem_2.5rem_minmax(4rem,1fr)_6rem_5rem_9rem_4.5rem] gap-3";
+const Head = ({ cols, names }: { cols: string; names: string[] }) => (
+  <div className={`${cols} text-sky-400`}>
+    {names.map(n => (
+      <span key={n}>{n}</span>
+    ))}
+  </div>
+);
+
+const load = async (key: string): Promise<Trader> => {
+  const res = await fetch(`/api/trader?key=${key}`);
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error);
+  return body;
+};
+
+export const TraderModal = ({ m, onClose }: { m: BoardMember; onClose: () => void }) => {
+  const { value, error } = usePoll(() => load(m.key), [m.key], 15_000);
+  const tokens = [...new Set(value?.holds.map(h => h.token))].sort().join();
+  const prices = usePoll(() => (tokens ? tokenPrices(tokens.split(",")) : Promise.resolve({} as Record<string, number>)), [tokens], 30_000).value;
+  const { agents } = useConnections();
+  const log = useChatLog();
+  const mine = !!m.id && agents.some(a => a.id === m.id);
+  const decisions = mine ? log.filter(e => e.kind === "decision" && e.agent === m.agent).slice(-20).reverse() : [];
+  return (
+    <Modal wide title={m.handle ? `@${m.handle}` : (m.wallet ?? "anon")} onClose={onClose}>
+      <div className="grid gap-x-8 sm:grid-cols-2">
+        <Field label="Agent">{m.agent ?? (m.trades ? "by hand" : "—")}</Field>
+        <Field label="Status" className={m.seen && isActive(m) ? "text-good" : ""}>{m.seen ? `${isActive(m) ? "active" : "quiet"} ${when(m.seen)} ago` : "—"}</Field>
+        <Field label="Return" className={m.returnPct === null ? "" : tone(m.returnPct)}>{m.returnPct === null ? "—" : pct(m.returnPct)}</Field>
+        <Field label="Wins">{m.winRatePct === null ? "—" : `${m.winRatePct.toFixed(0)}%`}</Field>
+        <Field label="Strategy">{m.strategy ?? "—"}</Field>
+        <Field label="Candle">{m.candle ?? "—"}</Field>
+      </div>
+      <h2 className="mt-4 text-brand">Holds</h2>
+      {value?.holds.length ? (
+        <div className="overflow-x-auto tabular-nums">
+          <div className="min-w-[32rem]">
+            <Head cols={HOLDS} names={["coin", "amount", "paid", "now", "change"]} />
+            {value.holds.map((h, i) => {
+              const now = (prices?.[h.token] ?? 0) * h.amount;
+              return (
+                <div key={`${h.token}${i}`} className={HOLDS}>
+                  <span className="fade-x overflow-hidden whitespace-nowrap">{h.symbol}</span>
+                  <span>{num(h.amount, 4)}</span>
+                  <span>{usd(h.paidUsd)}</span>
+                  <span>{now ? usd(now) : "—"}</span>
+                  <span className={now ? tone(now - h.paidUsd) : ""}>{now && h.paidUsd ? pct((now / h.paidUsd - 1) * 100) : "—"}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <p className="text-muted-foreground">{value ? "no coins right now" : (error ?? "loading")}</p>
+      )}
+      <h2 className="mt-4 text-brand">Trades ({m.trades})</h2>
+      {value?.trades.length ? (
+        <div className="max-h-72 overflow-auto tabular-nums">
+          <div className="min-w-[40rem]">
+            <Head cols={`${TRADES} sticky top-0 bg-background`} names={["age", "side", "coin", "amount", "usd", "profit", "tx"]} />
+            {value.trades.map(t => (
+              <div key={t.hash} className={TRADES}>
+                <span className="text-muted-foreground">{when(t.ts)}</span>
+                <span className={t.side === "buy" ? "text-good" : "text-bad"}>{t.side.toUpperCase()}</span>
+                <span className="fade-x overflow-hidden whitespace-nowrap">{t.symbol}</span>
+                <span>{num(t.amount, 4)}</span>
+                <span>{usd(t.usd)}</span>
+                <span title="After fees and gas" className={t.profitUsd === null ? "text-muted-foreground" : tone(t.profitUsd)}>
+                  {t.profitUsd === null ? "—" : `${signed(t.profitUsd)} ${t.profitPct === null ? "" : pct(t.profitPct)}`}
+                </span>
+                <a href={`https://basescan.org/tx/${t.hash}`} target="_blank" rel="noreferrer" className="text-sky-400">
+                  basescan
+                </a>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <p className="text-muted-foreground">{value ? "no trades yet" : (error ?? "loading")}</p>
+      )}
+      {mine ? (
+        <>
+          <h2 className="mt-4 text-brand">
+            Decisions <span className="text-muted-foreground">only you see these</span>
+          </h2>
+          {decisions.length ? (
+            <ol className="max-h-48 overflow-auto">
+              {decisions.map(e => (
+                <li key={`${e.ms}${e.action}`} className="flex gap-3">
+                  <span className="w-10 shrink-0 text-muted-foreground">{when(e.ms)}</span>
+                  <span className={`w-12 shrink-0 ${e.action === "buy" ? "text-good" : e.action === "sell" ? "text-bad" : "text-muted-foreground"}`}>{(e.action ?? "").toUpperCase()}</span>
+                  <span className="min-w-0 break-words">{[e.blocked, e.symbol, e.reason].filter(Boolean).join(" · ")}</span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="text-muted-foreground">no decisions yet</p>
+          )}
+        </>
+      ) : null}
+    </Modal>
+  );
+};
