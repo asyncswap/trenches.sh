@@ -3,38 +3,24 @@ import { openLots, type LedgerTrade } from "./fills";
 import { poolCandles, usd, type Candle, type Pool } from "./market";
 import { Box, num, pct, tone, usePoll, useStored } from "./ui";
 
-const SIZES = ["1m", "5m", "15m", "1h", "4h", "1d", "7d", "all"] as const;
+const SIZES = ["1m", "5m", "15m", "1h", "4h", "1d", "all"] as const;
 type Size = (typeof SIZES)[number];
 const DAY = 86_400;
-const WEEK = 7 * DAY;
-const SECONDS: Record<Exclude<Size, "all">, number> = { "1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14_400, "1d": DAY, "7d": WEEK };
+const SECONDS: Record<Exclude<Size, "all">, number> = { "1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14_400, "1d": DAY };
 const STEPS = [60, 300, 900, 3600, 14_400, 43_200, DAY];
 const SHOWN = 150;
 const DAYS = 1000;
-const MONDAY = 4 * DAY;
+const WIDEST = 11;
 const W = 1000;
 const H = 100;
-
-export const weekly = (days: Candle[]): Candle[] => {
-  const weeks: Candle[] = [];
-  for (const d of days) {
-    const t = Math.floor((d.t - MONDAY) / WEEK) * WEEK + MONDAY;
-    const w = weeks.at(-1);
-    if (w?.t === t) weeks[weeks.length - 1] = { t, o: w.o, h: Math.max(w.h, d.h), l: Math.min(w.l, d.l), c: d.c, v: w.v + d.v };
-    else weeks.push({ ...d, t });
-  }
-  return weeks;
-};
 
 export const stepFor = (ageSeconds: number) => STEPS.find(s => ageSeconds / s < SHOWN) ?? DAY;
 
 const load = async (pool: Pool, size: Size): Promise<{ candles: Candle[]; seconds: number }> => {
   const all = size === "all";
   const seconds = all ? stepFor((Date.now() - Date.parse(pool.createdAt)) / 1000 || Infinity) : SECONDS[size];
-  if (seconds === WEEK) return { candles: weekly(await poolCandles(pool.address, "day", 1, DAYS)), seconds };
   if (seconds < DAY) return { candles: await (seconds < 3600 ? poolCandles(pool.address, "minute", seconds / 60, SHOWN) : poolCandles(pool.address, "hour", seconds / 3600, SHOWN)), seconds };
-  const days = await poolCandles(pool.address, "day", 1, all ? DAYS : SHOWN);
-  return days.length > 2 * SHOWN ? { candles: weekly(days), seconds: WEEK } : { candles: days, seconds };
+  return { candles: await poolCandles(pool.address, "day", 1, all ? DAYS : SHOWN), seconds };
 };
 
 const clock = (t: number, seconds: number) =>
@@ -72,14 +58,14 @@ const PriceChart = ({ pool, size, mine }: { pool: Pool; size: Size; mine: Ledger
   const high = Math.max(...candles.map(c => c.h));
   const pad = (high - low || high || 1) * 0.12;
   const [min, max] = [low - pad, high + pad];
-  const step = W / candles.length;
-  const body = Math.min(step * 0.7, W / 60);
+  const step = Math.min(W / candles.length, WIDEST);
+  const body = step * 0.7;
   const x = (i: number) => (i + 0.5) * step;
   const y = (v: number) => H - ((v - min) / (max - min)) * H;
   const last = candles.at(-1)!;
   const ticks = [0.1, 0.37, 0.63, 0.9].map(f => max - (max - min) * f).filter(v => Math.abs(y(v) - y(last.c)) > 5);
   const entryShown = entry !== undefined && entry > min && entry < max;
-  const times = [...new Set([0.16, 0.39, 0.61, 0.82].map(f => Math.floor(f * (candles.length - 1))))];
+  const times = [0.16, 0.39, 0.61, 0.82].map(f => Math.floor(f * (candles.length - 1))).reduce<number[]>((kept, i) => (kept.length && x(i) - x(kept.at(-1)!) < W * 0.2 ? kept : [...kept, i]), []);
   return (
     <>
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_auto] grid-rows-[minmax(14rem,1fr)_auto] gap-x-3 tabular-nums">
@@ -110,7 +96,8 @@ const PriceChart = ({ pool, size, mine }: { pool: Pool; size: Size; mine: Ledger
             );
           })}
         </div>
-        <div className="relative w-20 text-muted-foreground">
+        <div className="relative min-w-20 text-muted-foreground">
+          <span aria-hidden className="invisible whitespace-nowrap px-1">{[...ticks, last.c].map(v => num(v, 4)).reduce((a, b) => (b.length > a.length ? b : a))}</span>
           {ticks.map(v => (
             <span key={v} className="absolute left-0 -translate-y-1/2 whitespace-nowrap" style={{ top: `${y(v)}%` }}>
               {num(v, 4)}
@@ -122,7 +109,7 @@ const PriceChart = ({ pool, size, mine }: { pool: Pool; size: Size; mine: Ledger
         </div>
         <div className="relative h-6 overflow-hidden text-muted-foreground">
           {times.map((i, n) => (
-            <span key={i} className={`absolute -translate-x-1/2 whitespace-nowrap ${n === 1 || n === 2 ? "max-sm:hidden" : ""}`} style={{ left: `${(x(i) / W) * 100}%` }}>
+            <span key={i} className={`absolute -translate-x-1/2 whitespace-nowrap ${n && (n < times.length - 1 || x(i) - x(times[0]!) < W * 0.35) ? "max-sm:hidden" : ""}`} style={{ left: `clamp(2.25rem, ${(x(i) / W) * 100}%, 100% - 2.25rem)` }}>
               {clock(candles[i]!.t, seconds)}
             </span>
           ))}
