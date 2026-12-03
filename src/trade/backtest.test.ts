@@ -31,6 +31,23 @@ test("the crossover holds in a rise and is out in a fall", () => {
   expect(byName("SMA 50/100").signals(up).slice(0, 99).some(Boolean)).toBe(false);
 });
 
+test("a crossover waits for the long average to rise, then holds until the short one drops below", () => {
+  const fall = Array.from({ length: 120 }, (_, i) => 400 - 2 * i);
+  const bounce = Array.from({ length: 60 }, (_, i) => 162 + 3 * i);
+  const drop = Array.from({ length: 60 }, (_, i) => 339 - 4 * i);
+  const closes = [...fall, ...bounce, ...drop];
+  const [short, long] = [smaSeries(closes, 15), smaSeries(closes, 50)];
+  const s = byName("SMA 15/50").signals(closes);
+  const crossed = short.findIndex((v, i) => v > long[i]!);
+  const bought = s.indexOf(true);
+  expect(long[crossed]!).toBeLessThan(long[crossed - 10]!);
+  expect(bought).toBeGreaterThan(crossed);
+  expect(long[bought]!).toBeGreaterThan(long[bought - 10]!);
+  const sold = s.indexOf(false, bought);
+  expect(sold).toBe(short.findIndex((v, i) => i > bought && v <= long[i]!));
+  expect(s.slice(sold).some(Boolean)).toBe(false);
+});
+
 test("bollinger buys a drop under the band and sells a jump over it", () => {
   const flat = Array.from({ length: 30 }, (_, i) => 100 + (i % 2));
   const s = byName("Bollinger 20").signals([...flat, 90, 100, 100, 130]);

@@ -2,14 +2,16 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError, erc20Abi, formatEther, formatUnits, parseUnits, type Address } from "viem";
 import { z } from "zod";
-import { strategySignals } from "../src/trade/backtest";
+import { STRATEGIES, strategySignals } from "../src/trade/backtest";
 import { indicators } from "../src/trade/indicators";
 import { newPools, poolByAddress, poolCandles, poolTrades, searchPools, setMarketSource, trendingPools, type Pool } from "../src/trade/market";
 import { CANDLES } from "../src/trade/candles";
 import { AI_PICKS, chatPrompt, CHOICES, DEFAULT_PLAN } from "../src/trade/plan";
 import { proposalLink, REASON_LIMIT, validAmount } from "../src/trade/proposal";
+import { chartData, oneLine, textChart } from "./chart";
 import { callUniswap, gecko, secondCandles, type Env } from "./index";
 import { clientFor } from "./rpc";
+import { VIEW_HTML, VIEW_MIME, VIEW_URI } from "./view";
 
 export const MCP_VERSION = "0.1.0";
 const NATIVE = "0x0000000000000000000000000000000000000000";
@@ -22,9 +24,29 @@ const decimal = z.string().regex(/^[0-9]+(\.[0-9]+)?$/, "Decimal string such as 
 
 const text = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] });
 
+const withView = { ui: { resourceUri: VIEW_URI }, "ui/resourceUri": VIEW_URI };
+
+const sizeOf = (timeframe: string, aggregate: number) => `${aggregate}${timeframe[0]}`;
+
+const pairs = new Map<string, string>();
+
+const pairOf = (p: Pool) => {
+  const pair = `${p.base.symbol}/${p.quote.symbol}`;
+  pairs.set(p.address, pair);
+  if (pairs.size > 1000) pairs.delete(pairs.keys().next().value!);
+  return pair;
+};
+
+const pairAt = async (pool: string) => {
+  const known = pairs.get(pool);
+  if (known) return known;
+  const p = await poolByAddress(pool).catch(() => undefined);
+  return p ? pairOf(p) : "price";
+};
+
 const summary = (p: Pool) => ({
   pool: p.address,
-  pair: `${p.base.symbol}/${p.quote.symbol}`,
+  pair: pairOf(p),
   token: p.base.address,
   name: p.base.name,
   decimals: p.base.decimals,
@@ -116,8 +138,15 @@ export const buildServer = (env: Env, origin = "https://trenches.sh") => {
     { name: "trenches", version: MCP_VERSION },
     {
       instructions:
-        "trenches finds and trades new token pairs on Base through the Uniswap Trading API, with a 0.5% front-end fee. Use discover or find_pools to pick a pool, and get_pool, pool_trades and pool_candles to read it. To trade for a person in a chat, call propose_trade and show them the link: they approve it with their own wallet on trenches, and nothing trades until they do. get_wallet shows what they hold afterwards. Use quote_trade and prepare_trade only when you control a wallet yourself: trenches never signs or sends, so that wallet sends the approval first when one is returned, then calls prepare_trade again for the swap. Thin and new pools are risky: check liquidity and the trade tape before trading.",
+        "trenches finds and trades new token pairs on Base through the Uniswap Trading API, with a 0.5% front-end fee. Use discover or find_pools to pick a pool, and get_pool, pool_trades and pool_candles to read it. pool_candles also returns a text chart: when the chat does not draw charts, show it to the user in a code block when they ask for a chart or when you propose a trade. To trade for a person in a chat, call propose_trade and show them the link: they approve it with their own wallet on trenches, and nothing trades until they do. get_wallet shows what they hold afterwards. Use quote_trade and prepare_trade only when you control a wallet yourself: trenches never signs or sends, so that wallet sends the approval first when one is returned, then calls prepare_trade again for the swap. Thin and new pools are risky: check liquidity and the trade tape before trading.",
     },
+  );
+
+  server.registerResource(
+    "view",
+    VIEW_URI,
+    { title: "Chart and trade card", description: "Price chart with strategies, and the card for a proposed trade.", mimeType: VIEW_MIME },
+    () => ({ contents: [{ uri: VIEW_URI, mimeType: VIEW_MIME, text: VIEW_HTML, _meta: { ui: { prefersBorder: false } } }] }),
   );
 
   server.registerTool(
@@ -180,24 +209,32 @@ export const buildServer = (env: Env, origin = "https://trenches.sh") => {
     "pool_candles",
     {
       title: "Pool candles and indicators",
-      description: "USD candles for a pool with EMA 9 and 21, the trend between them, Bollinger bands (20, 2), where price sits in the band (0 lower, 1 upper), RSI 14 and the change over the window. Also signals from four strategies (SMA 15/50, SMA 50/100, EMA 50/100, Bollinger 20) over up to 300 candles (240 for seconds): in or out now, how many candles ago that changed, and the backtest return after a 0.5% fee each way, next to buy and hold. Timeframe second takes an aggregate of 5, 15 or 30, is read from swaps on Base and only has closed candles; it needs a pool against ETH or USDC. Signals are missing when the pool has under 120 candles.",
+      description: "USD candles for a pool with EMA 9 and 21, the trend between them, Bollinger bands (20, 2), where price sits in the band (0 lower, 1 upper), RSI 14 and the change over the window. Also signals from four strategies (SMA 15/50, SMA 50/100, EMA 50/100, Bollinger 20) over up to 300 candles (240 for seconds): in or out now, how many candles ago that changed, and the backtest return after a 0.5% fee each way, next to buy and hold. Timeframe second takes an aggregate of 5, 15 or 30, is read from swaps on Base and only has closed candles; it needs a pool against ETH or USDC. The SMA and EMA strategies buy when the short average is above the long one and the long one is higher than 10 candles ago, and sell when the short one drops below. Signals are missing when the pool has under 120 candles. The chart shows the price with the test buys and sells of one strategy.",
       inputSchema: {
         pool: poolId,
         timeframe: z.enum(["second", "minute", "hour", "day"]).default("minute"),
         aggregate: z.number().int().refine(n => [1, 4, 5, 12, 15, 30].includes(n), "1, 4, 5, 12, 15 or 30").default(5),
         limit: z.number().int().min(30).max(300).default(100),
+        strategy: z.enum(STRATEGIES.map(s => s.name) as [string, ...string[]]).optional().describe("Strategy to draw on the chart. The one with the best test return when left out"),
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
+      _meta: withView,
     },
-    async ({ pool, timeframe, aggregate, limit }) => {
+    async ({ pool, timeframe, aggregate, limit, strategy }) => {
       if (timeframe === "second" && ![5, 15, 30].includes(aggregate)) throw new Error("use 5, 15 or 30 seconds");
       if (timeframe !== "second" && aggregate === 30) throw new Error("30 is only for seconds");
       const seconds = timeframe === "second" ? await secondCandles(env, pool.toLowerCase(), aggregate) : undefined;
       const history = seconds?.candles ?? (await poolCandles(pool.toLowerCase(), timeframe === "second" ? "minute" : timeframe, aggregate, 300));
       const candles = history.slice(-limit);
-      return text({
+      const chart = chartData({ pool: pool.toLowerCase(), pair: await pairAt(pool.toLowerCase()), size: sizeOf(timeframe, aggregate), link: `${origin}/trade?pool=${pool.toLowerCase()}` }, history);
+      const drawn = textChart(chart, strategy);
+      const read = text({
         ...(seconds?.behindSeconds ? { note: `Base was busy, so these candles come from CoinGecko and end about ${seconds.behindSeconds} seconds ago. Treat fast signals with care.` } : {}),
         indicators: indicators(candles), signals: strategySignals(history.map(c => c.c)), candles: candles.slice(-30) });
+      return {
+        content: [...read.content, ...(drawn ? [{ type: "text" as const, text: drawn }] : [])],
+        _meta: { "trenches/chart": chart, ...(strategy ? { "trenches/strategy": strategy } : {}) },
+      };
     },
   );
 
@@ -227,18 +264,33 @@ export const buildServer = (env: Env, origin = "https://trenches.sh") => {
         candle: z.enum(CANDLES).optional().describe("Candle size the decision used"),
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
+      _meta: withView,
     },
     async ({ pool, side, amount, reason, strategy, candle }) => {
       if (!validAmount(side, amount)) throw new Error(side === "buy" ? "amount must be more than 0 ETH" : "amount must be a whole percent from 1 to 100");
       const p = await poolByAddress(pool.toLowerCase());
       if (!p) throw new Error("No Uniswap pool on Base at that address");
-      return text({
+      const at = Date.now();
+      const link = proposalLink(origin, { pool: p.address, side, amount, reason, strategy, candle, at });
+      const thin = p.liquidity < THIN_POOL;
+      const symbol = oneLine(p.base.symbol);
+      const card = {
+        side,
+        title: side === "buy" ? `Buy ${symbol} with ${amount} ETH` : `Sell ${amount}% of your ${symbol}`,
+        reason,
+        link,
+        at,
+        facts: [["price", p.priceUsd], ["liquidity", p.liquidity], ["market cap", p.marketCap], ["token", p.base.address], ...(strategy ? [["strategy", `${strategy}${candle ? ` on ${candle} candles` : ""}`]] : [])],
+        ...(thin ? { warning: "This pool has little liquidity. It may be hard to sell." } : {}),
+      };
+      const answer = text({
         trade: side === "buy" ? `Buy ${p.base.symbol} with ${amount} ETH` : `Sell ${amount}% of their ${p.base.symbol}`,
-        link: proposalLink(origin, { pool: p.address, side, amount, reason, strategy, candle, at: Date.now() }),
+        link,
         next: "Show the user this link. Nothing trades until they approve it there.",
         pool: summary(p),
-        ...(p.liquidity < THIN_POOL ? { warning: "This pool has little liquidity. Tell the user it may be hard to sell." } : {}),
+        ...(thin ? { warning: "This pool has little liquidity. Tell the user it may be hard to sell." } : {}),
       });
+      return { ...answer, _meta: { "trenches/trade": card } };
     },
   );
 

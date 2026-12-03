@@ -4,6 +4,7 @@ export type Result = { inNow: boolean; entries: number[]; exits: number[]; wins:
 
 export const FEE = 0.005;
 export const WARMUP = 100;
+export const RISE = 10;
 export const MIN_CANDLES = WARMUP + 20;
 
 export const smaSeries = (xs: number[], n: number) => {
@@ -23,7 +24,8 @@ export const emaSeries = (xs: number[], n: number) => {
 
 const cross = (average: typeof smaSeries, short: number, long: number) => (closes: number[]) => {
   const slow = average(closes, long);
-  return average(closes, short).map((v, i) => v > slow[i]!);
+  let held = false;
+  return average(closes, short).map((v, i) => (held = v > slow[i]! && (held || slow[i]! > slow[i - RISE]!)));
 };
 
 const averages = (label: string, average: typeof smaSeries, short: number, long: number) => (closes: number[]) =>
@@ -52,9 +54,9 @@ const bands = (n: number, width: number) => (closes: number[]) => {
 };
 
 export const STRATEGIES: Strategy[] = [
-  { name: "SMA 15/50", rule: "Hold while the 15 candle average is above the 50 candle average.", signals: cross(smaSeries, 15, 50), lines: averages("SMA", smaSeries, 15, 50) },
-  { name: "SMA 50/100", rule: "Hold while the 50 candle average is above the 100 candle average.", signals: cross(smaSeries, 50, 100), lines: averages("SMA", smaSeries, 50, 100) },
-  { name: "EMA 50/100", rule: "The 50/100 crossover, with more weight on recent candles.", signals: cross(emaSeries, 50, 100), lines: averages("EMA", emaSeries, 50, 100) },
+  { name: "SMA 15/50", rule: "Buy when the 15 candle average is above the 50 and the 50 is rising. Sell when the 15 drops below.", signals: cross(smaSeries, 15, 50), lines: averages("SMA", smaSeries, 15, 50) },
+  { name: "SMA 50/100", rule: "Buy when the 50 candle average is above the 100 and the 100 is rising. Sell when the 50 drops below.", signals: cross(smaSeries, 50, 100), lines: averages("SMA", smaSeries, 50, 100) },
+  { name: "EMA 50/100", rule: "The same rule as SMA 50/100, with more weight on recent candles.", signals: cross(emaSeries, 50, 100), lines: averages("EMA", emaSeries, 50, 100) },
   { name: "Bollinger 20", rule: "Buy below the lower band, sell above the upper band.", signals: bands(20, 2), lines: bandLines(20, 2) },
 ];
 
