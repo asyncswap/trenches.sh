@@ -584,6 +584,14 @@ const MarketsBox = ({
         <span className="text-brand">find</span>
         <input
           id="trenches-find"
+          type="search"
+          name="pool-search"
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          data-1p-ignore
+          data-lpignore="true"
           value={query}
           onChange={e => onQuery(e.target.value)}
           placeholder="token, symbol or address"
