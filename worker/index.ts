@@ -110,6 +110,7 @@ export default {
     if (url.pathname.startsWith("/api/uniswap/")) return uniswap(request, env, url.pathname.slice("/api/uniswap".length));
     if (url.pathname === "/api/candles") return candles(request, env);
     if (url.pathname === "/mcp") return handleMcp(request, env);
+    if (url.pathname.startsWith("/mcp/")) return handleMcp(request, env, url.pathname.slice("/mcp/".length));
     if (url.pathname === "/api/me" || url.pathname.startsWith("/api/me/")) return handleMe(request, env, url.pathname.slice("/api/me".length));
     if (url.pathname === "/api/board") return handleBoard(env);
     if (url.pathname === "/api/users") return handleUsers(env);

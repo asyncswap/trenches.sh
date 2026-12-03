@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { backtest, FEE, HOLD, MIN_CANDLES, STRATEGIES, WARMUP, type Line } from "./backtest";
 import { CANDLES, candleSeconds, type CandleSize } from "./candles";
 import { fastCandles } from "../../worker/fast";
+import type { LedgerTrade } from "./fills";
 import { poolCandles, type Candle } from "./market";
+import { candleAt } from "./PriceChart";
 import { Box, Field, pct, tone, usePoll } from "./ui";
 
 const WETH = "0x4200000000000000000000000000000000000006";
@@ -11,7 +13,7 @@ const COLORS = ["var(--brand)", "var(--color-sky-400)"];
 const W = 1000;
 const H = 100;
 
-const Chart = ({ coin, closes, lines, entries, exits }: { coin: string; closes: number[]; lines: Line[]; entries: number[]; exits: number[] }) => {
+const Chart = ({ coin, closes, lines, entries, exits, mine }: { coin: string; closes: number[]; lines: Line[]; entries: number[]; exits: number[]; mine: { i: number; hash: string; buy: boolean }[] }) => {
   const shown = closes.slice(WARMUP);
   const all = [...shown, ...lines.flatMap(l => l.values.slice(WARMUP))].filter(Number.isFinite);
   const [min, max] = [Math.min(...all), Math.max(...all)];
@@ -39,6 +41,16 @@ const Chart = ({ coin, closes, lines, entries, exits }: { coin: string; closes: 
         </svg>
         {entries.map(i => mark(i, true))}
         {exits.map(i => mark(i, false))}
+        {mine.map(m => (
+          <span
+            key={m.hash}
+            title={`you ${m.buy ? "bought" : "sold"} here`}
+            className={`absolute flex size-4 -translate-x-1/2 -translate-y-1/2 items-center justify-center text-[11px] leading-none font-bold text-background ${m.buy ? "bg-good" : "bg-bad"}`}
+            style={{ left: `${(x(m.i - WARMUP) / W) * 100}%`, top: `${y(closes[m.i]!)}%` }}
+          >
+            {m.buy ? "B" : "S"}
+          </span>
+        ))}
       </div>
       <div className="flex flex-wrap gap-x-4 text-muted-foreground">
         <span>{coin}</span>
@@ -49,6 +61,7 @@ const Chart = ({ coin, closes, lines, entries, exits }: { coin: string; closes: 
         ))}
         <span className="text-good">▲ test buy</span>
         <span className="text-bad">▼ test sell</span>
+        {mine.length ? <span><span className="bg-good px-1 font-bold text-background">B</span> <span className="bg-bad px-1 font-bold text-background">S</span> your trades</span> : null}
       </div>
     </div>
   );
@@ -80,7 +93,7 @@ export const CandlePicker = ({ value, onPick }: { value: CandleSize; onPick: (c:
   </span>
 );
 
-export const StrategyBox = ({ coin, initial, candle: given, picker = true, names, empty }: { coin?: Coin; initial?: string; candle?: CandleSize; picker?: boolean; names?: string[]; empty?: ReactNode }) => {
+export const StrategyBox = ({ coin, initial, candle: given, picker = true, names, empty, mine = [] }: { coin?: Coin; mine?: LedgerTrade[]; initial?: string; candle?: CandleSize; picker?: boolean; names?: string[]; empty?: ReactNode }) => {
   const shown = names ? STRATEGIES.filter(s => names.includes(s.name)) : STRATEGIES;
   const [pickedName, setPicked] = useState(initial);
   const [own, setOwn] = useState<CandleSize>(given ?? "15m");
@@ -93,6 +106,10 @@ export const StrategyBox = ({ coin, initial, candle: given, picker = true, names
   const closes = candles.value?.map(c => c.c);
   const tests = useMemo(() => (closes && closes.length >= MIN_CANDLES ? [...STRATEGIES, HOLD].map(s => backtest(s, closes)) : undefined), [candles.value]);
   const strategy = STRATEGIES[picked]!;
+  const marks = mine.flatMap(t => {
+    const i = candles.value && candleAt(candles.value.map(c => c.t), seconds, t.ts);
+    return i === undefined || i < WARMUP ? [] : [{ i, hash: t.hash, buy: t.side === "buy" }];
+  });
   const result = tests?.[picked];
   const hold = tests?.[STRATEGIES.length];
   const symbol = coin?.symbol ?? "ETH";
@@ -136,7 +153,7 @@ export const StrategyBox = ({ coin, initial, candle: given, picker = true, names
               {symbol} over {span((closes.length - WARMUP) * seconds)}, {FEE * 100}% fee each way, price impact not counted
             </p>
           </div>
-          <Chart coin={symbol} closes={closes} lines={strategy.lines(closes)} entries={result.entries} exits={result.exits} />
+          <Chart coin={symbol} closes={closes} lines={strategy.lines(closes)} entries={result.entries} exits={result.exits} mine={marks} />
         </div>
       ) : (
         <p className={candles.error ? "text-bad" : "text-muted-foreground italic"}>

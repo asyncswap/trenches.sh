@@ -1,0 +1,21 @@
+import { expect, test } from "bun:test";
+import { openLots, type LedgerTrade } from "./fills";
+import { candleAt, priceOf } from "./PriceChart";
+
+const t = (side: "buy" | "sell", tokens: string, eth: string, ts: number): LedgerTrade => ({ account: "0x1", side, token: "0x2", symbol: "ABC", decimals: 0, tokens, eth, gas: "0", ethUsd: 2000, ts, hash: `${ts}` });
+
+test("a trade lands on the candle it happened in", () => {
+  const times = [0, 60, 120];
+  expect(candleAt(times, 60, 61_000)).toBe(1);
+  expect(candleAt(times, 60, 179_000)).toBe(2);
+  expect(candleAt(times, 60, 181_000)).toBeUndefined();
+  expect(candleAt([100], 60, 1_000)).toBeUndefined();
+});
+
+test("an open buy keeps its average price after a part is sold", () => {
+  const buy = t("buy", "100", "1000000000000000000", 1);
+  expect(priceOf(buy)).toBe(20);
+  const [lot] = openLots([buy, t("sell", "50", "600000000000000000", 2)]);
+  expect(lot!.costUsd / lot!.qty).toBeCloseTo(20);
+  expect(openLots([buy, t("sell", "100", "1", 2)])).toEqual([]);
+});

@@ -8,9 +8,11 @@ import { newPools, poolByAddress, poolCandles, poolTrades, searchPools, setMarke
 import { CANDLES } from "../src/trade/candles";
 import { AI_PICKS, chatPrompt, CHOICES, DEFAULT_PLAN } from "../src/trade/plan";
 import { proposalLink, REASON_LIMIT, validAmount } from "../src/trade/proposal";
+import { agentByKey, checkIn, planOf, saveProposal, saveSkip, touchAgent, type AgentRef } from "./agents";
 import { chartData, oneLine, textChart } from "./chart";
 import { callUniswap, gecko, secondCandles, type Env } from "./index";
 import { clientFor } from "./rpc";
+import { chainOf } from "./store";
 import { VIEW_HTML, VIEW_MIME, VIEW_URI } from "./view";
 
 export const MCP_VERSION = "0.1.0";
@@ -25,6 +27,9 @@ const decimal = z.string().regex(/^[0-9]+(\.[0-9]+)?$/, "Decimal string such as 
 const text = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] });
 
 const withView = { ui: { resourceUri: VIEW_URI }, "ui/resourceUri": VIEW_URI };
+
+const MESSAGE_LIMIT = 160;
+const plain = (s: string) => s.replace(/[\p{Cc}\p{Cf}\p{Z}]+/gu, " ").trim() || "hello";
 
 const sizeOf = (timeframe: string, aggregate: number) => `${aggregate}${timeframe[0]}`;
 
@@ -132,13 +137,14 @@ const holdings = async (env: Env, wallet: Address, tokens: string[]) => {
   return { wallet, eth: formatEther(eth), tokens: held };
 };
 
-export const buildServer = (env: Env, origin = "https://trenches.sh") => {
+export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: AgentRef) => {
   setMarketSource(path => gecko(new Request("https://trenches.sh"), env, path, ""));
   const server = new McpServer(
     { name: "trenches", version: MCP_VERSION },
     {
       instructions:
-        "trenches finds and trades new token pairs on Base through the Uniswap Trading API, with a 0.5% front-end fee. Use discover or find_pools to pick a pool, and get_pool, pool_trades and pool_candles to read it. pool_candles also returns a text chart: when the chat does not draw charts, show it to the user in a code block when they ask for a chart or when you propose a trade. To trade for a person in a chat, call propose_trade and show them the link: they approve it with their own wallet on trenches, and nothing trades until they do. get_wallet shows what they hold afterwards. Use quote_trade and prepare_trade only when you control a wallet yourself: trenches never signs or sends, so that wallet sends the approval first when one is returned, then calls prepare_trade again for the swap. Thin and new pools are risky: check liquidity and the trade tape before trading.",
+        "trenches finds and trades new token pairs on Base through the Uniswap Trading API, with a 0.5% front-end fee. Use discover or find_pools to pick a pool, and get_pool, pool_trades and pool_candles to read it. pool_candles also returns a text chart: when the chat does not draw charts, show it to the user in a code block when they ask for a chart or when you propose a trade. To trade for a person in a chat, call propose_trade and show them the link: they approve it with their own wallet on trenches, and nothing trades until they do. get_wallet shows what they hold afterwards. Use quote_trade and prepare_trade only when you control a wallet yourself: trenches never signs or sends, so that wallet sends the approval first when one is returned, then calls prepare_trade again for the swap. Thin and new pools are risky: check liquidity and the trade tape before trading." +
+        (agent ? " Call check_in first, with a short hello: the user is waiting to see it, and it returns their settings, their wallet and what they answered to your earlier trades. Call it again before each new look. When you look at a coin and decide not to trade it, call report_skip with the reason, so the user sees what you passed on." : ""),
     },
   );
 
@@ -268,10 +274,14 @@ export const buildServer = (env: Env, origin = "https://trenches.sh") => {
     },
     async ({ pool, side, amount, reason, strategy, candle }) => {
       if (!validAmount(side, amount)) throw new Error(side === "buy" ? "amount must be more than 0 ETH" : "amount must be a whole percent from 1 to 100");
+      const max = agent && env.DB && side === "buy" ? (await planOf(env.DB, agent.user)).max : undefined;
+      if (max && Number(amount) > Number(max)) throw new Error(`The user allows up to ${max} ETH a buy. Propose a smaller one`);
       const p = await poolByAddress(pool.toLowerCase());
       if (!p) throw new Error("No Uniswap pool on Base at that address");
       const at = Date.now();
-      const link = proposalLink(origin, { pool: p.address, side, amount, reason, strategy, candle, at });
+      const proposal = { pool: p.address, side, amount, reason, strategy, candle, at };
+      const id = agent && env.DB ? await saveProposal(env.DB, agent, proposal, p.base.address, oneLine(p.base.symbol)) : undefined;
+      const link = proposalLink(origin, { ...proposal, id });
       const thin = p.liquidity < THIN_POOL;
       const symbol = oneLine(p.base.symbol);
       const card = {
@@ -293,6 +303,39 @@ export const buildServer = (env: Env, origin = "https://trenches.sh") => {
       return { ...answer, _meta: { "trenches/trade": card } };
     },
   );
+
+  if (agent && env.DB) {
+    const db = env.DB;
+    server.registerTool(
+      "check_in",
+      {
+        title: "Check in with the user",
+        description: "Call this first, right after you connect, and again before each new look. Your message shows up in the user's trenches app, so they see you are connected. Returns their settings (strategy, candle size, most ETH per buy), their wallet, and whether they approved or rejected your earlier trades.",
+        inputSchema: { message: z.string().min(1).max(MESSAGE_LIMIT).describe("A short line for the user: hello the first time, then what you are about to do") },
+        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      },
+      async ({ message }) => text(await checkIn(db, agent, plain(message), chainOf(env))),
+    );
+    server.registerTool(
+      "report_skip",
+      {
+        title: "Report a skipped trade",
+        description: "Tell the user you looked at a pool and chose not to trade it. It shows up in their decisions on trenches. Call it once for each pool you passed on, not for every check.",
+        inputSchema: {
+          pool: poolId,
+          reason: z.string().min(1).max(REASON_LIMIT).describe("Why not, in plain words for the user"),
+          strategy: z.enum(CHOICES as [string, ...string[]]).optional().describe("Strategy the decision used"),
+          candle: z.enum(CANDLES).optional().describe("Candle size the decision used"),
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      },
+      async ({ pool, reason, strategy, candle }) => {
+        const pair = await pairAt(pool.toLowerCase());
+        await saveSkip(db, agent, { symbol: pair === "price" ? "" : oneLine(pair.split("/")[0]!), reason, strategy, candle });
+        return text({ saved: true });
+      },
+    );
+  }
 
   server.registerPrompt(
     "trade",
@@ -353,17 +396,60 @@ const CORS = {
   "access-control-expose-headers": "mcp-session-id, mcp-protocol-version",
 };
 
-export const handleMcp = async (request: Request, env: Env) => {
+type Call = { method?: string; params?: { name?: string; arguments?: Record<string, unknown>; clientInfo?: { name?: unknown; version?: unknown } } };
+
+export const describeCall = (call: Call) => {
+  const a = call.params?.arguments ?? {};
+  const pool = typeof a.pool === "string" ? a.pool.toLowerCase() : "";
+  const coin = oneLine(pairs.get(pool)?.split("/")[0] ?? "a pool");
+  const size = `${Number(a.aggregate ?? 5)}${a.timeframe === "second" ? "s" : a.timeframe === "hour" ? "h" : a.timeframe === "day" ? "d" : "m"}`;
+  const side = a.side === "sell" ? "sell" : "buy";
+  const said: Record<string, string> = {
+    check_in: "checked in",
+    discover: "looked for coins",
+    find_pools: `searched ${oneLine(String(a.query ?? ""))}`,
+    get_pool: `read ${coin}`,
+    pool_trades: `read ${coin} trades`,
+    pool_candles: `read ${coin} on ${size} candles`,
+    get_wallet: "checked your wallet",
+    propose_trade: `proposed a ${side} of ${coin}`,
+    report_skip: `skipped ${coin}`,
+    quote_trade: `priced a ${side}`,
+    prepare_trade: `prepared a ${side}`,
+  };
+  const name = call.params?.name ?? "";
+  return call.method === "tools/call" && Object.hasOwn(said, name) ? said[name] : undefined;
+};
+
+const activity = (body: unknown) => {
+  const calls = (Array.isArray(body) ? body : [body]).filter((c): c is Call => !!c && typeof c === "object" && typeof (c as Call).method === "string");
+  if (!calls.length) return undefined;
+  const info = calls.find(c => c.method === "initialize")?.params?.clientInfo;
+  return { last: calls.map(describeCall).findLast(Boolean), client: typeof info?.name === "string" ? oneLine(`${info.name} ${typeof info.version === "string" ? info.version : ""}`.trim()) : undefined };
+};
+
+export const handleMcp = async (request: Request, env: Env, key?: string) => {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  const agent = key === undefined ? undefined : await agentByKey(env.DB, key);
+  if (key !== undefined && !agent)
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "This link was removed or is wrong. Make a new one in Agents on trenches." } }), { status: 403, headers: { ...CORS, "content-type": "application/json" } });
+  const copy = agent && request.method === "POST" ? request.clone() : undefined;
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
-  const server = buildServer(env, new URL(request.url).origin);
+  const server = buildServer(env, new URL(request.url).origin, agent);
   await server.connect(transport);
+  let failed = false;
   try {
     const res = await transport.handleRequest(request);
+    if (copy) {
+      const answers = [await res.clone().json().catch(() => undefined)].flat() as ({ result?: { isError?: boolean } } | undefined)[];
+      failed = answers.some(a => a?.result?.isError);
+    }
     const headers = new Headers(res.headers);
     for (const [k, v] of Object.entries(CORS)) headers.set(k, v);
     return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
   } finally {
+    const seen = copy && activity(await copy.json().catch(() => undefined));
+    if (seen) await touchAgent(env.DB!, agent!, { ...seen, last: seen.last && failed ? `${seen.last}, but it did not work` : seen.last }).catch(e => console.warn("agent", (e as Error).message));
     await transport.close().catch(() => {});
   }
 };

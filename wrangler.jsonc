@@ -15,7 +15,7 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/mcp"],
+    "run_worker_first": ["/api/*", "/mcp", "/mcp/*"],
     // Each legal URL is a real file, so a miss is a genuine miss.
     "not_found_handling": "none"
   },

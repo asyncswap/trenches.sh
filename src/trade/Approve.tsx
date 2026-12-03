@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { parseEther, type Address } from "viem";
 import { recordAnswer, recordResult, useChatPlan } from "./chat";
+import { agentOf, answerPending } from "./connections";
 import { ethPriceUsd } from "./ethPrice";
 import { ago, usd, type Pool } from "./market";
 import { OLD_AFTER, readProposal, type Proposal } from "./proposal";
@@ -36,7 +37,11 @@ export const useProposal = () => {
     sessionStorage.removeItem(KEPT);
     setProposal(undefined);
   };
-  return [proposal, clear] as const;
+  const start = (link: string) => {
+    sessionStorage.setItem(KEPT, link);
+    setProposal(readProposal(link));
+  };
+  return [proposal, clear, start] as const;
 };
 
 type Result = { hash: string; eth: number } | { error: string } | void;
@@ -72,11 +77,13 @@ export const ProposalModal = ({
   const approve = () => {
     if (!pool) return;
     onClose();
-    recordAnswer(p, symbol, true);
+    recordAnswer(p, symbol, true, agentOf(p.id));
+    answerPending(p.id, "approved");
     onApprove(pool, amount).then(r => r && recordResult(p, symbol, r));
   };
   const reject = () => {
-    recordAnswer(p, symbol, false);
+    recordAnswer(p, symbol, false, agentOf(p.id));
+    answerPending(p.id, "rejected");
     onClose();
   };
 

@@ -28,6 +28,7 @@ export type Entry = {
   costEth?: number;
   ethUsd?: number;
   hash?: string;
+  agent?: string;
 };
 
 export type TopicMessage = {

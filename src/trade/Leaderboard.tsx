@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { agentFills, agentStats, rank, topicReader, type Entry, type TopicMessage, type HouseAgent, type Owner, type Stats, type Status } from "./board";
+import type { BoardMember } from "../../worker/store";
+import { isActive } from "./connections";
 import { isCandle } from "./candles";
 import { Calendar, money, MONTHS, toneOf } from "./Calendar";
 import house from "./house-agents.json";
 import { inMonth, summarise } from "./ledger";
 import { ago } from "./market";
+import { ProveWallet } from "./ProveWallet";
 import { StrategyBox } from "./Strategies";
 import { Avatar, Box, Field, Key, num, pct, tone, useKeys } from "./ui";
 import { FORK, useWallet } from "./wallet";
@@ -92,30 +95,31 @@ const User = ({ owner, fallback = "you" }: { owner?: Owner; fallback?: string })
     <span className="text-muted-foreground">—</span>
   );
 
-const BOARD_COLS = "grid grid-cols-[1.5rem_8rem_4rem_minmax(5.5rem,1fr)_7rem_3.5rem_4rem_3.75rem_4rem_4.5rem_2.5rem_3.5rem_2.5rem_5rem] items-center gap-2";
+const BOARD_COLS = "grid grid-cols-[1.5rem_8rem_6rem_4rem_3.5rem_2.5rem_6rem_6rem_7rem_3.5rem_minmax(5.5rem,1fr)_3.75rem_4rem_4.5rem_2.5rem] items-center gap-2";
 
 const BoardHead = ({ cols }: { cols: string }) => (
   <div className={`${cols} sticky top-0 z-10 bg-background text-sky-400 head-fade`}>
     <span>#</span>
     <span>user</span>
     <span>agent</span>
-    <span>model</span>
+    <span>return</span>
+    <span>trades</span>
+    <span>wins</span>
+    <span>holds</span>
+    <span>status</span>
     <span>strategy</span>
     <span>candle</span>
-    <span>return</span>
+    <span>model</span>
     <span title="Annualized from hourly returns, shown after 24 hours">sharpe</span>
     <span title="Annualized from hourly returns, shown after 24 hours">sortino</span>
     <span>drawdown</span>
-    <span>wins</span>
-    <span>trades</span>
     <span>age</span>
-    <span>status</span>
   </div>
 );
 
-type Member = { handle: string | null; image: string | null; wallet: string | null; joined: number; trades: number };
+type Member = BoardMember;
 
-const Members = () => {
+const useMembers = () => {
   const [list, setList] = useState<Member[]>();
   useEffect(() => {
     let live = true;
@@ -123,80 +127,97 @@ const Members = () => {
       fetch("/api/users")
         .then(r => (r.ok ? r.json() : []))
         .then(v => live && setList(Array.isArray(v) ? v : []))
-        .catch(() => live && setList([]));
+        .catch(() => live && setList(l => l ?? []));
     load();
-    const id = setInterval(load, 30_000);
+    const id = setInterval(load, 15_000);
     return () => {
       live = false;
       clearInterval(id);
     };
   }, []);
-  const cols = BOARD_COLS;
-  if (!list?.length)
-    return <p className="pt-4 text-center text-muted-foreground italic">{list ? "No one here yet. Log in and you are the first." : "loading"}</p>;
-  return (
-    <div className="min-w-[1050px] tabular-nums">
-      <BoardHead cols={cols} />
-      {list.map(m => (
-        <div key={`${m.handle}${m.wallet}${m.joined}`} className={`${cols} text-muted-foreground`}>
-          <span>—</span>
-          <span className="text-foreground" title={m.wallet ?? undefined}>
-            <User owner={{ handle: m.handle ?? undefined, image: m.image ?? undefined }} fallback={m.wallet ?? "anon"} />
-          </span>
-          <span>—</span>
-          <span>—</span>
-          <span>—</span>
-          <span>—</span>
-          <span>—</span>
-          <span>—</span>
-          <span>—</span>
-          <span>—</span>
-          <span>—</span>
-          <span className="text-foreground">{m.trades}</span>
-          <span>{since(m.joined)}</span>
-          <span>—</span>
-        </div>
-      ))}
-    </div>
-  );
+  return list;
 };
+
+const Holds = ({ symbols }: { symbols: string[] }) => (
+  <span title={symbols.join(", ")} className={`min-w-0 overflow-hidden whitespace-nowrap ${symbols.length ? "fade-x text-foreground" : "text-muted-foreground"}`}>
+    {symbols.join(", ") || "—"}
+  </span>
+);
+
+const MemberRow = ({ m, place }: { m: Member; place?: number }) => (
+  <div className={`${BOARD_COLS} text-muted-foreground`}>
+    <span>{place ?? "—"}</span>
+    <span className="text-foreground" title={m.wallet ?? undefined}>
+      <User owner={{ handle: m.handle ?? undefined, image: m.image ?? undefined }} fallback={m.wallet ?? "anon"} />
+    </span>
+    <span className={`whitespace-nowrap ${m.agent ? "text-foreground" : ""}`}>{m.agent ?? "—"}</span>
+    <span title="Profit on closed trades, after fees and gas, against what they cost" className={m.returnPct === null ? "" : tone(m.returnPct)}>{m.returnPct === null ? "—" : pct(m.returnPct)}</span>
+    <span className="text-foreground">{m.trades}</span>
+    <span>{m.winRatePct === null ? "—" : `${m.winRatePct.toFixed(0)}%`}</span>
+    <Holds symbols={m.holds} />
+    {m.seen ? (
+      <span title={`Last used trenches ${since(m.seen)} ago`} className={`whitespace-nowrap ${isActive(m) ? "text-good" : ""}`}>
+        {isActive(m) ? "active" : "quiet"} {since(m.seen)}
+      </span>
+    ) : (
+      <span>—</span>
+    )}
+    <span className="whitespace-nowrap">{m.strategy ?? "—"}</span>
+    <span>{m.candle ?? "—"}</span>
+    <span>—</span>
+    <span>—</span>
+    <span>—</span>
+    <span>—</span>
+    <span>{since(m.joined)}</span>
+  </div>
+);
 
 export const BoardBox = ({ board, cursor, onOpen }: { board: Board; cursor: number; onOpen: (id: string) => void }) => {
   const cols = BOARD_COLS;
   const ownerOf = useOwner();
+  const members = useMembers();
+  const { account: wallet } = useWallet();
   const failed = board.rows.find(r => r.error);
+  const empty = !board.rows.length && !members?.length;
+  const returns = [...board.rows.map(a => a.stats.returnPct), ...(members ?? []).map(m => m.returnPct)].filter(v => v !== undefined && v !== null);
+  const place = (v?: number | null) => (v === undefined || v === null ? undefined : 1 + returns.filter(x => x > v).length);
   return (
-    <Box title={`Leaderboard (${board.rows.length}) return on budget`} className="flex min-h-0 flex-1 flex-col">
+    <Box title="Leaderboard" className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-auto">
-        {board.rows.length === 0 ? (
-          <Members />
+        {empty ? (
+          <p className="pt-4 text-center text-muted-foreground italic">{members ? "No one here yet. Log in and you are the first." : "loading"}</p>
         ) : (
-          <div className="min-w-[1050px] tabular-nums">
+          <div className="min-w-[1230px] tabular-nums">
             <BoardHead cols={cols} />
             {board.rows.map((a, i) => (
               <div key={a.id} onClick={() => onOpen(a.id)} className={`${cols} cursor-pointer ${i === cursor ? "bg-brand/15" : "hover:bg-muted/50"}`}>
-                <span className={i === cursor ? "text-brand" : "text-muted-foreground"}>{a.stats.returnPct === undefined ? "—" : i + 1}</span>
+                <span className={i === cursor ? "text-brand" : "text-muted-foreground"}>{place(a.stats.returnPct) ?? "—"}</span>
                 <User owner={ownerOf(a)} />
                 <span className="text-foreground">{a.name}</span>
-                <span className="fade-x overflow-hidden whitespace-nowrap text-muted-foreground">{a.model}</span>
+                <Return agent={a} net={board.network} />
+                <span>{a.stats.trades}</span>
+                <span>{a.stats.winRatePct === undefined ? "—" : `${a.stats.winRatePct.toFixed(0)}%`}</span>
+                <Holds symbols={a.entries.findLast(e => e.kind === "mark")?.positions?.map(p => p.symbol) ?? []} />
+                <span className={`whitespace-nowrap ${a.loaded ? statusColor[a.stats.status] : "text-muted-foreground"}`}>{statusText(a)}</span>
                 <span className="whitespace-nowrap">{a.stats.strategy ?? "—"}</span>
                 <span>{a.stats.candle ?? "—"}</span>
-                <Return agent={a} net={board.network} />
+                <span className="fade-x overflow-hidden whitespace-nowrap text-muted-foreground">{a.model}</span>
                 <span>{fixed(a.stats.sharpe)}</span>
                 <span>{fixed(a.stats.sortino)}</span>
                 <span>{a.stats.maxDrawdownPct === undefined ? "—" : `${a.stats.maxDrawdownPct.toFixed(1)}%`}</span>
-                <span>{a.stats.winRatePct === undefined ? "—" : `${a.stats.winRatePct.toFixed(0)}%`}</span>
-                <span>{a.stats.trades}</span>
                 <span>{a.stats.startedAt ? since(a.stats.startedAt) : "—"}</span>
-                <span className={a.loaded ? statusColor[a.stats.status] : "text-muted-foreground"}>{statusText(a)}</span>
               </div>
+            ))}
+            {members?.map(m => (
+              <MemberRow key={m.id ?? `${m.handle}${m.wallet}${m.joined}`} m={m} place={place(m.returnPct)} />
             ))}
           </div>
         )}
       </div>
       {board.rows.length ? (
-        <p className={failed ? "text-bad" : "text-muted-foreground"}>{failed ? `${failed.name} · ${failed.error}` : `computed in your browser from each agent's Hedera ${board.network} topic`}</p>
+        <p className={failed ? "text-bad" : "text-muted-foreground"}>{failed ? `${failed.name} · ${failed.error}` : `House agents are read from Hedera ${board.network}${members?.length ? ", everyone else from their trades on Base" : ""}`}</p>
       ) : null}
+      <ProveWallet wallet={wallet} />
     </Box>
   );
 };
@@ -261,6 +282,7 @@ export const Feed = ({ title, feed, empty, link }: { title: string; feed: Entry[
               {typeof e.seconds === "number" ? ` · ${e.seconds}s` : ""}
             </span>
           ) : null}
+          {e.agent ? <span className="shrink-0 text-muted-foreground">{e.agent}</span> : null}
           {e.hash ? (
             <a href={`https://basescan.org/tx/${e.hash}`} target="_blank" rel="noreferrer" className="shrink-0 text-sky-400">
               basescan

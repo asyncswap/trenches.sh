@@ -19,6 +19,9 @@ export const readPlan = (v: unknown): Plan => {
   };
 };
 
+export const CHECK_IN_PROMPT = "Use trenches to trade on Base for me. First call check_in and say hello, so I see on trenches that we are connected. It gives you my settings, so follow them. Call it again before each new look, because I can change them.";
+export const HELLO_PROMPT = "Call check_in on trenches and say hello.";
+
 export const chatPrompt = ({ strategy, candle, max, wallet }: { strategy: string; candle: string; max: string; wallet?: string }) =>
   [
     "Use the trenches MCP to trade on Base for me.",

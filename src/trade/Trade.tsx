@@ -10,7 +10,10 @@ import { NATIVE, execute, getQuote } from "./swap";
 import { Agents } from "./Agents";
 import { AgentBox, BoardBox, useBoard } from "./Leaderboard";
 import { Pnl } from "./Pnl";
+import { useTrades, type LedgerTrade } from "./ledger";
+import { ChartBox, priceOf } from "./PriceChart";
 import { ProposalModal, useProposal } from "./Approve";
+import { isActive, pendingLink, useConnections, type Pending } from "./connections";
 import { recordTrade } from "./record";
 import { Action, Avatar, Box, Field, INPUT, Key, Modal, num, pct, short, tone, useKeys, usePoll } from "./ui";
 import { FORK, connect, disconnect, openLogin, logout, publicClient, useBalances, useWallet } from "./wallet";
@@ -56,7 +59,7 @@ const useStored = (key: string, initial: string) => {
 
 const version = (dex: string) => dex.match(/v\d/)?.[0] ?? "";
 
-const trade = async (pool: Pool, side: "buy" | "sell", amount: bigint, account: Address | undefined, onDone?: () => void) => {
+const trade = async (pool: Pool, side: "buy" | "sell", amount: bigint, account: Address | undefined, onDone?: () => void, proposal?: string) => {
   if (!account) return connect().catch(e => pushStatus({ tone: "bad", text: (e as Error).message }));
   if (amount <= 0n) return pushStatus({ tone: "bad", text: `Nothing to ${side}` });
   const label = `${side} ${pool.base.symbol}`;
@@ -69,7 +72,7 @@ const trade = async (pool: Pool, side: "buy" | "sell", amount: bigint, account: 
     const hash = await execute(q, account, step => pushStatus({ tone: "info", text: `${label} · ${step}` }));
     pushStatus({ tone: "good", text: `${side === "buy" ? "bought" : "sold"} ${pool.base.symbol}`, hash });
     const result = { hash, eth: side === "buy" ? Number(formatEther(amount)) : out };
-    recordTrade(pool, side, account, hash).catch(e => pushStatus({ tone: "bad", text: `${label} went through, but PnL missed it · ${(e as Error).message.slice(0, 100)}`, hash }));
+    recordTrade(pool, side, account, hash, proposal).catch(e => pushStatus({ tone: "bad", text: `${label} went through, but PnL missed it · ${(e as Error).message.slice(0, 100)}`, hash }));
     onDone?.();
     return result;
   } catch (e) {
@@ -112,7 +115,27 @@ const ProfileModal = ({ onClose }: { onClose: () => void }) => {
   );
 };
 
-const Header = ({ onHelp, onProfile, view, act }: { onHelp: () => void; onProfile: () => void; view: View; act: (k: string) => void }) => {
+const AgentStatus = ({ onAgents, onPending }: { onAgents: () => void; onPending: (p: Pending) => void }) => {
+  const { agents, pending } = useConnections();
+  const called = agents.filter(a => a.last);
+  const active = called.filter(a => isActive(a)).length;
+  if (pending[0])
+    return (
+      <button type="button" onClick={() => onPending(pending[0]!)} className="whitespace-nowrap text-good hover:text-foreground">
+        ● {pending.length} to approve
+      </button>
+    );
+  if (!agents.length) return null;
+  const shown = active || called.length;
+  const label = shown ? `${shown} ${shown === 1 ? "agent" : "agents"}${active ? "" : " quiet"}` : "waiting for hello";
+  return (
+    <button type="button" onClick={onAgents} title={active ? "Used trenches in the last 10 minutes" : "Has not used trenches in the last 10 minutes"} className={`whitespace-nowrap hover:text-foreground ${active ? "text-good" : "text-muted-foreground"}`}>
+      {active ? "●" : "○"} {label}
+    </button>
+  );
+};
+
+const Header = ({ onHelp, onProfile, onPending, view, act }: { onHelp: () => void; onProfile: () => void; onPending: (p: Pending) => void; view: View; act: (k: string) => void }) => {
   const { profile } = useWallet();
   const block = usePoll(async () => {
     const t = performance.now();
@@ -122,7 +145,7 @@ const Header = ({ onHelp, onProfile, view, act }: { onHelp: () => void; onProfil
   return (
     <Box
       title={
-        <span className={`fade-x flex min-w-0 items-center gap-4 overflow-x-auto whitespace-nowrap pr-8 ${profile ? "" : "max-sm:mr-16"}`}>
+        <span className={`fade-x flex min-w-0 items-center gap-4 overflow-x-auto whitespace-nowrap pr-8 ${profile ? "max-sm:mr-28" : "max-sm:mr-16"}`}>
           <Key k="?" onClick={onHelp}>
             Trenches Bot
           </Key>
@@ -144,11 +167,14 @@ const Header = ({ onHelp, onProfile, view, act }: { onHelp: () => void; onProfil
         </span>
       }
       right={
-        profile ? null : (
-          <button type="button" onClick={login} className="whitespace-nowrap text-brand hover:text-foreground">
-            Log in
-          </button>
-        )
+        <>
+          <AgentStatus onAgents={() => view === "agents" || act("A")} onPending={onPending} />
+          {profile ? null : (
+            <button type="button" onClick={login} className="whitespace-nowrap text-brand hover:text-foreground">
+              Log in
+            </button>
+          )}
+        </>
       }
     >
       <div className="flex items-center justify-between gap-4">
@@ -208,9 +234,9 @@ const WalletBox = ({ pool, mine, refresh, status }: { pool?: Pool; mine: Fill[];
               <Field label="Bought">{usd(bought)}</Field>
               <Field label="Sold">{usd(sold)}</Field>
               <Field label="PnL" className={tone(pnl)}>
-                {mine.length ? `${pnl >= 0 ? "+" : ""}${usd(pnl)}` : "—"}
+                {mine.length ? `${pnl >= 0 ? "+" : "-"}${usd(Math.abs(pnl))}` : "—"}
               </Field>
-              <Field label="Activity">{mine.length} trades in the tape</Field>
+              <Field label="Activity">{mine.length} {mine.length === 1 ? "trade" : "trades"} in this pool</Field>
             </>
           ) : null}
         </>
@@ -343,6 +369,16 @@ const PANELS: [PanelId, string][] = [
   ["l", "logs"],
 ];
 
+const ownFill = (t: LedgerTrade): Fill => ({
+  hash: t.hash,
+  kind: t.side,
+  usd: Number(formatEther(BigInt(t.eth))) * t.ethUsd,
+  baseAmount: Number(formatUnits(BigInt(t.tokens), t.decimals)),
+  priceUsd: priceOf(t),
+  from: t.account,
+  at: new Date(t.ts).toISOString(),
+});
+
 const PanelKeys = ({ panel, act }: { panel: PanelId; act: (k: string) => void }) => (
   <>
     {PANELS.map(([k, name]) => (
@@ -351,12 +387,6 @@ const PanelKeys = ({ panel, act }: { panel: PanelId; act: (k: string) => void })
       </button>
     ))}
   </>
-);
-
-const ChartBox = ({ pool, right }: { pool: Pool; right: ReactNode }) => (
-  <Box title={`Chart ${pool.base.symbol}/${pool.quote.symbol}`} right={right} className="flex min-h-[30rem] flex-1 flex-col">
-    <iframe title="chart" src={`https://www.geckoterminal.com/base/pools/${pool.address}?embed=1&info=0&swaps=0`} className="min-h-0 w-full flex-1" />
-  </Box>
 );
 
 const LogsBox = ({ logs, right }: { logs: LogLine[]; right: ReactNode }) => (
@@ -655,12 +685,22 @@ export const Trade = () => {
   const fetched = usePoll(() => (poolAddress ? poolByAddress(poolAddress) : Promise.resolve(undefined)), [poolAddress], 15_000);
   const pool = poolAddress ? (fetched.value ?? (seed?.address === poolAddress ? seed : undefined)) : undefined;
   const tape = usePoll(() => (pool && view === "trade" ? poolTrades(pool.address, pool.base.address) : Promise.resolve([] as Fill[])), [pool?.address, view === "trade"], 5_000);
-  const trades = tape.value ?? [];
+  const ledger = useTrades();
+  const own = useMemo(() => ledger.filter(t => t.account === wallet.account?.toLowerCase() && t.token === pool?.base.address.toLowerCase()).sort((a, b) => a.ts - b.ts), [ledger, wallet.account, pool?.base.address]);
+  const trades = useMemo(() => {
+    const seen = new Set(own.map(t => t.hash));
+    return [...own.map(ownFill), ...(tape.value ?? []).filter(t => !seen.has(t.hash))].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  }, [own, tape.value]);
   const mine = wallet.account ? trades.filter(t => t.from.toLowerCase() === wallet.account!.toLowerCase()) : [];
   const balances = useBalances(wallet.account, pool?.base.address, refresh);
   const sellAmount = (p: number) => (balances ? (balances.token * BigInt(p)) / 100n : 0n);
   const done = () => setRefresh(r => r + 1);
-  const [proposal, clearProposal] = useProposal();
+  const [proposal, clearProposal, startProposal] = useProposal();
+  const review = (p: Pending) => {
+    if (view !== "trade") show("trade");
+    open(p.pool);
+    startProposal(pendingLink(p));
+  };
 
   const act = (k: string): boolean | void => {
     if (k === "?") setHelp(true);
@@ -708,11 +748,11 @@ export const Trade = () => {
 
   return (
     <main className="flex h-screen flex-col gap-4 bg-background p-3 font-mono text-[14px] leading-6 sm:p-5">
-      <Header onHelp={() => setHelp(true)} onProfile={() => setModal("profile")} view={view} act={act} />
+      <Header onHelp={() => setHelp(true)} onProfile={() => setModal("profile")} onPending={review} view={view} act={act} />
       {view === "pnl" ? (
         <Pnl onBack={() => show("trade")} />
       ) : view === "agents" ? (
-        <Agents coin={pool && { pool: pool.address, symbol: pool.base.symbol }} wallet={wallet.account} onBack={() => show("trade")} />
+        <Agents coin={pool && { pool: pool.address, symbol: pool.base.symbol }} mine={own} wallet={wallet.account} onBack={() => show("trade")} onPending={review} />
       ) : board ? (
         agentId ? (
           <AgentBox agent={agent} network={agents.network} />
@@ -750,7 +790,7 @@ export const Trade = () => {
           ) : !pool ? (
             <EmptyTrades act={act} right={tabs} />
           ) : panel === "c" ? (
-            <ChartBox pool={pool} right={tabs} />
+            <ChartBox pool={pool} mine={own} right={tabs} />
           ) : panel === "o" ? (
             <TradesBox pool={pool} trades={mine} me={wallet.account} title={`Orders (${mine.length})`} right={tabs} empty={wallet.account ? "no orders from your wallet in this pool yet" : "connect a wallet to see your orders"} />
           ) : (
@@ -771,7 +811,7 @@ export const Trade = () => {
           balances={balances}
           onConnect={() => connect().catch(e => setStatus({ tone: "bad", text: (e as Error).message }))}
           onClose={clearProposal}
-          onApprove={(p, amount) => trade(p, proposal.side, amount, wallet.account, done)}
+          onApprove={(p, amount) => trade(p, proposal.side, amount, wallet.account, done, proposal.id)}
         />
       ) : null}
       {modal === "spend" && SpendModal ? (

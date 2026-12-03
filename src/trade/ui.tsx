@@ -35,7 +35,7 @@ export const Key = ({ k, onClick, children, color = "text-brand" }: { k: string;
 export const Box = ({ title, right, className = "", children }: { title: ReactNode; right?: ReactNode; className?: string; children: ReactNode }) => (
   <section className={`relative min-w-0 border border-brand/70 px-3 pt-4 pb-2 ${className}`}>
     <div className="absolute -top-3 left-3 flex max-w-[calc(100%-1.5rem)] bg-background px-1.5 text-brand">{title}</div>
-    {right ? <div className="absolute -top-3 right-3 flex gap-2 bg-background px-1.5">{right}</div> : null}
+    {right ? <div className="absolute -top-3 right-3 flex gap-2 bg-background px-1.5 empty:hidden">{right}</div> : null}
     {children}
   </section>
 );

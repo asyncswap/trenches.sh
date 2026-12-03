@@ -1,7 +1,9 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import type { Hex } from "viem";
 import { mirrorUrl, type HouseAgent } from "../src/trade/board";
+import type { LedgerTrade } from "../src/trade/fills";
 import house from "../src/trade/house-agents.json";
+import { readReceipt } from "../src/trade/receipt";
+import { addAgent, agentScores, answerProposal, connections, proposalFor, proveWallet, removeAgent } from "./agents";
 import { clientFor } from "./rpc";
 
 export type Stmt = { bind: (...values: unknown[]) => Stmt; all: <T = Record<string, unknown>>() => Promise<{ results: T[] }>; first: <T = Record<string, unknown>>() => Promise<T | null>; run: () => Promise<unknown> };
@@ -41,26 +43,17 @@ const body = async (request: Request) => {
   }
 };
 
-const chainOf = (env: StoreEnv) => (env.DEV_USER ? 0 : 8453);
+export const chainOf = (env: StoreEnv) => (env.DEV_USER ? 0 : 8453);
 
-const verified = async (env: StoreEnv, hash: string, account: string) => {
-  const client = env.BASE_RPC_URL ? clientFor(env.BASE_RPC_URL) : clientFor();
-  const receipt = await client.getTransactionReceipt({ hash: hash as Hex });
-  if (receipt.status !== "success" || receipt.from.toLowerCase() !== account) throw new Error("that trade is not from this wallet");
-  return Number(receipt.blockNumber);
-};
-
-type Trade = { account: string; side: string; token: string; symbol: string; decimals: number; tokens: string; eth: string; gas: string; ethUsd: number; ts: number; hash: string };
-
-const readTrade = (v: unknown): Trade | undefined => {
-  const t = v as Partial<Trade>;
+const readTrade = (v: unknown): LedgerTrade | undefined => {
+  const t = (v ?? {}) as Partial<LedgerTrade>;
   const account = String(t.account ?? "").toLowerCase();
   const token = String(t.token ?? "").toLowerCase();
   const hash = String(t.hash ?? "").toLowerCase();
   const int = (x: unknown) => typeof x === "string" && /^\d+$/.test(x);
   if (!ADDRESS.test(account) || !ADDRESS.test(token) || !HASH.test(hash) || (t.side !== "buy" && t.side !== "sell")) return undefined;
   if (!int(t.tokens) || !int(t.eth) || !int(t.gas) || !Number.isFinite(t.ethUsd) || !Number.isFinite(t.ts) || !Number.isInteger(t.decimals)) return undefined;
-  return { account, side: t.side, token, symbol: String(t.symbol ?? "").slice(0, 40), decimals: t.decimals!, tokens: t.tokens!, eth: t.eth!, gas: t.gas!, ethUsd: t.ethUsd!, ts: t.ts!, hash };
+  return { account, side: t.side, token, symbol: String(t.symbol ?? "").slice(0, 40), decimals: t.decimals!, tokens: t.tokens!, eth: t.eth!, gas: t.gas!, ethUsd: t.ethUsd!, ts: t.ts!, hash, proposal: typeof t.proposal === "string" ? t.proposal : undefined };
 };
 
 export const handleMe = async (request: Request, env: StoreEnv, path: string) => {
@@ -102,16 +95,21 @@ export const handleMe = async (request: Request, env: StoreEnv, path: string) =>
   if (request.method === "POST" && path === "/trades") {
     const t = readTrade((await body(request)).trade);
     if (!t) return json({ error: "that trade is not valid" }, 400);
-    let block: number;
+    let read: Awaited<ReturnType<typeof readReceipt>>;
     try {
-      block = await verified(env, t.hash, t.account);
+      read = await readReceipt(env.BASE_RPC_URL ? clientFor(env.BASE_RPC_URL) : clientFor(), t.side, t.token, t.account, t.hash);
     } catch (e) {
       return json({ error: (e as Error).message.split("\n")[0] }, 400);
     }
-    await db.prepare("UPDATE users SET wallet = ?2 WHERE id = ?1").bind(user, t.account).run();
+    const trade = { ...t, ...read };
+    const from = await proposalFor(db, user, trade, !env.DEV_USER);
     await db
-      .prepare("INSERT OR IGNORE INTO trades (hash, chain, user_id, account, side, token, symbol, decimals, tokens, eth, gas, eth_usd, ts, block) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)")
-      .bind(t.hash, chainOf(env), user, t.account, t.side, t.token, t.symbol, t.decimals, t.tokens, t.eth, t.gas, t.ethUsd, t.ts, block)
+      .prepare(
+        `INSERT INTO trades (hash, chain, user_id, account, side, token, symbol, decimals, tokens, eth, gas, eth_usd, ts, block, agent_id, proposal_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+         ON CONFLICT (hash) DO UPDATE SET user_id = ?3, account = ?4, side = ?5, token = ?6, symbol = ?7, decimals = ?8, tokens = ?9, eth = ?10, gas = ?11, eth_usd = ?12, ts = ?13, agent_id = ?15, proposal_id = ?16
+         WHERE EXISTS (SELECT 1 FROM wallets WHERE address = ?4 AND user_id = ?3) AND (trades.user_id <> ?3 OR trades.agent_id IS NULL)`,
+      )
+      .bind(trade.hash, chainOf(env), user, trade.account, trade.side, trade.token, trade.symbol, trade.decimals, trade.tokens, trade.eth, trade.gas, trade.ethUsd, trade.ts, trade.block, from?.agent ?? null, from?.id ?? null)
       .run();
     return json({ ok: true });
   }
@@ -125,20 +123,62 @@ export const handleMe = async (request: Request, env: StoreEnv, path: string) =>
     return json({ ok: true });
   }
 
+  try {
+    if (request.method === "GET" && path === "/agents") return json(await connections(db, user, now));
+    if (request.method === "POST" && path === "/agents") return json(await addAgent(db, user, (await body(request)).app, now));
+    if (request.method === "DELETE" && path.startsWith("/agents/")) {
+      await removeAgent(db, user, path.slice("/agents/".length), now);
+      return json({ ok: true });
+    }
+    if (request.method === "POST" && path === "/proposals") {
+      const p = await body(request);
+      if (typeof p.id !== "string" || (p.answer !== "approved" && p.answer !== "rejected")) return json({ error: "send an id and an answer" }, 400);
+      await answerProposal(db, user, p.id, p.answer);
+      return json({ ok: true });
+    }
+    if (request.method === "POST" && path === "/wallet") {
+      const p = await body(request);
+      const address = String(p.address ?? "").toLowerCase();
+      if (!ADDRESS.test(address) || !Number.isSafeInteger(p.at)) return json({ error: "send a wallet and a time" }, 400);
+      return json(await proveWallet(env, user, { address, at: p.at as number, signature: p.signature }, now));
+    }
+  } catch (e) {
+    return json({ error: (e as Error).message.split("\n")[0] }, 400);
+  }
+
   return json({ error: "not found" }, 404);
 };
 
 const short = (wallet: string | null) => (wallet ? `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : null);
 
+export type BoardMember = { handle: string | null; image: string | null; wallet: string | null; joined: number; id: string | null; agent: string | null; seen: number | null; strategy: string | null; candle: string | null; trades: number; holds: string[]; returnPct: number | null; winRatePct: number | null };
+
 export const handleUsers = async (env: StoreEnv) => {
-  if (!env.DB) return json({ error: "storage is not set up" }, 503);
-  const { results } = await env.DB.prepare(
-    "SELECT u.handle, u.image, u.wallet, u.created_at, COUNT(t.hash) AS trades FROM users u LEFT JOIN trades t ON t.user_id = u.id AND t.chain = ?1 GROUP BY u.id ORDER BY trades DESC, u.created_at LIMIT 100",
-  )
-    .bind(chainOf(env))
-    .all<{ handle: string | null; image: string | null; wallet: string | null; created_at: number; trades: number }>();
-  const users = results.map(r => ({ handle: r.handle, image: r.image, wallet: short(r.wallet), joined: r.created_at, trades: r.trades }));
-  return new Response(JSON.stringify(users), { headers: { "content-type": "application/json", "cache-control": "public, max-age=30" } });
+  const db = env.DB;
+  if (!db) return json({ error: "storage is not set up" }, 503);
+  const chain = chainOf(env);
+  const [users, agents, scores] = await Promise.all([
+    db
+      .prepare(
+        "SELECT u.id, u.handle, u.image, u.created_at, (SELECT address FROM wallets w WHERE w.user_id = u.id ORDER BY proved_at DESC LIMIT 1) AS wallet, (SELECT COUNT(*) FROM trades t JOIN wallets w ON w.address = t.account AND w.user_id = t.user_id WHERE t.user_id = u.id AND t.chain = ?1) AS trades FROM users u ORDER BY trades DESC, u.created_at LIMIT 100",
+      )
+      .bind(chain)
+      .all<{ id: string; handle: string | null; image: string | null; wallet: string | null; created_at: number; trades: number }>(),
+    db
+      .prepare(
+        "SELECT a.id, a.user_id, a.app, a.created_at, a.seen_at, (SELECT strategy FROM proposals p WHERE p.agent_id = a.id ORDER BY at DESC LIMIT 1) AS strategy, (SELECT candle FROM proposals p WHERE p.agent_id = a.id ORDER BY at DESC LIMIT 1) AS candle FROM agents a WHERE a.removed_at IS NULL AND a.last IS NOT NULL ORDER BY a.seen_at DESC LIMIT 500",
+      )
+      .all<{ id: string; user_id: string; app: string; created_at: number; seen_at: number; strategy: string | null; candle: string | null }>(),
+    agentScores(db, chain),
+  ]);
+  const rows = users.results.flatMap((u): BoardMember[] => {
+    const who = { handle: u.handle, image: u.image, wallet: short(u.wallet), joined: u.created_at };
+    const own = agents.results.filter(a => a.user_id === u.id);
+    if (!own.length) return [{ ...who, id: null, agent: null, seen: null, strategy: null, candle: null, trades: u.trades, holds: [], returnPct: null, winRatePct: null }];
+    return own.map(a => ({ ...who, joined: a.created_at, id: a.id, agent: a.app, seen: a.seen_at, strategy: a.strategy, candle: a.candle, ...(scores.get(a.id) ?? { trades: 0, holds: [], returnPct: null, winRatePct: null }) }));
+  });
+  rows.sort((a, b) => (b.returnPct ?? -Infinity) - (a.returnPct ?? -Infinity) || (b.seen ?? 0) - (a.seen ?? 0) || b.trades - a.trades || 0);
+  return new Response(JSON.stringify(rows), { headers: { "content-type": "application/json", "cache-control": "public, max-age=10" } });
 };
 
 export const handleBoard = async (env: StoreEnv, agents = agentsOf()) => {

@@ -52,6 +52,7 @@ export const chatPlan = () => getPlan();
 
 export const mergeChat = (entries: Entry[], saved: Plan | null) => {
   const seen = new Set(getLog().map(e => `${e.ms}${e.kind}`));
+  if (!saved && entries.every(e => seen.has(`${e.ms}${e.kind}`))) return;
   const merged = [...getLog(), ...entries.filter(e => !seen.has(`${e.ms}${e.kind}`))].sort((a, b) => (a.ms ?? 0) - (b.ms ?? 0)).slice(-KEEP);
   log = merged;
   localStorage.setItem(LOG, JSON.stringify(merged));
@@ -69,8 +70,8 @@ export const saveChatPlan = (change: Partial<Plan>) => {
   pushPlan(plan);
 };
 
-export const recordAnswer = (p: Proposal, symbol: string, approved: boolean) =>
-  add({ kind: "decision", action: p.side, symbol, reason: p.reason, strategy: p.strategy, candle: p.candle, ...(approved ? {} : { blocked: "you said no" }) });
+export const recordAnswer = (p: Proposal, symbol: string, approved: boolean, agent?: string) =>
+  add({ kind: "decision", action: p.side, symbol, reason: p.reason, strategy: p.strategy, candle: p.candle, ...(agent ? { agent } : {}), ...(approved ? {} : { blocked: "you said no" }) });
 
 export const recordResult = (p: Proposal, symbol: string, result: { hash: string; eth: number } | { error: string }) =>
   "error" in result

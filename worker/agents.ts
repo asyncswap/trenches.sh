@@ -1,0 +1,168 @@
+import { verifyMessage, type Address, type Hex } from "viem";
+import { openLots, toFills, type LedgerTrade } from "../src/trade/fills";
+import { chatPrompt, readPlan } from "../src/trade/plan";
+import { OLD_AFTER, type Proposal } from "../src/trade/proposal";
+import { clientFor } from "./rpc";
+import type { Db, StoreEnv } from "./store";
+
+export type AgentRef = { id: string; user: string; app: string };
+export const APPS = ["Claude Code", "Codex", "Claude", "ChatGPT", "Other"];
+export const MAX_AGENTS = 10;
+const KEEP_DECISIONS = 1000;
+const PROOF_AGE = 10 * 60_000;
+const KEY = /^k_[0-9a-f]{48}$/;
+
+const hex = (bytes: Uint8Array) => [...bytes].map(b => b.toString(16).padStart(2, "0")).join("");
+const random = (n: number) => hex(crypto.getRandomValues(new Uint8Array(n)));
+const digest = async (key: string) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))));
+
+export const addAgent = async (db: Db, user: string, app: unknown, now = Date.now()) => {
+  if (!APPS.includes(app as string)) throw new Error(`app must be one of ${APPS.join(", ")}`);
+  const used = await db.prepare("SELECT COUNT(*) AS n FROM agents WHERE user_id = ?1 AND removed_at IS NULL").bind(user).first<{ n: number }>();
+  if ((used?.n ?? 0) >= MAX_AGENTS) throw new Error(`you have ${MAX_AGENTS} agents, remove one first`);
+  const [id, key] = [random(8), `k_${random(24)}`];
+  await db.prepare("INSERT INTO agents (id, user_id, key_hash, app, created_at) VALUES (?1, ?2, ?3, ?4, ?5)").bind(id, user, await digest(key), app, now).run();
+  return { id, key };
+};
+
+export const removeAgent = (db: Db, user: string, id: string, now = Date.now()) =>
+  db.prepare("UPDATE agents SET removed_at = ?3 WHERE id = ?1 AND user_id = ?2 AND removed_at IS NULL").bind(id, user, now).run();
+
+export const agentByKey = async (db: Db | undefined, key: string): Promise<AgentRef | undefined> => {
+  if (!db || !KEY.test(key)) return undefined;
+  const row = await db.prepare("SELECT id, user_id, app FROM agents WHERE key_hash = ?1 AND removed_at IS NULL").bind(await digest(key)).first<{ id: string; user_id: string; app: string }>();
+  return row ? { id: row.id, user: row.user_id, app: row.app } : undefined;
+};
+
+export const touchAgent = (db: Db, agent: AgentRef, { last, client }: { last?: string; client?: string }, now = Date.now()) =>
+  db
+    .prepare("UPDATE agents SET seen_at = ?2, last = COALESCE(?3, last), last_at = CASE WHEN ?3 IS NULL THEN last_at ELSE ?2 END, client = COALESCE(?4, client) WHERE id = ?1")
+    .bind(agent.id, now, last ?? null, client ?? null)
+    .run();
+
+export const saveProposal = async (db: Db, agent: AgentRef, p: Proposal, token: string, symbol: string) => {
+  const id = random(8);
+  await db
+    .prepare("INSERT INTO proposals (id, agent_id, user_id, pool, token, symbol, side, amount, reason, strategy, candle, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)")
+    .bind(id, agent.id, agent.user, p.pool, token.toLowerCase(), symbol, p.side, p.amount, p.reason, p.strategy ?? null, p.candle ?? null, p.at)
+    .run();
+  return id;
+};
+
+export const answerProposal = (db: Db, user: string, id: string, answer: "approved" | "rejected") =>
+  db.prepare("UPDATE proposals SET answer = ?3 WHERE id = ?1 AND user_id = ?2 AND answer IS NULL").bind(id, user, answer).run();
+
+export const proposalFor = async (db: Db, user: string, trade: LedgerTrade, liveClock = true) => {
+  if (!trade.proposal) return undefined;
+  const p = await db
+    .prepare("SELECT id, agent_id, at FROM proposals WHERE id = ?1 AND user_id = ?2 AND side = ?3 AND token = ?4 AND answer IS NOT 'rejected'")
+    .bind(trade.proposal, user, trade.side, trade.token)
+    .first<{ id: string; agent_id: string; at: number }>();
+  if (!p || (liveClock && trade.ts < p.at - 60_000)) return undefined;
+  const used = await db.prepare("SELECT hash FROM trades WHERE proposal_id = ?1").bind(p.id).first<{ hash: string }>();
+  return used && used.hash !== trade.hash ? undefined : { id: p.id, agent: p.agent_id };
+};
+
+export const planOf = async (db: Db, user: string) => {
+  const row = await db.prepare("SELECT plan FROM plans WHERE user_id = ?1").bind(user).first<{ plan: string }>();
+  return readPlan(row ? JSON.parse(row.plan) : null);
+};
+
+export const checkIn = async (db: Db, agent: AgentRef, message: string, chain: number, now = Date.now()) => {
+  const first = await db.prepare("SELECT hello_at FROM agents WHERE id = ?1").bind(agent.id).first<{ hello_at: number | null }>();
+  await db.prepare("UPDATE agents SET hello = ?2, hello_at = ?3 WHERE id = ?1").bind(agent.id, message, now).run();
+  if (!first?.hello_at) await saveEntry(db, agent, { action: "hello", reason: message }, now);
+  const [plan, wallet, proposals] = await Promise.all([
+    planOf(db, agent.user),
+    db
+      .prepare("SELECT COALESCE((SELECT address FROM wallets WHERE user_id = ?1 ORDER BY proved_at DESC LIMIT 1), (SELECT wallet FROM users WHERE id = ?1)) AS address")
+      .bind(agent.user)
+      .first<{ address: string | null }>(),
+    db
+      .prepare("SELECT p.side, p.amount, p.symbol, p.token, p.pool, p.at, p.answer, t.hash FROM proposals p LEFT JOIN trades t ON t.proposal_id = p.id AND t.chain = ?2 WHERE p.agent_id = ?1 ORDER BY p.at DESC LIMIT 10")
+      .bind(agent.id, chain)
+      .all<{ side: string; amount: string; symbol: string; token: string; pool: string; at: number; answer: string | null; hash: string | null }>(),
+  ]);
+  return {
+    connected: true,
+    settings: { strategy: plan.strategy, candle: plan.candle, maxEthPerBuy: plan.max },
+    wallet: wallet?.address ?? null,
+    instructions: chatPrompt({ ...plan, wallet: wallet?.address ?? undefined }),
+    yourTrades: proposals.results.map(p => ({
+      trade: p.side === "buy" ? `buy ${p.symbol} with ${p.amount} ETH` : `sell ${p.amount}% of their ${p.symbol}`,
+      token: p.token,
+      pool: p.pool,
+      minutesAgo: Math.round((now - p.at) / 60_000),
+      answer: p.hash ? "approved and traded" : p.answer === "approved" ? "approved, but no trade went through yet" : p.answer === "rejected" ? "the user said no" : now - p.at > OLD_AFTER ? "no answer, now too old" : "waiting for the user",
+      ...(p.hash ? { transaction: p.hash } : {}),
+    })),
+  };
+};
+
+export const saveSkip = (db: Db, agent: AgentRef, skip: { symbol: string; reason: string; strategy?: string; candle?: string }, now = Date.now()) => saveEntry(db, agent, { action: "skip", ...skip }, now);
+
+const saveEntry = async (db: Db, agent: AgentRef, what: { action: string; reason: string; symbol?: string; strategy?: string; candle?: string }, now: number) => {
+  const entry = { kind: "decision", seq: 0, ms: now, agent: agent.app, ...what };
+  await db.batch([
+    db.prepare("INSERT OR IGNORE INTO decisions (user_id, ms, kind, entry) VALUES (?1, ?2, 'decision', ?3)").bind(agent.user, now, JSON.stringify(entry)),
+    db.prepare("DELETE FROM decisions WHERE user_id = ?1 AND ms < (SELECT ms FROM decisions WHERE user_id = ?1 ORDER BY ms DESC LIMIT 1 OFFSET ?2)").bind(agent.user, KEEP_DECISIONS),
+  ]);
+};
+
+export const connections = async (db: Db, user: string, now = Date.now()) => {
+  const [agents, pending, wallets, skips] = await Promise.all([
+    db.prepare("SELECT id, app, client, created_at AS created, seen_at AS seen, last, last_at AS lastAt, hello, hello_at AS helloAt FROM agents WHERE user_id = ?1 AND removed_at IS NULL ORDER BY created_at").bind(user).all(),
+    db
+      .prepare("SELECT p.id, p.pool, p.symbol, p.side, p.amount, p.reason, p.strategy, p.candle, p.at, a.app FROM proposals p JOIN agents a ON a.id = p.agent_id WHERE p.user_id = ?1 AND p.answer IS NULL AND p.at > ?2 AND a.removed_at IS NULL ORDER BY p.at DESC LIMIT 10")
+      .bind(user, now - OLD_AFTER)
+      .all(),
+    db.prepare("SELECT address FROM wallets WHERE user_id = ?1").bind(user).all<{ address: string }>(),
+    db.prepare("SELECT entry FROM decisions WHERE user_id = ?1 AND kind = 'decision' ORDER BY ms DESC LIMIT 20").bind(user).all<{ entry: string }>(),
+  ]);
+  return { agents: agents.results, pending: pending.results, wallets: wallets.results.map(w => w.address), decisions: skips.results.map(r => JSON.parse(r.entry)).reverse() };
+};
+
+export const proofMessage = (user: string, address: string, at: number) =>
+  ["trenches.sh", "", "Prove this wallet is mine, so its trades count for my account.", "This does not move money or allow any spending.", "", `Wallet: ${address}`, `Account: ${user}`, `Time: ${new Date(at).toISOString()}`].join("\n");
+
+export const proveWallet = async (env: StoreEnv, user: string, input: { address: string; at: number; signature?: unknown }, now = Date.now()) => {
+  const { address, at, signature } = input;
+  if (Math.abs(now - at) > PROOF_AGE) throw new Error("that took too long, try again");
+  const message = proofMessage(user, address, at);
+  if (signature === undefined && !env.DEV_USER) return { message };
+  if (!env.DEV_USER) {
+    if (typeof signature !== "string" || !/^0x[0-9a-fA-F]{2,20000}$/.test(signature)) throw new Error("that signature is not valid");
+    const proof = { address: address as Address, message, signature: signature as Hex };
+    const client = env.BASE_RPC_URL ? clientFor(env.BASE_RPC_URL) : clientFor();
+    const ok = (await verifyMessage(proof).catch(() => false)) || (await client.verifyMessage(proof).catch(() => false));
+    if (!ok) throw new Error("that signature is not from this wallet");
+  }
+  await env.DB!.prepare("INSERT INTO wallets (address, user_id, proved_at) VALUES (?1, ?2, ?3) ON CONFLICT (address) DO UPDATE SET user_id = ?2, proved_at = ?3").bind(address, user, now).run();
+  return { ok: true };
+};
+
+type Row = { agent_id: string; account: string; side: "buy" | "sell"; token: string; symbol: string; decimals: number; tokens: string; eth: string; gas: string; eth_usd: number; ts: number; hash: string };
+
+export const agentScores = async (db: Db, chain: number) => {
+  const { results } = await db
+    .prepare("SELECT t.agent_id, t.account, t.side, t.token, t.symbol, t.decimals, t.tokens, t.eth, t.gas, t.eth_usd, t.ts, t.hash FROM trades t JOIN wallets w ON w.address = t.account AND w.user_id = t.user_id WHERE t.agent_id IS NOT NULL AND t.chain = ?1 ORDER BY t.ts DESC, t.rowid DESC LIMIT 5000")
+    .bind(chain)
+    .all<Row>();
+  const byAgent = new Map<string, LedgerTrade[]>();
+  for (const { agent_id, eth_usd, ...t } of results.reverse()) byAgent.set(agent_id, [...(byAgent.get(agent_id) ?? []), { ...t, ethUsd: eth_usd }]);
+  return new Map(
+    [...byAgent].map(([id, trades]) => {
+      const closed = toFills(trades).filter(f => f.costKnown);
+      const cost = closed.reduce((s, f) => s + f.cost, 0);
+      return [
+        id,
+        {
+          holds: [...new Set(openLots(trades).map(o => o.symbol))],
+          trades: trades.length,
+          returnPct: cost > 0 ? (closed.reduce((s, f) => s + f.pnl, 0) / cost) * 100 : null,
+          winRatePct: closed.length ? (closed.filter(f => f.pnl > 0).length / closed.length) * 100 : null,
+        },
+      ];
+    }),
+  );
+};

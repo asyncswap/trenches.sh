@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Entry } from "./board";
 import { candleSeconds } from "./candles";
+import { ago } from "./market";
 import { saveChatPlan, useChatLog, useChatPlan } from "./chat";
+import { ProveWallet } from "./ProveWallet";
+import { addConnection, isActive, removeConnection, useConnections, type Pending } from "./connections";
 import { Feed } from "./Leaderboard";
-import { AI_PICKS, chatPrompt, CHOICES, LIMITS, type Plan } from "./plan";
+import type { LedgerTrade } from "./fills";
+import { AI_PICKS, chatPrompt, CHECK_IN_PROMPT, CHOICES, HELLO_PROMPT, LIMITS, type Plan } from "./plan";
 import { CandlePicker, StrategyBox, type Coin } from "./Strategies";
-import { Box, Field, Key, useKeys } from "./ui";
+import { Action, Box, Field, Key, Modal, useKeys } from "./ui";
+import { FORK, openLogin, useWallet } from "./wallet";
 
 type Agent = { id: string; name: string; model: string; needs: string | null; plan: Plan; entries: Entry[] };
 
@@ -45,65 +50,130 @@ const Picks = ({ plan, save }: { plan: Plan; save: (change: Partial<Plan>) => vo
   </>
 );
 
-const PUBLIC_MCP = "https://trenches.sh/mcp";
 const CLIENTS = ["Claude Code", "Codex", "Claude", "ChatGPT"] as const;
 type ClientName = (typeof CLIENTS)[number];
+const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
 
 const setupFor = (client: ClientName, url: string): { copy: string; how: string } =>
   ({
-    "Claude Code": { copy: `claude mcp add --transport http trenches ${url}`, how: "Run this in your terminal, then start claude." },
+    "Claude Code": { copy: `claude mcp add --transport http trenches ${url}`, how: "Run this in your terminal, then start claude. If you added trenches before, run claude mcp remove trenches first." },
     Codex: { copy: `codex mcp add trenches --url ${url}`, how: "Run this in your terminal, then start codex." },
-    Claude: { copy: PUBLIC_MCP, how: "In Claude, open Connectors, choose Add custom connector and paste this address." },
-    ChatGPT: { copy: PUBLIC_MCP, how: "In ChatGPT settings, turn on Developer mode, create a connector and paste this address." },
+    Claude: { copy: url, how: LOCAL ? "Claude cannot reach this computer. Use trenches.sh for this one, or pick Claude Code here." : "In Claude, open Connectors, choose Add custom connector and paste this address." },
+    ChatGPT: { copy: url, how: LOCAL ? "ChatGPT cannot reach this computer. Use trenches.sh for this one, or pick Codex here." : "In ChatGPT settings, turn on Developer mode, create a connector and paste this address." },
   })[client];
 
 const useCopy = () => {
-  const [copied, setCopied] = useState<string>();
+  const [copied, setCopied] = useState<"copied" | "could not copy">();
   useEffect(() => {
     if (!copied) return;
     const id = setTimeout(() => setCopied(undefined), 1_500);
     return () => clearTimeout(id);
   }, [copied]);
-  return { copied, copy: (what: string, text: string) => navigator.clipboard.writeText(text).then(() => setCopied(what), () => setCopied(`${what} failed`)) };
+  return { label: copied ?? "copy", copy: (text: string) => navigator.clipboard.writeText(text).then(() => setCopied("copied"), () => setCopied("could not copy")) };
 };
 
-const ChatBox = ({ title, wallet }: { title: ReactNode; wallet?: string }) => {
-  const plan = useChatPlan();
-  const [client, setClient] = useState<ClientName>("Claude Code");
-  const { copied, copy } = useCopy();
-  const setup = setupFor(client, `${location.origin}/mcp`);
-  const prompt = chatPrompt({ strategy: plan.strategy, candle: plan.candle, max: plan.max, wallet });
-  const label = (what: string) => (copied === what ? "copied" : copied === `${what} failed` ? "could not copy" : "copy");
-  useKeys(
-    e => {
-      if (e.key === "c") copy("setup", setup.copy);
-      else if (e.key === "m") copy("message", prompt);
-      else return false;
-    },
-    [setup.copy, prompt],
-  );
+const Setup = ({ client, url }: { client: ClientName; url: string }) => {
+  const { label, copy } = useCopy();
+  const setup = setupFor(client, url);
   return (
-    <Box className="shrink-0" title={title}>
-      <p className="text-muted-foreground">Your own chat is the trader. It decides, you approve each trade here with your wallet. No API key needed.</p>
-      <h2 className="mt-3 text-brand">1. Connect your chat</h2>
-      <Field label="App">
+    <>
+      <code className="fade-x my-3 block overflow-x-auto border border-brand/40 p-3 pr-8 whitespace-nowrap text-sky-400">{setup.copy}</code>
+      <Action onClick={() => copy(setup.copy)}>{label}</Action>
+      <p className="mt-3 text-muted-foreground">{setup.how}</p>
+    </>
+  );
+};
+
+const CopyLine = ({ text }: { text: string }) => {
+  const { label, copy } = useCopy();
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-3">
+      <code className="min-w-0 break-words text-sky-400">{text}</code>
+      <Action onClick={() => copy(text)}>{label}</Action>
+    </div>
+  );
+};
+
+const ConnectModal = ({ member, onClose }: { member: boolean; onClose: () => void }) => {
+  const { agents } = useConnections();
+  const [client, setClient] = useState<ClientName>("Claude Code");
+  const [made, setMade] = useState<{ id: string; key: string; client: ClientName }>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const agent = agents.find(a => a.id === made?.id);
+  const make = () => {
+    setBusy(true);
+    setError(undefined);
+    addConnection(client)
+      .then(m => setMade({ ...m, client }))
+      .catch(e => setError((e as Error).message))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <Modal title="Connect your chat" onClose={onClose}>
+      <Field label="App" className="whitespace-normal!">
         <span className="flex flex-wrap gap-x-4">
           {CLIENTS.map(c => (
-            <button key={c} type="button" onClick={() => setClient(c)} aria-pressed={c === client} className={pickStyle(c === client)}>
+            <button key={c} type="button" onClick={() => (setClient(c), setMade(undefined), setError(undefined))} aria-pressed={c === client} className={pickStyle(c === client)}>
               {c}
             </button>
           ))}
         </span>
       </Field>
-      <div className="flex gap-4">
-        <code className="fade-x min-w-0 overflow-x-auto whitespace-nowrap pr-6 text-sky-400">{setup.copy}</code>
-        <Key k="c" onClick={() => copy("setup", setup.copy)}>{label("setup")}</Key>
-      </div>
-      <p className="text-muted-foreground">{setup.how}</p>
-      <h2 className="mt-3 text-brand">2. Choose how it trades</h2>
+      {made ? (
+        <>
+          <h3 className="mt-3 text-brand">1. Add trenches to {made.client}</h3>
+          <Setup client={made.client} url={`${location.origin}/mcp/${made.key}`} />
+          <p className="text-muted-foreground">This link is yours alone, so keep it private. It can read and suggest trades, but it cannot move money. You see it only once.</p>
+          <h3 className="mt-4 text-brand">2. Ask it to say hello</h3>
+          <CopyLine text={HELLO_PROMPT} />
+          <div role="status" className={`mt-4 border px-3 py-2 ${agent?.hello ? "border-good/60" : "border-dashed border-brand/60"}`}>
+            {agent?.hello ? (
+              <>
+                <p className="text-good">● {made.client} is connected</p>
+                <p className="break-words">{agent.hello}</p>
+              </>
+            ) : (
+              <p className="text-brand">{agent?.seen ? `○ ${made.client} found the link. Waiting for its hello.` : `○ Waiting for ${made.client}. Its first message shows up here.`}</p>
+            )}
+          </div>
+        </>
+      ) : member ? (
+        <>
+          <p className="my-3 text-muted-foreground">You get your own link for this app. That is how trenches knows this agent is yours.</p>
+          <Action onClick={make} disabled={busy}>{busy ? "making it" : "Make my link"}</Action>
+        </>
+      ) : (
+        <>
+          <p className="my-3 text-muted-foreground">Log in to get your own link. Your agent then shows up here and on the leaderboard.</p>
+          <Action
+            onClick={() => {
+              try {
+                openLogin();
+                onClose();
+              } catch (e) {
+                setError((e as Error).message);
+              }
+            }}
+          >
+            Log in
+          </Action>
+          <p className="mt-4 text-muted-foreground">You can also connect without an account. It works, but it does not show up here.</p>
+          <Setup client={client} url={`${location.origin}/mcp`} />
+        </>
+      )}
+      {error ? <p role="alert" className="mt-3 text-bad">{error}</p> : null}
+    </Modal>
+  );
+};
+
+const PlanModal = ({ linked, onClose }: { linked: boolean; onClose: () => void }) => {
+  const plan = useChatPlan();
+  return (
+    <Modal title="How it trades" onClose={onClose}>
       <Picks plan={plan} save={saveChatPlan} />
       <Field label="Size">AI decides each time</Field>
-      <Field label="Most per buy">
+      <Field label="Most per buy" className="whitespace-normal!">
         <span className="flex flex-wrap gap-x-4">
           {LIMITS.map(v => (
             <button key={v} type="button" onClick={() => saveChatPlan({ max: v })} aria-pressed={v === plan.max} className={pickStyle(v === plan.max)}>
@@ -113,21 +183,121 @@ const ChatBox = ({ title, wallet }: { title: ReactNode; wallet?: string }) => {
           <span className="text-muted-foreground">ETH</span>
         </span>
       </Field>
-      <h2 className="mt-3 flex gap-4 text-brand">
-        3. Send it this message
+      <p className="mt-3 text-muted-foreground">{linked ? "Changes save right away. Your agent gets them at its next check in." : "Changes save right away. Send your chat the message again after a change."}</p>
+    </Modal>
+  );
+};
+
+const STEP = "flex flex-wrap items-baseline gap-x-4";
+
+const ChatBox = ({ title, wallet, member }: { title: ReactNode; wallet?: string; member: boolean }) => {
+  const plan = useChatPlan();
+  const { agents } = useConnections();
+  const { label, copy } = useCopy();
+  const [modal, setModal] = useState<"connect" | "plan">();
+  const linked = agents.length > 0;
+  const prompt = linked ? CHECK_IN_PROMPT : chatPrompt({ strategy: plan.strategy, candle: plan.candle, max: plan.max, wallet });
+  useKeys(
+    e => {
+      if (e.key === "c") setModal("connect");
+      else if (e.key === "e") setModal("plan");
+      else if (e.key === "m") copy(prompt);
+      else return false;
+    },
+    [prompt],
+  );
+  return (
+    <Box className="shrink-0" title={title}>
+      <p className="mb-3 text-muted-foreground">Your own chat is the trader. It decides, you approve each trade here with your wallet. No API key needed.</p>
+      <div className={STEP}>
+        <h2 className="text-brand">1. Connect your chat</h2>
+        <Key k="c" onClick={() => setModal("connect")}>{agents.length ? "add another" : "connect"}</Key>
+      </div>
+      <div className={STEP}>
+        <h2 className="text-brand">2. Choose how it trades</h2>
+        <Key k="e" onClick={() => setModal("plan")}>edit</Key>
+        <span className="text-muted-foreground">
+          {plan.strategy}, {plan.candle} candles, up to {plan.max} ETH a buy
+        </span>
+      </div>
+      <div className={STEP}>
+        <h2 className="text-brand">3. Send it this message</h2>
         <span className="group relative">
-          <Key k="m" onClick={() => copy("message", prompt)}>{label("message")}</Key>
-          <span role="tooltip" className="absolute top-full left-0 z-20 mt-1 hidden w-[min(40rem,80vw)] border border-brand/70 bg-background p-3 break-words text-foreground group-focus-within:block group-hover:block">
+          <Key k="m" onClick={() => copy(prompt)}>{label}</Key>
+          <span role="tooltip" className="absolute top-full left-0 z-20 mt-1 hidden w-[min(40rem,80vw)] border border-brand/70 bg-background p-3 break-words text-foreground group-focus-within:block group-hover:block max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:w-auto">
             {prompt}
           </span>
         </span>
-      </h2>
-      <p className="text-muted-foreground">Hover over copy to read it.</p>
+      </div>
+      {modal === "connect" ? <ConnectModal member={member} onClose={() => setModal(undefined)} /> : null}
+      {modal === "plan" ? <PlanModal linked={linked} onClose={() => setModal(undefined)} /> : null}
     </Box>
   );
 };
 
-export const Agents = ({ coin, wallet, onBack }: { coin?: Coin; wallet?: string; onBack: () => void }) => {
+const when = (ms: number) => ago(new Date(ms).toISOString());
+
+const ConnectedBox = ({ member, wallet, onPending }: { member: boolean; wallet?: string; onPending: (p: Pending) => void }) => {
+  const { agents, pending, ready, error } = useConnections();
+  const [removing, setRemoving] = useState<string>();
+  const [problem, setProblem] = useState<string>();
+  useKeys(
+    e => {
+      if (e.key === "o" && pending[0]) onPending(pending[0]);
+      else return false;
+    },
+    [pending],
+  );
+  return (
+    <Box className="shrink-0" title={`Connected (${agents.length})`}>
+      {pending.map((p, i) => (
+        <div key={p.id} className="flex flex-wrap gap-x-4">
+          <span className={p.side === "buy" ? "text-good" : "text-bad"}>
+            {p.side === "buy" ? `buy ${p.symbol} with ${p.amount} ETH` : `sell ${p.amount}% of your ${p.symbol}`}
+          </span>
+          <span className="text-muted-foreground">
+            {p.app}, {when(p.at)} ago
+          </span>
+          <Key k={i ? "→" : "o"} onClick={() => onPending(p)}>review</Key>
+        </div>
+      ))}
+      {agents.map(a => {
+        const called = !!a.last;
+        const active = called && isActive(a);
+        const color = active ? "text-good" : called ? "text-muted-foreground" : "text-brand";
+        return (
+          <div key={a.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 sm:grid-cols-[8rem_8rem_minmax(0,1fr)_auto]">
+            <span title={a.client ?? undefined} className="whitespace-nowrap">
+              <span className={color}>{active ? "●" : "○"}</span> {a.app}
+            </span>
+            <span className={`whitespace-nowrap max-sm:order-3 ${color}`}>{called && a.seen ? `${active ? "active" : "quiet"} ${when(a.seen)} ago` : a.seen ? "link found" : "waiting"}</span>
+            <span className="fade-x min-w-0 overflow-hidden whitespace-nowrap text-muted-foreground max-sm:order-4 max-sm:col-span-2">
+              {called ? a.last : "Ask it to say hello to trenches"}
+              {a.hello ? <span className="ml-3 text-foreground">“{a.hello}”</span> : null}
+            </span>
+            <button
+              type="button"
+              onClick={() => (removing === a.id ? removeConnection(a.id).catch(e => setProblem((e as Error).message)).finally(() => setRemoving(undefined)) : setRemoving(a.id))}
+              onBlur={() => setRemoving(undefined)}
+              aria-label={`Remove ${a.app}`}
+              className={removing === a.id ? "text-bad" : "text-muted-foreground hover:text-foreground"}
+            >
+              {removing === a.id ? "click again to remove" : "remove"}
+            </button>
+          </div>
+        );
+      })}
+      {agents.length ? null : (
+        <p className={error ? "text-bad" : "text-muted-foreground"}>{error ?? (member ? (ready ? "No agent yet. Connect your chat in step 1 and it shows up here." : "loading") : "Log in and connect your chat. You then see here what it is doing.")}</p>
+      )}
+      <ProveWallet wallet={wallet} />
+      {problem ? <p role="alert" className="text-bad">{problem}</p> : null}
+    </Box>
+  );
+};
+
+export const Agents = ({ coin, mine, wallet, onBack, onPending }: { coin?: Coin; mine?: LedgerTrade[]; wallet?: string; onBack: () => void; onPending: (p: Pending) => void }) => {
+  const member = !!useWallet().profile || FORK;
   const [all, setAll] = useState<Agent[]>([]);
   const [error, setError] = useState<string>();
   const [index, setIndex] = useState(0);
@@ -196,10 +366,14 @@ export const Agents = ({ coin, wallet, onBack }: { coin?: Coin; wallet?: string;
             {error ? <p className="text-bad">{error}</p> : null}
           </Box>
         ) : (
-          <ChatBox title={title} wallet={wallet} />
+          <>
+            <ChatBox title={title} wallet={wallet} member={member} />
+            <ConnectedBox member={member} wallet={wallet} onPending={onPending} />
+          </>
         )}
         <StrategyBox
           coin={coin}
+          mine={agent ? undefined : mine}
           initial={plan.strategy === AI_PICKS ? used[0] : plan.strategy}
           candle={plan.candle}
           picker={false}

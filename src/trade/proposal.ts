@@ -1,7 +1,7 @@
 import { isCandle, type CandleSize } from "./candles";
 import { CHOICES } from "./plan";
 
-export type Proposal = { pool: string; side: "buy" | "sell"; amount: string; reason: string; strategy?: string; candle?: CandleSize; at: number };
+export type Proposal = { pool: string; side: "buy" | "sell"; amount: string; reason: string; strategy?: string; candle?: CandleSize; at: number; id?: string };
 
 export const REASON_LIMIT = 400;
 export const OLD_AFTER = 10 * 60_000;
@@ -15,6 +15,7 @@ export const proposalLink = (origin: string, p: Proposal) => {
   const hash = new URLSearchParams({ side: p.side, amount: p.amount, why: p.reason, at: String(p.at) });
   if (p.strategy) hash.set("strategy", p.strategy);
   if (p.candle) hash.set("candle", p.candle);
+  if (p.id) hash.set("id", p.id);
   return `${origin}/trade?pool=${p.pool}#${hash}`;
 };
 
@@ -28,6 +29,7 @@ export const readProposal = (href: string): Proposal | undefined => {
   if (!POOL.test(pool) || (side !== "buy" && side !== "sell") || !validAmount(side, amount) || !(at > 0)) return undefined;
   const strategy = hash.get("strategy") ?? undefined;
   const candle = hash.get("candle");
+  const id = hash.get("id") ?? "";
   return {
     pool,
     side,
@@ -36,5 +38,6 @@ export const readProposal = (href: string): Proposal | undefined => {
     strategy: strategy && CHOICES.includes(strategy) ? strategy : undefined,
     candle: isCandle(candle) ? candle : undefined,
     at,
+    ...(/^[0-9a-f]{16}$/.test(id) ? { id } : {}),
   };
 };
