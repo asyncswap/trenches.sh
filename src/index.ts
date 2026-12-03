@@ -9,7 +9,7 @@ import { permissionRoute } from "../dev/permission";
 import { candles, gecko, uniswap } from "../worker/index";
 import { handleMcp } from "../worker/mcp";
 import { localDb } from "../worker/sqlite";
-import { handleBoard, handleMe, handleUsers, indexTopics } from "../worker/store";
+import { handleBoard, handleMe, handleTrader, handleUsers, indexTopics } from "../worker/store";
 
 const fork = process.env.BUN_PUBLIC_FORK === "1";
 const store = {
@@ -54,6 +54,7 @@ const server = serve({
     "/api/me/*": req => handleMe(req, store as never, new URL(req.url).pathname.slice("/api/me".length)),
     "/api/board": () => handleBoard(store as never),
     "/api/users": () => handleUsers(store as never),
+    "/api/trader": req => handleTrader(store as never, new URL(req.url).searchParams.get("key") ?? ""),
     "/mcp": req => handleMcp(req, store as never),
     "/mcp/:key": req => handleMcp(req, store as never, req.params.key),
     "/api/candles": req => candles(req, process.env as never),

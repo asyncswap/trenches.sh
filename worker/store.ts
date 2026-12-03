@@ -3,7 +3,7 @@ import { mirrorUrl, type HouseAgent } from "../src/trade/board";
 import type { LedgerTrade } from "../src/trade/fills";
 import house from "../src/trade/house-agents.json";
 import { readReceipt } from "../src/trade/receipt";
-import { addAgent, answerProposal, connections, proposalFor, proveWallet, removeAgent, scoreKey, tradeScores } from "./agents";
+import { addAgent, answerProposal, connections, proposalFor, proveWallet, removeAgent, scoreKey, traderDetail, traderKey, tradeScores } from "./agents";
 import { clientFor } from "./rpc";
 
 export type Stmt = { bind: (...values: unknown[]) => Stmt; all: <T = Record<string, unknown>>() => Promise<{ results: T[] }>; first: <T = Record<string, unknown>>() => Promise<T | null>; run: () => Promise<unknown> };
@@ -151,7 +151,9 @@ export const handleMe = async (request: Request, env: StoreEnv, path: string) =>
 
 const short = (wallet: string | null) => (wallet ? `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : null);
 
-export type BoardMember = { handle: string | null; image: string | null; wallet: string | null; joined: number; id: string | null; agent: string | null; seen: number | null; strategy: string | null; candle: string | null; trades: number; holds: string[]; returnPct: number | null; winRatePct: number | null };
+export type BoardMember = { key: string; handle: string | null; image: string | null; wallet: string | null; joined: number; id: string | null; agent: string | null; seen: number | null; strategy: string | null; candle: string | null; trades: number; holds: string[]; returnPct: number | null; winRatePct: number | null };
+
+type BoardRow = Omit<BoardMember, "key"> & { user: string };
 
 export const handleUsers = async (env: StoreEnv) => {
   const db = env.DB;
@@ -172,14 +174,14 @@ export const handleUsers = async (env: StoreEnv) => {
     tradeScores(db, chain),
   ]);
   const none = { trades: 0, holds: [], returnPct: null, winRatePct: null };
-  const rows = users.results.flatMap((u): BoardMember[] => {
+  const rows = users.results.flatMap((u): BoardRow[] => {
     const scoreOf = (app: string | null) => {
       const score = scores.get(scoreKey(u.id, app));
       return score && { trades: score.trades, holds: score.holds, returnPct: score.returnPct, winRatePct: score.winRatePct };
     };
-    const who = { handle: u.handle, image: u.image, wallet: short(u.wallet) };
+    const who = { user: u.id, handle: u.handle, image: u.image, wallet: short(u.wallet) };
     const links = Map.groupBy(agents.results.filter(a => a.user_id === u.id), a => a.app);
-    const byAgent = [...links].flatMap(([app, [a, ...older]]): BoardMember[] => {
+    const byAgent = [...links].flatMap(([app, [a, ...older]]): BoardRow[] => {
       const score = scoreOf(app);
       if (a!.removed_at !== null && !score) return [];
       const joined = Math.min(a!.created_at, ...(score ? older.map(o => o.created_at) : []));
@@ -190,7 +192,14 @@ export const handleUsers = async (env: StoreEnv) => {
     return [...byAgent, { ...who, joined: u.created_at, id: null, agent: null, seen: null, strategy: null, candle: null, ...(byHand ?? none) }];
   });
   rows.sort((a, b) => (b.returnPct ?? -Infinity) - (a.returnPct ?? -Infinity) || (b.seen ?? 0) - (a.seen ?? 0) || b.trades - a.trades || 0);
-  return new Response(JSON.stringify(rows), { headers: { "content-type": "application/json", "cache-control": "public, max-age=10" } });
+  const keyed = await Promise.all(rows.map(async ({ user, ...r }) => ({ key: await traderKey(user, r.agent), ...r })));
+  return new Response(JSON.stringify(keyed), { headers: { "content-type": "application/json", "cache-control": "public, max-age=10" } });
+};
+
+export const handleTrader = async (env: StoreEnv, key: string) => {
+  if (!env.DB) return json({ error: "storage is not set up" }, 503);
+  if (!/^[0-9a-f]{16}$/.test(key)) return json({ error: "send the key of a leaderboard row" }, 400);
+  return new Response(JSON.stringify(await traderDetail(env.DB, chainOf(env), key)), { headers: { "content-type": "application/json", "cache-control": "public, max-age=10" } });
 };
 
 export const handleBoard = async (env: StoreEnv, agents = agentsOf()) => {

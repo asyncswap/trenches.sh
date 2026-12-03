@@ -9,6 +9,7 @@ import { inMonth, summarise } from "./ledger";
 import { ago } from "./market";
 import { ProveWallet } from "./ProveWallet";
 import { StrategyBox } from "./Strategies";
+import { TraderModal } from "./TraderModal";
 import { Avatar, Box, Field, Key, num, pct, tone, useKeys } from "./ui";
 import { FORK, useWallet } from "./wallet";
 
@@ -149,9 +150,9 @@ const Holds = ({ symbols }: { symbols: string[] }) => (
   </span>
 );
 
-const MemberRow = ({ m, place, cols, house }: { m: Member; place?: number; cols: string; house: boolean }) => (
-  <div className={`${cols} text-muted-foreground`}>
-    <span>{place ?? "—"}</span>
+const MemberRow = ({ m, place, cols, house, picked, onOpen }: { m: Member; place?: number; cols: string; house: boolean; picked: boolean; onOpen: () => void }) => (
+  <div onClick={onOpen} className={`${cols} cursor-pointer text-muted-foreground ${picked ? "bg-brand/15" : "hover:bg-muted/50"}`}>
+    <span className={picked ? "text-brand" : ""}>{place ?? "—"}</span>
     <span className="text-foreground" title={m.wallet ?? undefined}>
       <User owner={{ handle: m.handle ?? undefined, image: m.image ?? undefined }} fallback={m.wallet ?? "anon"} />
     </span>
@@ -181,11 +182,27 @@ const MemberRow = ({ m, place, cols, house }: { m: Member; place?: number; cols:
   </div>
 );
 
-export const BoardBox = ({ board, cursor, onOpen }: { board: Board; cursor: number; onOpen: (id: string) => void }) => {
+export const BoardBox = ({ board, onOpen }: { board: Board; onOpen: (id: string) => void }) => {
   const hasHouse = board.rows.length > 0;
   const cols = hasHouse ? HOUSE_COLS : COLS;
   const ownerOf = useOwner();
   const members = useMembers();
+  const [cursor, setCursor] = useState(0);
+  const [openKey, setOpenKey] = useState<string>();
+  const opened = members?.find(m => m.key === openKey);
+  const count = board.rows.length + (members?.length ?? 0);
+  useKeys(
+    e => {
+      if (e.key === "ArrowDown" || e.key === "j") setCursor(c => Math.max(0, Math.min(count - 1, c + 1)));
+      else if (e.key === "ArrowUp") setCursor(c => Math.max(0, c - 1));
+      else if (e.key === "Enter" && cursor < count) {
+        const agent = board.rows[cursor];
+        if (agent) onOpen(agent.id);
+        else setOpenKey(members![cursor - board.rows.length]!.key);
+      } else return false;
+    },
+    [],
+  );
   const { account: wallet } = useWallet();
   const failed = board.rows.find(r => r.error);
   const empty = !board.rows.length && !members?.length;
@@ -218,8 +235,8 @@ export const BoardBox = ({ board, cursor, onOpen }: { board: Board; cursor: numb
                 <span>{a.stats.startedAt ? since(a.stats.startedAt) : "—"}</span>
               </div>
             ))}
-            {members?.map(m => (
-              <MemberRow key={m.id ?? `${m.handle}${m.wallet}${m.joined}`} cols={cols} house={hasHouse} m={m} place={place(m.returnPct)} />
+            {members?.map((m, i) => (
+              <MemberRow key={m.key} cols={cols} house={hasHouse} m={m} place={place(m.returnPct)} picked={board.rows.length + i === cursor} onOpen={() => (setCursor(board.rows.length + i), setOpenKey(m.key))} />
             ))}
           </div>
         )}
@@ -228,6 +245,7 @@ export const BoardBox = ({ board, cursor, onOpen }: { board: Board; cursor: numb
         <p className={failed ? "text-bad" : "text-muted-foreground"}>{failed ? `${failed.name} · ${failed.error}` : `House agents are read from Hedera ${board.network}${members?.length ? ", everyone else from their trades on Base" : ""}`}</p>
       ) : null}
       <ProveWallet wallet={wallet} />
+      {opened ? <TraderModal m={opened} onClose={() => setOpenKey(undefined)} /> : null}
     </Box>
   );
 };

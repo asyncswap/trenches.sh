@@ -2,7 +2,7 @@ import { CANDLES, candleSeconds, isCandle } from "../src/trade/candles";
 import { setMarketSource } from "../src/trade/market";
 import { delayedCandles, fastCandles } from "./fast";
 import { handleMcp } from "./mcp";
-import { handleBoard, handleMe, handleUsers, indexTopics, type StoreEnv } from "./store";
+import { handleBoard, handleMe, handleTrader, handleUsers, indexTopics, type StoreEnv } from "./store";
 
 export type Env = StoreEnv & {
   ASSETS: { fetch: (request: Request) => Promise<Response> };
@@ -114,6 +114,7 @@ export default {
     if (url.pathname === "/api/me" || url.pathname.startsWith("/api/me/")) return handleMe(request, env, url.pathname.slice("/api/me".length));
     if (url.pathname === "/api/board") return handleBoard(env);
     if (url.pathname === "/api/users") return handleUsers(env);
+    if (url.pathname === "/api/trader") return handleTrader(env, url.searchParams.get("key") ?? "");
     if (url.pathname.startsWith("/api/market/")) return gecko(request, env, url.pathname.slice("/api/market".length), url.search);
     return env.ASSETS.fetch(request);
   },

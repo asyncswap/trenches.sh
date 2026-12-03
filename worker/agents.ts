@@ -1,7 +1,10 @@
-import { verifyMessage, type Address, type Hex } from "viem";
-import { openLots, toFills, type LedgerTrade } from "../src/trade/fills";
-import { chatPrompt, readPlan } from "../src/trade/plan";
+import { formatEther, formatUnits, verifyMessage, type Address, type Hex } from "viem";
+import { fromEthSide } from "../src/trade/ethPool";
+import { fillUsd, openLots, toFills, type LedgerTrade } from "../src/trade/fills";
+import { tokenPrices } from "../src/trade/market";
+import { chatPrompt, OFF, readPlan, targetReached, type Plan } from "../src/trade/plan";
 import { OLD_AFTER, type Proposal } from "../src/trade/proposal";
+import { USDC } from "../src/trade/swaps";
 import { clientFor } from "./rpc";
 import type { Db, StoreEnv } from "./store";
 
@@ -10,6 +13,7 @@ export const APPS = ["Claude Code", "Codex", "Claude", "ChatGPT", "Other"];
 export const MAX_AGENTS = 10;
 const KEEP_DECISIONS = 1000;
 const KEEP_LOG = 200;
+const ASK_AGAIN = 60 * 60_000;
 const PROOF_AGE = 10 * 60_000;
 const KEY = /^k_[0-9a-f]{48}$/;
 
@@ -77,7 +81,7 @@ export const planOf = async (db: Db, user: string) => {
 
 type Row = { account: string; side: "buy" | "sell"; token: string; symbol: string; decimals: number; tokens: string; eth: string; gas: string; eth_usd: number; ts: number; hash: string };
 
-const heldBy = async (db: Db, user: string, chain: number) => {
+const heldBy = async (db: Db, user: string, chain: number, pricesOf: typeof tokenPrices) => {
   const [trades, pools] = await Promise.all([
     db
       .prepare("SELECT t.account, t.side, t.token, t.symbol, t.decimals, t.tokens, t.eth, t.gas, t.eth_usd, t.ts, t.hash FROM trades t JOIN wallets w ON w.address = t.account AND w.user_id = t.user_id WHERE t.user_id = ?1 AND t.chain = ?2 ORDER BY t.ts, t.block, t.rowid")
@@ -86,17 +90,33 @@ const heldBy = async (db: Db, user: string, chain: number) => {
     db.prepare("SELECT token, pool FROM proposals WHERE user_id = ?1 ORDER BY at").bind(user).all<{ token: string; pool: string }>(),
   ]);
   const poolOf = new Map(pools.results.map(p => [p.token, p.pool]));
-  return openLots(trades.results.map(({ eth_usd, ...t }) => ({ ...t, ethUsd: eth_usd }))).map(l => ({
-    symbol: l.symbol,
-    token: l.token,
-    pool: poolOf.get(l.token) ?? "use find_pools with the token",
-    amount: Number(l.qty.toPrecision(6)),
-    averagePriceUsd: Number((l.costUsd / l.qty).toPrecision(6)),
-    heldMinutes: Math.round((Date.now() - l.openedAt) / 60_000),
-  }));
+  const lots = openLots(trades.results.map(({ eth_usd, ...t }) => ({ ...t, ethUsd: eth_usd }))).filter(l => l.token !== USDC);
+  const prices: Record<string, number> = lots.length ? await pricesOf([...new Set(lots.map(l => l.token))]).catch(() => ({})) : {};
+  return lots.map(l => {
+    const paid = l.costUsd / l.qty;
+    const price = prices[l.token];
+    return {
+      symbol: l.symbol,
+      token: l.token,
+      pool: poolOf.get(l.token) ?? "use find_pools with the token",
+      amount: Number(l.qty.toPrecision(6)),
+      averagePriceUsd: Number(paid.toPrecision(6)),
+      ...(price && paid ? { priceUsd: Number(price.toPrecision(6)), changePct: Math.round((price / paid - 1) * 1000) / 10 } : {}),
+      heldMinutes: Math.round((Date.now() - l.openedAt) / 60_000),
+    };
+  });
 };
 
-export const checkIn = async (db: Db, agent: AgentRef, message: string, chain: number, now = Date.now()) => {
+type Held = Awaited<ReturnType<typeof heldBy>>[number];
+
+const dueSales = (plan: Plan, holding: Held[], proposals: { side: string; token: string; at: number; answer: string | null; hash: string | null }[], now: number) =>
+  holding.flatMap(h => {
+    const target = h.changePct === undefined ? undefined : targetReached(plan, h.changePct);
+    const asked = proposals.some(p => p.side === "sell" && p.token === h.token && !p.hash && now - p.at < (p.answer === "rejected" ? ASK_AGAIN : OLD_AFTER));
+    return target && !asked ? [`${h.symbol} is ${h.changePct! >= 0 ? "up" : "down"} ${Math.abs(h.changePct!)}% and reached their ${target}. Propose selling 100% of it now, even when your strategy says hold.`] : [];
+  });
+
+export const checkIn = async (db: Db, agent: AgentRef, message: string, chain: number, now = Date.now(), pricesOf = tokenPrices) => {
   const first = await db.prepare("SELECT hello_at FROM agents WHERE id = ?1").bind(agent.id).first<{ hello_at: number | null }>();
   await db.prepare("UPDATE agents SET hello = ?2, hello_at = ?3 WHERE id = ?1").bind(agent.id, message, now).run();
   if (!first?.hello_at) await saveEntry(db, agent, { action: "hello", reason: message }, now);
@@ -106,19 +126,21 @@ export const checkIn = async (db: Db, agent: AgentRef, message: string, chain: n
       .prepare("SELECT COALESCE((SELECT address FROM wallets WHERE user_id = ?1 ORDER BY proved_at DESC LIMIT 1), (SELECT wallet FROM users WHERE id = ?1)) AS address")
       .bind(agent.user)
       .first<{ address: string | null }>(),
-    heldBy(db, agent.user, chain),
+    heldBy(db, agent.user, chain, pricesOf),
     db
       .prepare("SELECT p.side, p.amount, p.symbol, p.token, p.pool, p.at, p.answer, t.hash FROM proposals p LEFT JOIN trades t ON t.proposal_id = p.id AND t.chain = ?2 WHERE p.agent_id = ?1 ORDER BY p.at DESC LIMIT 10")
       .bind(agent.id, chain)
       .all<{ side: string; amount: string; symbol: string; token: string; pool: string; at: number; answer: string | null; hash: string | null }>(),
   ]);
+  const due = dueSales(plan, holding, proposals.results, now);
+  const percent = (v: string) => (v === OFF ? OFF : `${v}%`);
   return {
     connected: true,
-    settings: { strategy: plan.strategy, candle: plan.candle, maxEthPerBuy: plan.max },
+    settings: { strategy: plan.strategy, candle: plan.candle, maxEthPerBuy: plan.max, takeProfit: percent(plan.takeProfit), stopLoss: percent(plan.stopLoss) },
     wallet: wallet?.address ?? null,
     instructions: chatPrompt({ ...plan, wallet: wallet?.address ?? undefined }),
     holding,
-    ...(holding.length ? { next: `They hold ${holding.map(h => h.symbol).join(", ")}. Read each one first, and check the exact balance with get_wallet. If your strategy is out, propose selling it.` } : {}),
+    ...(holding.length ? { next: `${due.map(d => `${d} `).join("")}They hold ${holding.map(h => h.symbol).join(", ")}. Read each one first, and check the exact balance with get_wallet. If your strategy is out, propose selling it.` } : {}),
     yourTrades: proposals.results.map(p => ({
       trade: p.side === "buy" ? `buy ${p.symbol} with ${p.amount} ETH` : `sell ${p.amount}% of their ${p.symbol}`,
       token: p.token,
@@ -175,17 +197,62 @@ export const proveWallet = async (env: StoreEnv, user: string, input: { address:
 
 export const scoreKey = (user: string, app: string | null) => `${user} ${app ?? ""}`;
 
-export const tradeScores = async (db: Db, chain: number) => {
+export const traderKey = async (user: string, app: string | null) => (await digest(scoreKey(user, app))).slice(0, 16);
+
+const traders = async (db: Db, chain: number) => {
   const { results } = await db
     .prepare("SELECT t.user_id, a.app, t.account, t.side, t.token, t.symbol, t.decimals, t.tokens, t.eth, t.gas, t.eth_usd, t.ts, t.hash FROM trades t JOIN wallets w ON w.address = t.account AND w.user_id = t.user_id LEFT JOIN agents a ON a.id = t.agent_id WHERE t.chain = ?1 ORDER BY t.ts DESC, t.block DESC, t.rowid DESC LIMIT 5000")
     .bind(chain)
     .all<Row & { user_id: string; app: string | null }>();
   const rows = results.reverse().map(({ user_id, app, eth_usd, ...t }) => ({ user: user_id, app, trade: { ...t, ethUsd: eth_usd } as LedgerTrade }));
-  const open = new Map([...Map.groupBy(rows, r => r.user)].map(([user, list]) => [user, new Set(openLots(list.map(r => r.trade)).map(l => l.token))]));
-  return new Map(
-    [...Map.groupBy(rows, r => scoreKey(r.user, r.app))].map(([key, list]) => {
-      const { user, app } = list[0]!;
-      const trades = list.map(r => r.trade);
+  const lotKey = (l: { account: string; token: string }) => `${l.account} ${l.token}`;
+  const open = new Map([...Map.groupBy(rows, r => r.user)].map(([user, list]) => [user, new Map(openLots(list.map(r => r.trade)).map(l => [lotKey(l), l.qty]))]));
+  return [...Map.groupBy(rows, r => scoreKey(r.user, r.app))].map(([key, list]) => {
+    const { user, app } = list[0]!;
+    const trades = list.map(r => r.trade);
+    const lots = openLots(trades).flatMap(l => {
+      const share = Math.min(1, (open.get(user)!.get(lotKey(l)) ?? 0) / l.qty);
+      return share > 0 && l.token !== USDC ? [{ ...l, qty: l.qty * share, costUsd: l.costUsd * share }] : [];
+    });
+    return { key, user, app, trades, lots };
+  });
+};
+
+export type TraderTrade = { side: "buy" | "sell"; symbol: string; amount: number; usd: number; ts: number; hash: string; profitUsd: number | null; profitPct: number | null };
+export type Trader = { holds: { symbol: string; token: string; amount: number; paidUsd: number }[]; trades: TraderTrade[] };
+const SHOWN_TRADES = 100;
+
+export const traderDetail = async (db: Db, chain: number, key: string): Promise<Trader> => {
+  for (const t of await traders(db, chain)) {
+    if ((await traderKey(t.user, t.app)) !== key) continue;
+    const fills = new Map(toFills(t.trades).filter(f => f.costKnown).map(f => [f.hash, f]));
+    return {
+      holds: t.lots.map(l => ({ symbol: l.symbol, token: l.token, amount: l.qty, paidUsd: l.costUsd })),
+      trades: t.trades
+        .slice(-SHOWN_TRADES)
+        .reverse()
+        .map(trade => {
+          const s = trade.token === USDC ? fromEthSide(trade) : trade;
+          const f = fills.get(trade.hash);
+          return {
+            side: s.side,
+            symbol: s.symbol,
+            amount: Number(formatUnits(BigInt(s.tokens), s.decimals)),
+            usd: Number(formatEther(BigInt(trade.eth))) * trade.ethUsd,
+            ts: trade.ts,
+            hash: trade.hash,
+            profitUsd: f ? fillUsd(f) : null,
+            profitPct: f && f.cost > 0 ? (f.pnl / f.cost) * 100 : null,
+          };
+        }),
+    };
+  }
+  return { holds: [], trades: [] };
+};
+
+export const tradeScores = async (db: Db, chain: number) =>
+  new Map(
+    (await traders(db, chain)).map(({ key, user, app, trades, lots }) => {
       const closed = toFills(trades).filter(f => f.costKnown);
       const cost = closed.reduce((s, f) => s + f.cost, 0);
       return [
@@ -193,7 +260,7 @@ export const tradeScores = async (db: Db, chain: number) => {
         {
           user,
           app,
-          holds: [...new Set(openLots(trades).filter(l => open.get(user)!.has(l.token)).map(l => l.symbol))],
+          holds: [...new Set(lots.map(l => l.symbol))],
           trades: trades.length,
           returnPct: cost > 0 ? (closed.reduce((s, f) => s + f.pnl, 0) / cost) * 100 : null,
           winRatePct: closed.length ? (closed.filter(f => f.pnl > 0).length / closed.length) * 100 : null,
@@ -201,4 +268,3 @@ export const tradeScores = async (db: Db, chain: number) => {
       ];
     }),
   );
-};
