@@ -74,12 +74,21 @@ export const ProposalModal = ({
   const problem = buy && Number(p.amount) > Number(max) ? `This is over your limit of ${max} ETH a buy. Change the limit in Agents, or ask for a smaller trade.` : !account || !balances ? undefined : buy && balances.eth <= amount ? "You do not have enough ETH for this and gas." : !buy && amount === 0n ? `You hold no ${symbol}.` : undefined;
   const worth = buy ? (price.value ? Number(p.amount) * price.value : undefined) : pool && balances ? (Number(amount) / 10 ** pool.base.decimals) * pool.priceUsd : undefined;
 
-  const approve = () => {
-    if (!pool) return;
-    onClose();
-    recordAnswer(p, symbol, true, agentOf(p.id));
-    answerPending(p.id, "approved");
-    onApprove(pool, amount).then(r => r && recordResult(p, symbol, r));
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  const approve = async () => {
+    if (!pool || busy) return;
+    if (!failed) {
+      recordAnswer(p, symbol, true, agentOf(p.id));
+      answerPending(p.id, "approved");
+    }
+    setBusy(true);
+    setFailed(undefined);
+    const r = await onApprove(pool, amount);
+    setBusy(false);
+    if (r) recordResult(p, symbol, r);
+    if (r && "error" in r) setFailed(r.error);
+    else onClose();
   };
   const reject = () => {
     recordAnswer(p, symbol, false, agentOf(p.id));
@@ -106,14 +115,16 @@ export const ProposalModal = ({
           {old ? <p className="text-bad">This is old, so the price may have moved. Ask your chat for a new one.</p> : null}
           {pool.liquidity < THIN ? <p className="text-bad">This pool is thin. It may be hard to sell.</p> : null}
           {problem ? <p className="text-bad">{problem}</p> : null}
+          {failed ? <p className="text-bad break-words">It did not go through: {failed}. You can approve it again for a fresh quote.</p> : null}
+          {busy ? <p className="text-muted-foreground italic">Trading. Confirm in your wallet.</p> : null}
           <p className="text-muted-foreground">Only approve a trade your own chat proposed. You get a fresh quote when you approve.</p>
           <div className="mt-3 flex flex-wrap gap-3">
             {account ? (
-              <Action onClick={approve} disabled={!balances || !!problem}>{buy ? "Approve buy" : "Approve sell"}</Action>
+              <Action onClick={approve} disabled={busy || !balances || !!problem}>{failed ? "Try again" : buy ? "Approve buy" : "Approve sell"}</Action>
             ) : (
               <Action onClick={onConnect}>Connect wallet</Action>
             )}
-            <Action onClick={reject}>Reject</Action>
+            {failed ? null : <Action onClick={reject} disabled={busy}>Reject</Action>}
           </div>
         </>
       ) : (

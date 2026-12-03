@@ -37,7 +37,13 @@ const post = async <T>(path: string, body: unknown, headers: Record<string, stri
   return data;
 };
 
-export const getQuote = (tokenIn: string, tokenOut: string, amount: bigint, swapper: Address) =>
+export class Reverted extends Error {
+  constructor(readonly hash: Hex) {
+    super(`Transaction reverted: ${hash}`);
+  }
+}
+
+export const getQuote = (tokenIn: string, tokenOut: string, amount: bigint, swapper: Address, noHooks = false) =>
   post<Quote>(
     "/quote",
     {
@@ -49,6 +55,7 @@ export const getQuote = (tokenIn: string, tokenOut: string, amount: bigint, swap
       tokenOutChainId: base.id,
       swapper,
       autoSlippage: "DEFAULT",
+      ...(noHooks ? { hooksOptions: "V4_NO_HOOKS" } : {}),
     },
     { ...NO_PERMIT, ...(tokenIn === NATIVE ? { "x-erc20eth-enabled": "true" } : {}) },
   );
@@ -62,7 +69,7 @@ const send = async (tx: Tx) => {
     ...(tx.gasLimit ? { gas: BigInt(tx.gasLimit) } : {}),
   });
   const receipt = await publicClient.waitForTransactionReceipt({ hash });
-  if (receipt.status !== "success") throw new Error(`Transaction reverted: ${hash}`);
+  if (receipt.status !== "success") throw new Reverted(hash);
   return hash;
 };
 

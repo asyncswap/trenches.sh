@@ -8,7 +8,7 @@ import { Docs } from "./Docs";
 import { shortcutRows } from "./keys";
 import { ago, newPools, poolByAddress, poolTrades, searchPools, priceText, trendingPools, usd, type Pool, type Trade as Fill } from "./market";
 import { ethPriceUsd } from "./ethPrice";
-import { NATIVE, execute, getQuote } from "./swap";
+import { NATIVE, Reverted, execute, getQuote } from "./swap";
 import { Agents } from "./Agents";
 import { AgentBox, BoardBox, useBoard } from "./Leaderboard";
 import { LogsBox, mergeLogs, type LogLine, type Status } from "./Logs";
@@ -75,10 +75,17 @@ const trade = async (pool: Pool, side: "buy" | "sell", amount: bigint, account: 
       if (held < amount) throw new Error(`you pay with ${coin.symbol} here. It costs ${num(Number(formatUnits(amount, coin.decimals)), 4)} and you have ${num(Number(formatUnits(held, coin.decimals)), 4)}`);
     }
     const [tokenIn, tokenOut] = eth ? [NATIVE, coin.address] : [coin.address, NATIVE];
-    const q = await getQuote(tokenIn, tokenOut, amount, account);
-    const out = Number(formatUnits(BigInt(q.quote.output.amount), eth ? coin.decimals : 18));
-    pushStatus({ tone: "info", text: `${label} · ${num(out)} ${eth ? coin.symbol : "ETH"}` });
-    const hash = await execute(q, account, step => pushStatus({ tone: "info", text: `${label} · ${step}` }));
+    const attempt = async (noHooks: boolean) => {
+      const q = await getQuote(tokenIn, tokenOut, amount, account, noHooks);
+      const out = Number(formatUnits(BigInt(q.quote.output.amount), eth ? coin.decimals : 18));
+      pushStatus({ tone: "info", text: `${label} · ${num(out)} ${eth ? coin.symbol : "ETH"}` });
+      return { out, hash: await execute(q, account, step => pushStatus({ tone: "info", text: `${label} · ${step}` })) };
+    };
+    const { out, hash } = await attempt(false).catch(async e => {
+      if (!(e instanceof Reverted)) throw e;
+      pushStatus({ tone: "bad", text: `${label} · a pool on the route refused the swap, trying again without hook pools`, hash: e.hash });
+      return attempt(true);
+    });
     pushStatus({ tone: "good", text: `${side === "buy" ? "bought" : "sold"} ${name}`, hash });
     const result = { hash, eth: eth ? Number(formatEther(amount)) : out };
     recordTrade(coin, eth ? "buy" : "sell", account, hash, proposal).catch(e => pushStatus({ tone: "bad", text: `${label} went through, but PnL missed it · ${(e as Error).message.slice(0, 100)}`, hash }));
