@@ -109,6 +109,15 @@ const ConnectModal = ({ member, onClose }: { member: boolean; onClose: () => voi
       .catch(e => setError((e as Error).message))
       .finally(() => setBusy(false));
   };
+  if (made && agent?.hello)
+    return (
+      <Modal title="Connect your chat" onClose={onClose}>
+        <div role="status">
+          <p className="text-good">● {made.client} is connected</p>
+          <p className="break-words">{agent.hello}</p>
+        </div>
+      </Modal>
+    );
   return (
     <Modal title="Connect your chat" onClose={onClose}>
       <Field label="App" className="whitespace-normal!">
@@ -127,16 +136,9 @@ const ConnectModal = ({ member, onClose }: { member: boolean; onClose: () => voi
           <p className="text-muted-foreground">This link is yours alone, so keep it private. It can read and suggest trades, but it cannot move money. You see it only once.</p>
           <h3 className="mt-4 text-brand">2. Ask it to say hello</h3>
           <CopyLine text={HELLO_PROMPT} />
-          <div role="status" className={`mt-4 border px-3 py-2 ${agent?.hello ? "border-good/60" : "border-dashed border-brand/60"}`}>
-            {agent?.hello ? (
-              <>
-                <p className="text-good">● {made.client} is connected</p>
-                <p className="break-words">{agent.hello}</p>
-              </>
-            ) : (
-              <p className="text-brand">{agent?.seen ? `○ ${made.client} found the link. Waiting for its hello.` : `○ Waiting for ${made.client}. Its first message shows up here.`}</p>
-            )}
-          </div>
+          <p role="status" className="mt-4 border border-dashed border-brand/60 px-3 py-2 text-brand">
+            {agent?.seen ? `○ ${made.client} found the link. Waiting for its hello.` : `○ Waiting for ${made.client}. Its first message shows up here.`}
+          </p>
         </>
       ) : member ? (
         <>
