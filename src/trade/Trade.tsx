@@ -755,6 +755,10 @@ export const Trade = () => {
   const [poolAddress, setPoolAddress] = useState(() => (new URLSearchParams(location.search).get("token") ? null : (new URLSearchParams(location.search).get("pool")?.toLowerCase() ?? null)));
   const [seed, setSeed] = useState<Pool>();
   const [poolsMenu, setPoolsMenu] = useState(false);
+  useState(() => {
+    const m = new URLSearchParams(location.search).get("markets");
+    if (m && (LISTS as readonly string[]).includes(m)) localStorage.setItem("trenches.list", m);
+  });
   const [listRaw, setList] = useStored("trenches.list", "trending");
   const list = (LISTS.includes(listRaw as List) ? listRaw : "trending") as List;
   const [size, setSize] = useStored("trenches.quickBuy", "0.001");
@@ -782,10 +786,7 @@ export const Trade = () => {
   const next = <T,>(all: readonly T[], v: T) => all[(all.indexOf(v) + 1) % all.length]!;
   const [cursor, setCursor] = useState(0);
   const [finder, setFinder] = useState(() => new URLSearchParams(location.search).has("markets"));
-  useEffect(() => {
-    const m = new URLSearchParams(location.search).get("markets");
-    if (m && (LISTS as readonly string[]).includes(m)) setList(m);
-  }, []);
+
   const [help, setHelp] = useState(false);
   const [themes, setThemes] = useState(false);
   const [modal, setModal] = useState<"settings" | "spend" | "profile">();
