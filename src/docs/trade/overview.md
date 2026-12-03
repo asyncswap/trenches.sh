@@ -27,8 +27,34 @@ against sells. The green number in Txns is buys and the red one is sells.
 
 ## Finding a coin
 
-`f` searches by name or address, `k` lists the pools with the most liquidity and
-`n` lists the newest. Move with `↑` `↓` and press `enter`.
+`/` searches from anywhere: type a name, symbol or address and press `enter`.
+
+`f` opens Markets. `Tab` moves between the lists:
+
+- **trending** has the most trades this hour.
+- **top** has the most liquidity.
+- **new** has the newest pools.
+- **gainers** rose the most this hour.
+- **spikes** trade far more this hour than they usually do.
+- **traction** are under a day old, with real liquidity and more buys than sells.
+
+The funnel on a column title filters it: least liquidity on **liq**, oldest pool
+on **age**, and ETH or USDC pairs and hiding stablecoins and wrapped ETH and BTC
+on **token**. `1` to `4` step through the same filters. Markets shows one pool
+per coin, the deepest, and leaves out pools with little trading and pools under
+a week old that claim millions in liquidity, since their price is likely made up.
+
+The last column warns you about a pool. Hover an icon for the reason.
+
+- ⚠️ the price looks made up, liquidity is under $50K, or sells are twice the
+  buys this hour.
+- 🆕 the pool is under an hour old.
+- 🔥 it trades over 3x its daily pace this hour.
+
+The arrows on a column title sort by it, high to low. Click again for low to
+high, and a third time to go back to the list's own order. Your choice is remembered.
+
+Move with `↑` `↓` and press `enter`.
 
 ## Profit
 
