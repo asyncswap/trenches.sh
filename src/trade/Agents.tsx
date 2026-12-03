@@ -387,6 +387,7 @@ export const Agents = ({ coin, mine, logs, wallet, right, onLogs, onPending }: {
       .catch(e => mine === turn.current && setError((e as Error).message));
   };
   useEffect(() => {
+    if (!LOCAL) return;
     request();
     const id = setInterval(request, 3_000);
     return () => (clearInterval(id), void turn.current++);
