@@ -1,7 +1,7 @@
 import { CANDLES, candleSeconds, isCandle } from "../src/trade/candles";
 import { setMarketSource } from "../src/trade/market";
 import { delayedCandles, fastCandles } from "./fast";
-import { handleRunner } from "./hedera";
+import { handleRunner, hederaPoolsRoute } from "./hedera";
 import { handleMcp } from "./mcp";
 import { handleBoard, handleMe, handleTrader, handleUsers, indexTopics, type StoreEnv } from "./store";
 
@@ -111,6 +111,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/uniswap/")) return uniswap(request, env, url.pathname.slice("/api/uniswap".length));
     if (url.pathname === "/api/candles") return candles(request, env);
+    if (url.pathname === "/api/hedera/pools") return hederaPoolsRoute();
     if (url.pathname.startsWith("/api/runner/")) return handleRunner(request, env, url.pathname.slice("/api/runner".length));
     if (url.pathname === "/mcp") return handleMcp(request, env);
     if (url.pathname.startsWith("/mcp/")) return handleMcp(request, env, url.pathname.slice("/mcp/".length));

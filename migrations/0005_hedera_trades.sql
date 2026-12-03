@@ -1,6 +1,6 @@
 CREATE TABLE hedera_trades (
   id TEXT PRIMARY KEY,
-  agent_id TEXT NOT NULL REFERENCES agents(id),
+  agent_id TEXT REFERENCES agents(id),
   user_id TEXT NOT NULL REFERENCES users(id),
   token_id TEXT NOT NULL,
   symbol TEXT NOT NULL,

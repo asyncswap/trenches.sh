@@ -25,6 +25,8 @@ import { useTrades, type LedgerTrade } from "./ledger";
 import { ChartBox, priceOf } from "./PriceChart";
 import { ProposalModal, useProposal } from "./Approve";
 import { HederaModal, clearHederaId, hederaIdOf } from "./HederaApprove";
+import { BuyHederaModal, HederaMarkets } from "./HederaMarkets";
+import type { HederaPool } from "../../worker/hedera";
 import { isActive, pendingLink, useConnections, type Pending } from "./connections";
 import { recordTrade } from "./record";
 import { countSince, isEth, type Swap } from "./swaps";
@@ -154,7 +156,7 @@ const AgentStatus = ({ onAgents, onPending }: { onAgents: () => void; onPending:
   );
 };
 
-const Header = ({ onHelp, onProfile, onPending, onOpenPool, view, act }: { onHelp: () => void; onProfile: () => void; onPending: (p: Pending) => void; onOpenPool: (p: Pool) => void; view: View; act: (k: string) => void }) => {
+const Header = ({ onHelp, onProfile, onPending, onOpenPool, view, act, onHedera }: { onHelp: () => void; onProfile: () => void; onPending: (p: Pending) => void; onOpenPool: (p: Pool) => void; view: View; act: (k: string) => void; onHedera: boolean }) => {
   const { profile } = useWallet();
   const block = usePoll(async () => {
     const t = performance.now();
@@ -203,10 +205,11 @@ const Header = ({ onHelp, onProfile, onPending, onOpenPool, view, act }: { onHel
         </a>
         <div className="flex shrink-0 items-center gap-4 sm:gap-6">
           <div className="text-right leading-snug">
-            <div className="flex items-center justify-end gap-2 whitespace-nowrap text-brand">
-              <img src={baseLogo} alt="" className="size-3" />
-              {FORK ? "Base Fork" : "Base Mainnet"}
-            </div>
+            <button type="button" title="Change network (C)" onClick={() => act("C")} className="flex items-center justify-end gap-2 whitespace-nowrap text-brand hover:text-foreground">
+              <span>[C]</span>
+              {onHedera ? null : <img src={baseLogo} alt="" className="size-3" />}
+              {onHedera ? "Hedera Testnet" : FORK ? "Base Fork" : "Base Mainnet"}
+            </button>
             <div>
               <span className={block.value && block.value.ms < 300 ? "text-good" : "text-brand"}>{block.value ? `${block.value.ms}ms` : "…"}</span> latency
             </div>
@@ -757,6 +760,9 @@ export const Trade = () => {
   const [seed, setSeed] = useState<Pool>();
   const [poolsMenu, setPoolsMenu] = useState(false);
   const [hederaId, setHederaId] = useState(() => hederaIdOf(location.href));
+  const [networkRaw, setNetwork] = useStored("trenches.network", "base");
+  const onHedera = networkRaw === "hedera";
+  const [hederaBuy, setHederaBuy] = useState<HederaPool>();
   useState(() => {
     const m = new URLSearchParams(location.search).get("markets");
     if (m && (LISTS as readonly string[]).includes(m)) localStorage.setItem("trenches.list", m);
@@ -940,6 +946,8 @@ export const Trade = () => {
   };
 
   const act = (k: string): boolean | void => {
+    if (k === "C") return void setNetwork(onHedera ? "base" : "hedera");
+    if (onHedera && view === "trade" && ["b", "s", "x", "Enter", "ArrowDown", "ArrowUp", "j", "f", "k", "n", "Tab", "p"].includes(k)) return;
     if (k === "/") document.getElementById(NAV_SEARCH)?.focus();
     else if (k === "?") setHelp(true);
     else if (k === "T") setThemes(true);
@@ -1003,6 +1011,7 @@ export const Trade = () => {
         }}
         view={view}
         act={act}
+        onHedera={onHedera}
       />
       {view === "pnl" ? (
         <Pnl onBack={() => show("trade")} />
@@ -1028,7 +1037,9 @@ export const Trade = () => {
               <EmptyPool act={act} />
             )}
           </div>
-          {finder && !pool ? (
+          {onHedera ? (
+            <HederaMarkets onBuy={setHederaBuy} />
+          ) : finder && !pool ? (
             <MarketsBox
               list={list}
               act={act}
@@ -1063,6 +1074,19 @@ export const Trade = () => {
       <ShortcutsOverlay rows={shortcutRows} open={help} onClose={() => setHelp(false)} />
       {modal === "settings" ? <SettingsModal size={size} sellPct={sellPct} onSize={setSize} onSellPct={setSellPct} onClose={() => setModal(undefined)} /> : null}
       {modal === "profile" ? <ProfileModal onClose={() => setModal(undefined)} /> : null}
+      {hederaBuy && !modal ? (
+        <BuyHederaModal
+          pool={hederaBuy}
+          onClose={() => setHederaBuy(undefined)}
+          onBought={id => {
+            setHederaBuy(undefined);
+            const url = new URL(location.href);
+            url.searchParams.set("hedera", id);
+            history.replaceState(history.state, "", url);
+            setHederaId(id);
+          }}
+        />
+      ) : null}
       {hederaId && !modal ? <HederaModal id={hederaId} onClose={() => (clearHederaId(), setHederaId(null))} /> : null}
       {proposal && !modal ? (
         <ProposalModal

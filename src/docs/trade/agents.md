@@ -79,6 +79,10 @@ The link opens a Trade on Hedera window. Approve it and the trenches agent
 account makes the trade, up to 25 HBAR, and writes your chat's reason to a
 Hedera topic. The window shows the result and a HashScan link.
 
+Press `C`, or click the network in the top right, to switch the dashboard to
+Hedera testnet. Markets then lists SaucerSwap pools. Click one, or press `b`,
+to buy it with HBAR through the same agent account. Press `C` again for Base.
+
 ## Following along
 
 **Decisions** on the `a` tab is what it said, bought, sold and skipped, with its

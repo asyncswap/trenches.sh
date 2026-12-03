@@ -28,9 +28,17 @@ export const hederaPools = async (minHbarDepth = 100, get: typeof fetch = fetch)
   return [...best.values()].sort((a, b) => b.hbarDepth - a.hbarDepth);
 };
 
+export const hederaPoolsRoute = async () => {
+  try {
+    return new Response(JSON.stringify(await hederaPools(100)), { headers: { "content-type": "application/json", "cache-control": "public, max-age=15" } });
+  } catch (e) {
+    return new Response(JSON.stringify({ error: (e as Error).message }), { status: 502, headers: { "content-type": "application/json" } });
+  }
+};
+
 export type HederaTrade = {
   id: string;
-  agent: string;
+  agent: string | null;
   app: string;
   tokenId: string;
   symbol: string;
@@ -47,7 +55,7 @@ export type HederaTrade = {
 };
 
 const COLUMNS =
-  "h.id, h.agent_id AS agent, a.app, h.token_id AS tokenId, h.symbol, h.fee, h.hbar, h.reason, h.at, h.answer, h.status, h.tx_id AS txId, h.received, h.error, h.topic_seq AS topicSeq";
+  "h.id, h.agent_id AS agent, COALESCE(a.app, 'you') AS app, h.token_id AS tokenId, h.symbol, h.fee, h.hbar, h.reason, h.at, h.answer, h.status, h.tx_id AS txId, h.received, h.error, h.topic_seq AS topicSeq";
 
 const random = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, "0")).join("");
 
@@ -60,14 +68,27 @@ export const saveHederaTrade = async (db: Db, agent: AgentRef, t: { tokenId: str
   return id;
 };
 
+export const buyOnHedera = async (db: Db, user: string, tokenId: string, hbar: number, now = Date.now()) => {
+  if (!TOKEN_ID.test(tokenId)) throw new Error("send a Hedera token id");
+  if (!(hbar > 0) || hbar > HEDERA_MAX_HBAR) throw new Error(`spend more than 0 and up to ${HEDERA_MAX_HBAR} HBAR`);
+  const pool = (await hederaPools(0)).find(p => p.tokenId === tokenId);
+  if (!pool) throw new Error("no SaucerSwap pool with HBAR for that token");
+  const id = random();
+  await db
+    .prepare("INSERT INTO hedera_trades (id, agent_id, user_id, token_id, symbol, fee, hbar, reason, at, answer, answered_at) VALUES (?1, NULL, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'approved', ?8)")
+    .bind(id, user, tokenId, pool.symbol.slice(0, 40), pool.fee, hbar, "bought from the dashboard", now)
+    .run();
+  return id;
+};
+
 export const hederaTrade = (db: Db, user: string, id: string) =>
-  db.prepare(`SELECT ${COLUMNS} FROM hedera_trades h JOIN agents a ON a.id = h.agent_id WHERE h.id = ?1 AND h.user_id = ?2`).bind(id, user).first<HederaTrade>();
+  db.prepare(`SELECT ${COLUMNS} FROM hedera_trades h LEFT JOIN agents a ON a.id = h.agent_id WHERE h.id = ?1 AND h.user_id = ?2`).bind(id, user).first<HederaTrade>();
 
 export const answerHederaTrade = (db: Db, user: string, id: string, answer: "approved" | "rejected", now = Date.now()) =>
   db.prepare("UPDATE hedera_trades SET answer = ?3, answered_at = ?4 WHERE id = ?1 AND user_id = ?2 AND answer IS NULL").bind(id, user, answer, now).run();
 
 export const approvedHederaTrades = async (db: Db) =>
-  (await db.prepare(`SELECT ${COLUMNS} FROM hedera_trades h JOIN agents a ON a.id = h.agent_id WHERE h.answer = 'approved' AND h.status IS NULL ORDER BY h.answered_at LIMIT 20`).all<HederaTrade>()).results;
+  (await db.prepare(`SELECT ${COLUMNS} FROM hedera_trades h LEFT JOIN agents a ON a.id = h.agent_id WHERE h.answer = 'approved' AND h.status IS NULL ORDER BY h.answered_at LIMIT 20`).all<HederaTrade>()).results;
 
 export const claimHederaTrade = async (db: Db, id: string) =>
   !!(await db.prepare("UPDATE hedera_trades SET status = 'running' WHERE id = ?1 AND answer = 'approved' AND status IS NULL RETURNING id").bind(id).first<{ id: string }>());
