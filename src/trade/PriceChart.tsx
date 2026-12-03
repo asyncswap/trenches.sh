@@ -1,22 +1,44 @@
-import { useState, type ReactNode } from "react";
-import { candleSeconds } from "./candles";
+import type { ReactNode } from "react";
 import { openLots, type LedgerTrade } from "./fills";
-import { poolCandles, usd, type Pool } from "./market";
-import { Box, num, pct, tone, usePoll } from "./ui";
+import { poolCandles, usd, type Candle, type Pool } from "./market";
+import { Box, num, pct, tone, usePoll, useStored } from "./ui";
 
-const SIZES = ["1m", "5m", "15m", "1h", "4h"] as const;
+const SIZES = ["1m", "5m", "15m", "1h", "4h", "1d", "7d", "all"] as const;
 type Size = (typeof SIZES)[number];
-const SECONDS: Record<Size, number> = { "1m": candleSeconds("1m"), "5m": candleSeconds("5m"), "15m": candleSeconds("15m"), "1h": 3600, "4h": 14_400 };
+const DAY = 86_400;
+const WEEK = 7 * DAY;
+const SECONDS: Record<Exclude<Size, "all">, number> = { "1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14_400, "1d": DAY, "7d": WEEK };
+const STEPS = [60, 300, 900, 3600, 14_400, 43_200, DAY];
 const SHOWN = 150;
+const DAYS = 1000;
+const MONDAY = 4 * DAY;
 const W = 1000;
 const H = 100;
 
-const load = (pool: string, size: Size) => {
-  const s = SECONDS[size];
-  return s < 3600 ? poolCandles(pool, "minute", s / 60, SHOWN) : poolCandles(pool, "hour", s / 3600, SHOWN);
+export const weekly = (days: Candle[]): Candle[] => {
+  const weeks: Candle[] = [];
+  for (const d of days) {
+    const t = Math.floor((d.t - MONDAY) / WEEK) * WEEK + MONDAY;
+    const w = weeks.at(-1);
+    if (w?.t === t) weeks[weeks.length - 1] = { t, o: w.o, h: Math.max(w.h, d.h), l: Math.min(w.l, d.l), c: d.c, v: w.v + d.v };
+    else weeks.push({ ...d, t });
+  }
+  return weeks;
 };
 
-const clock = (t: number, day: boolean) => new Date(t * 1000).toLocaleString(undefined, day ? { month: "short", day: "numeric" } : { hour: "2-digit", minute: "2-digit" });
+export const stepFor = (ageSeconds: number) => STEPS.find(s => ageSeconds / s < SHOWN) ?? DAY;
+
+const load = async (pool: Pool, size: Size): Promise<{ candles: Candle[]; seconds: number }> => {
+  const all = size === "all";
+  const seconds = all ? stepFor((Date.now() - Date.parse(pool.createdAt)) / 1000 || Infinity) : SECONDS[size];
+  if (seconds === WEEK) return { candles: weekly(await poolCandles(pool.address, "day", 1, DAYS)), seconds };
+  if (seconds < DAY) return { candles: await (seconds < 3600 ? poolCandles(pool.address, "minute", seconds / 60, SHOWN) : poolCandles(pool.address, "hour", seconds / 3600, SHOWN)), seconds };
+  const days = await poolCandles(pool.address, "day", 1, all ? DAYS : SHOWN);
+  return days.length > 2 * SHOWN ? { candles: weekly(days), seconds: WEEK } : { candles: days, seconds };
+};
+
+const clock = (t: number, seconds: number) =>
+  new Date(t * 1000).toLocaleString(undefined, seconds >= 3600 ? { month: "short", day: "numeric", timeZone: seconds >= DAY ? "UTC" : undefined } : { hour: "2-digit", minute: "2-digit" });
 
 export const priceOf = (t: LedgerTrade) => {
   const tokens = Number(t.tokens) / 10 ** t.decimals;
@@ -30,9 +52,11 @@ export const candleAt = (times: number[], seconds: number, ms: number) => {
 };
 
 const PriceChart = ({ pool, size, mine }: { pool: Pool; size: Size; mine: LedgerTrade[] }) => {
-  const { value: candles, error } = usePoll(() => load(pool.address, size), [pool.address, size], 20_000);
+  const { value, error } = usePoll(() => load(pool, size), [pool.address, size], 20_000);
+  const candles = value?.candles;
   if (!candles?.length) return <p className={`pt-4 text-center ${error ? "text-bad" : "text-muted-foreground italic"}`}>{error?.endsWith("429") ? "market data is busy, trying again soon" : (error ?? (candles ? "no trades at this candle size" : "loading the chart"))}</p>;
-  const seconds = SECONDS[size];
+  const seconds = value!.seconds;
+  const cut = size === "all" && candles[0]!.t * 1000 > Date.parse(pool.createdAt) + 2 * DAY * 1000;
   const placed = mine.map(t => ({ t, i: candleAt(candles.map(c => c.t), seconds, t.ts) }));
   const marks = new Map<string, { i: number; buy: boolean; trades: LedgerTrade[] }>();
   for (const { t, i } of placed) {
@@ -49,12 +73,13 @@ const PriceChart = ({ pool, size, mine }: { pool: Pool; size: Size; mine: Ledger
   const pad = (high - low || high || 1) * 0.12;
   const [min, max] = [low - pad, high + pad];
   const step = W / candles.length;
+  const body = Math.min(step * 0.7, W / 60);
   const x = (i: number) => (i + 0.5) * step;
   const y = (v: number) => H - ((v - min) / (max - min)) * H;
   const last = candles.at(-1)!;
   const ticks = [0.1, 0.37, 0.63, 0.9].map(f => max - (max - min) * f).filter(v => Math.abs(y(v) - y(last.c)) > 5);
   const entryShown = entry !== undefined && entry > min && entry < max;
-  const times = [0.16, 0.39, 0.61, 0.82].map(f => Math.floor(f * (candles.length - 1)));
+  const times = [...new Set([0.16, 0.39, 0.61, 0.82].map(f => Math.floor(f * (candles.length - 1))))];
   return (
     <>
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_auto] grid-rows-[minmax(14rem,1fr)_auto] gap-x-3 tabular-nums">
@@ -65,7 +90,7 @@ const PriceChart = ({ pool, size, mine }: { pool: Pool; size: Size; mine: Ledger
               return (
                 <g key={c.t} stroke={color} fill={color}>
                   <line x1={x(i)} x2={x(i)} y1={y(c.h)} y2={y(c.l)} strokeWidth="1" vectorEffect="non-scaling-stroke" />
-                  <rect x={i * step + step * 0.15} width={step * 0.7} y={y(Math.max(c.o, c.c))} height={Math.max(0.3, Math.abs(y(c.o) - y(c.c)))} stroke="none" />
+                  <rect x={x(i) - body / 2} width={body} y={y(Math.max(c.o, c.c))} height={Math.max(0.3, Math.abs(y(c.o) - y(c.c)))} stroke="none" />
                 </g>
               );
             })}
@@ -98,7 +123,7 @@ const PriceChart = ({ pool, size, mine }: { pool: Pool; size: Size; mine: Ledger
         <div className="relative h-6 overflow-hidden text-muted-foreground">
           {times.map((i, n) => (
             <span key={i} className={`absolute -translate-x-1/2 whitespace-nowrap ${n === 1 || n === 2 ? "max-sm:hidden" : ""}`} style={{ left: `${(x(i) / W) * 100}%` }}>
-              {clock(candles[i]!.t, seconds >= 3600)}
+              {clock(candles[i]!.t, seconds)}
             </span>
           ))}
         </div>
@@ -113,29 +138,32 @@ const PriceChart = ({ pool, size, mine }: { pool: Pool; size: Size; mine: Ledger
                 <span className="text-brand">┄</span> your average {usd(entry)} <span className={tone(pool.priceUsd - entry)}>{pct((pool.priceUsd / entry - 1) * 100)}</span>
               </span>
             ) : null}
-            {hidden ? <span>{hidden} older, pick a bigger candle to see {hidden === 1 ? "it" : "them"}</span> : null}
+            {hidden ? <span>{hidden} older, pick {size === "all" ? "a smaller" : "a bigger"} candle to see {hidden === 1 ? "it" : "them"}</span> : null}
           </>
         ) : (
           <span>Your buys and sells show up here</span>
         )}
+        {cut ? <span>prices start {clock(candles[0]!.t, seconds)}, older ones are not available</span> : null}
       </p>
     </>
   );
 };
 
 export const ChartBox = ({ pool, mine, right }: { pool: Pool; mine: LedgerTrade[]; right: ReactNode }) => {
-  const [size, setSize] = useState<Size>("5m");
-  const [outside, setOutside] = useState(false);
+  const [saved, setSaved] = useStored("trenches.candle", "5m");
+  const [source, setSource] = useStored("trenches.chart", "own");
+  const size = SIZES.find(s => s === saved) ?? "5m";
+  const outside = source === "geckoterminal";
   const pick = (on: boolean) => `${on ? "text-foreground underline underline-offset-4" : "text-muted-foreground hover:text-foreground"}`;
   return (
     <Box title={`Chart ${pool.base.symbol}/${pool.quote.symbol}`} right={right} className="flex min-h-[30rem] flex-1 flex-col">
       <div className="mb-2 flex flex-wrap gap-x-4">
         {SIZES.map(s => (
-          <button key={s} type="button" aria-pressed={!outside && s === size} onClick={() => (setSize(s), setOutside(false))} className={pick(!outside && s === size)}>
+          <button key={s} type="button" aria-pressed={!outside && s === size} onClick={() => (setSaved(s), setSource("own"))} className={pick(!outside && s === size)}>
             {s}
           </button>
         ))}
-        <button type="button" aria-pressed={outside} onClick={() => setOutside(!outside)} className={`ml-auto ${pick(outside)}`}>
+        <button type="button" aria-pressed={outside} onClick={() => setSource(outside ? "own" : "geckoterminal")} className={`ml-auto ${pick(outside)}`}>
           GeckoTerminal
         </button>
       </div>

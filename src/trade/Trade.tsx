@@ -16,7 +16,7 @@ import { ChartBox, priceOf } from "./PriceChart";
 import { ProposalModal, useProposal } from "./Approve";
 import { isActive, pendingLink, useConnections, type Pending } from "./connections";
 import { recordTrade } from "./record";
-import { Action, Avatar, Box, Field, INPUT, Key, Modal, num, pct, short, tone, useKeys, usePoll } from "./ui";
+import { Action, Avatar, Box, Field, INPUT, Key, Modal, num, pct, short, tone, useKeys, usePoll, useStored } from "./ui";
 import { FORK, connect, disconnect, openLogin, logout, publicClient, useBalances, useWallet } from "./wallet";
 
 const SpendModal = process.env.NODE_ENV === "production" ? undefined : lazy(() => import("./Spend"));
@@ -48,12 +48,6 @@ const stepSize = (v: string, dir: 1 | -1) => {
 const stepPct = (v: number, dir: 1 | -1) => {
   const i = SELL_PCTS.indexOf(v);
   return SELL_PCTS[Math.max(0, Math.min(SELL_PCTS.length - 1, (i < 0 ? 2 : i) + dir))]!;
-};
-
-const useStored = (key: string, initial: string) => {
-  const [v, setV] = useState<string>(() => localStorage.getItem(key) ?? initial);
-  useEffect(() => localStorage.setItem(key, v), [key, v]);
-  return [v, setV] as const;
 };
 
 const version = (dex: string) => dex.match(/v\d/)?.[0] ?? "";
