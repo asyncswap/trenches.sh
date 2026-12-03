@@ -95,19 +95,32 @@ const toPools = (body: ListBody): Pool[] => {
     .filter(p => p.dex.startsWith("uniswap"));
 };
 
-export const newPools = async () => toPools(await api<ListBody>(`/networks/base/new_pools?${INCLUDE}`));
+const settled = async (paths: string[]) => {
+  const results = await Promise.allSettled(paths.map(path => api<ListBody>(path)));
+  const ok = results.flatMap(r => (r.status === "fulfilled" ? [r.value] : []));
+  if (!ok.length) {
+    const failed = results.find(r => r.status === "rejected") as PromiseRejectedResult | undefined;
+    throw failed?.reason ?? new Error("market data unavailable");
+  }
+  return ok.flatMap(toPools);
+};
+
+const PAGES = [1, 2, 3];
+const DEXES = ["uniswap-v4-base", "uniswap-v3-base", "uniswap-v2-base"];
 
 const STABLES = new Set(["USDC", "USDT", "DAI", "WETH", "ETH", "CBBTC", "USDBC"]);
 
-export const trendingPools = async () => {
-  const lists = await Promise.all(
-    ["uniswap-v4-base", "uniswap-v3-base"].map(dex => api<ListBody>(`/networks/base/dexes/${dex}/pools?${INCLUDE}&sort=h24_tx_count_desc`)),
-  );
-  return lists
-    .flatMap(toPools)
-    .filter(p => !STABLES.has(p.base.symbol.toUpperCase()))
-    .sort((a, b) => b.buys5m + b.sells5m - (a.buys5m + a.sells5m));
+const dexPools = async (sort: string) => {
+  const pools = await settled(DEXES.flatMap(dex => PAGES.map(page => `/networks/base/dexes/${dex}/pools?${INCLUDE}&sort=${sort}&page=${page}`)));
+  const seen = new Set<string>();
+  return pools.filter(p => !STABLES.has(p.base.symbol.toUpperCase()) && !seen.has(p.address) && seen.add(p.address));
 };
+
+export const newPools = () => settled(PAGES.map(page => `/networks/base/new_pools?${INCLUDE}&page=${page}`));
+
+export const trendingPools = async () => (await dexPools("h24_tx_count_desc")).sort((a, b) => b.buys5m + b.sells5m - (a.buys5m + a.sells5m));
+
+export const topPools = () => dexPools("h24_volume_usd_desc");
 
 export const searchPools = async (query: string) =>
   toPools(await api<ListBody>(`/search/pools?query=${encodeURIComponent(query)}&network=base&${INCLUDE}`));

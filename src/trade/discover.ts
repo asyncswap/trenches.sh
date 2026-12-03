@@ -81,7 +81,7 @@ export const rank = (pools: Pool[], list: List, f: Filters, now = Date.now()) =>
   return by(p => p.volume.h1);
 };
 
-export const sources = (list: List): ("trending" | "new")[] => (list === "new" || list === "traction" ? ["new"] : list === "trending" || list === "top" ? ["trending"] : ["trending", "new"]);
+export const sources = (list: List): ("trending" | "top" | "new")[] => (list === "new" || list === "traction" ? ["new"] : list === "trending" ? ["trending"] : list === "top" ? ["top"] : ["trending", "new"]);
 
 
 export const SORTS = ["age", "price", "mcap", "liq", "vol", "txns", "change"] as const;

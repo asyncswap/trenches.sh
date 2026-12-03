@@ -9,7 +9,7 @@ import { shortcutRows } from "./keys";
 import { MarketHead } from "./MarketHead";
 import { NAV_SEARCH, NavSearch } from "./NavSearch";
 import { AGES, DEFAULT_FILTERS, FLAG_TEXT, LIQUIDITY, LISTS, PAIRS, flags, nextSort, rank, sortPools, sources, type Filters, type Flag, type List, type Sort, type SortKey } from "./discover";
-import { ago, newPools, poolByAddress, poolTrades, tokenPool, type TokenPool, searchPools, priceText, trendingPools, usd, type Pool, type Trade as Fill } from "./market";
+import { ago, topPools, newPools, poolByAddress, poolTrades, tokenPool, type TokenPool, searchPools, priceText, trendingPools, usd, type Pool, type Trade as Fill } from "./market";
 import { ethPriceUsd } from "./ethPrice";
 import { NATIVE, Reverted, execute, getQuote } from "./swap";
 import { Agents } from "./Agents";
@@ -26,7 +26,7 @@ import { isActive, pendingLink, useConnections, type Pending } from "./connectio
 import { recordTrade } from "./record";
 import { countSince, isEth, type Swap } from "./swaps";
 import { Trader } from "./Trader";
-import { Action, Avatar, Box, Field, INPUT, Key, Modal, num, pct, short, tone, useKeys, usePoll, useStored } from "./ui";
+import { TokenIcon, Action, Avatar, Box, Field, INPUT, Key, Modal, num, pct, short, tone, useKeys, usePoll, useStored } from "./ui";
 import { FORK, connect, disconnect, openLogin, logout, publicClient, useBalances, useWallet } from "./wallet";
 
 const SpendModal = process.env.NODE_ENV === "production" ? undefined : lazy(() => import("./Spend"));
@@ -361,7 +361,10 @@ const PoolBox = ({ pool, counts }: { pool: Pool; counts: Counts }) => (
   <Box
     title={
       <Key k="p">
-        {pool.base.symbol} <span className="text-muted-foreground max-sm:hidden">{pool.base.name}</span>
+        <span className="inline-flex items-center gap-2">
+          <TokenIcon token={pool.base} />
+          {pool.base.symbol} <span className="text-muted-foreground max-sm:hidden">{pool.base.name}</span>
+        </span>
       </Key>
     }
     right={
@@ -641,9 +644,10 @@ const MarketsBox = ({
           {pools.map((p, i) => (
             <div key={p.address} data-pool={p.address} onClick={() => onOpen(p)} className={`${cols} cursor-pointer ${i === cursor ? "bg-brand/15" : "hover:bg-muted/50"}`}>
               <span className="text-brand">{i === cursor ? "›" : ""}</span>
-              <span className="fade-x overflow-hidden whitespace-nowrap">
+              <span className="fade-x flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap">
+                <TokenIcon token={p.base} />
                 <span className="text-foreground">{p.base.symbol}</span>
-                <span className="text-muted-foreground"> {p.base.name}</span>
+                <span className="text-muted-foreground">{p.base.name}</span>
               </span>
               <span className="text-muted-foreground">{ago(p.createdAt)}</span>
               <span>{priceText(p.priceUsd)}</span>
@@ -850,7 +854,7 @@ export const Trade = () => {
 
   const markets = usePoll(
     async () =>
-      view !== "trade" ? ([] as Pool[]) : search ? searchPools(search) : (await Promise.all(sources(list).map(s => (s === "new" ? newPools() : trendingPools())))).flat(),
+      view !== "trade" ? ([] as Pool[]) : search ? searchPools(search) : (await Promise.all(sources(list).map(s => (s === "new" ? newPools() : s === "top" ? topPools() : trendingPools())))).flat(),
     [list, search, view === "trade"],
     search ? 30_000 : 15_000,
   );

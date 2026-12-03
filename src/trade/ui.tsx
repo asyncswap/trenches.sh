@@ -122,3 +122,14 @@ export const Avatar = ({ profile, className }: { profile?: Pick<Profile, "handle
     </span>
   );
 };
+
+export const TokenIcon = ({ token, className = "size-4" }: { token: { symbol: string; image?: string }; className?: string }) => {
+  const [broken, setBroken] = useState(false);
+  return token.image && !broken ? (
+    <img src={token.image} alt="" loading="lazy" onError={() => setBroken(true)} className={`${className} shrink-0 rounded-full object-cover`} />
+  ) : (
+    <span aria-hidden className={`${className} inline-flex shrink-0 items-center justify-center rounded-full bg-muted text-[0.6em] text-muted-foreground uppercase`}>
+      {token.symbol.slice(0, 1)}
+    </span>
+  );
+};
