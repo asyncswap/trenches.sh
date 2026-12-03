@@ -270,7 +270,7 @@ const ChatSteps = ({ wallet, member }: { wallet?: string; member: boolean }) => 
       if (e.key === "+") setModal("connect");
       else if (e.key === "e") setModal("plan");
       else if (e.key === "m") copy(prompt);
-      else if (e.key === "D") setModal("loop");
+      else if (e.key === "i") setModal("loop");
       else return false;
     },
     [prompt],
@@ -301,7 +301,7 @@ const ChatSteps = ({ wallet, member }: { wallet?: string; member: boolean }) => 
       </div>
       <div className={STEP}>
         <h2 className="text-brand">4. Keep it running</h2>
-        <Key k="D" onClick={() => setModal("loop")}>docs</Key>
+        <Key k="i" onClick={() => setModal("loop")}>how</Key>
       </div>
       {modal === "connect" ? <ConnectModal member={member} onClose={() => setModal(undefined)} /> : null}
       {modal === "loop" ? <LoopModal prompt={prompt} onClose={() => setModal(undefined)} /> : null}

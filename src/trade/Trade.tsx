@@ -4,6 +4,8 @@ import { erc20Abi, formatEther, formatUnits, parseEther, type Address } from "vi
 import pkg from "../../package.json";
 import baseLogo from "../assets/chains/base.svg";
 import { ShortcutsOverlay, ThemeMenu } from "../components/shell";
+import { Docs } from "./Docs";
+import { shortcutRows } from "./keys";
 import { ago, newPools, poolByAddress, poolTrades, searchPools, priceText, trendingPools, usd, type Pool, type Trade as Fill } from "./market";
 import { ethPriceUsd } from "./ethPrice";
 import { NATIVE, execute, getQuote } from "./swap";
@@ -27,7 +29,7 @@ import { FORK, connect, disconnect, openLogin, logout, publicClient, useBalances
 const SpendModal = process.env.NODE_ENV === "production" ? undefined : lazy(() => import("./Spend"));
 
 type PanelId = "a" | "t" | "c" | "o" | "l";
-type View = "trade" | "board" | "pnl";
+type View = "trade" | "board" | "pnl" | "docs";
 type List = "trending" | "top" | "new";
 
 const LISTS: List[] = ["trending", "top", "new"];
@@ -156,7 +158,7 @@ const Header = ({ onHelp, onProfile, onPending, view, act }: { onHelp: () => voi
           <Key k="?" onClick={onHelp}>
             Trenches Bot
           </Key>
-          <button type="button" onClick={() => view !== "trade" && act(view === "pnl" ? "L" : "B")} className={view === "trade" ? "text-foreground" : "text-muted-foreground hover:text-foreground"}>
+          <button type="button" onClick={() => view !== "trade" && act(view === "pnl" ? "L" : view === "docs" ? "D" : "B")} className={view === "trade" ? "text-foreground" : "text-muted-foreground hover:text-foreground"}>
             Trade
           </button>
           <Key k="L" onClick={() => view === "pnl" || act("L")}>
@@ -674,6 +676,9 @@ const KeyBar = ({ inPool, ethPaid, board, size, sellPct, act }: { inPool: boolea
       <Key k="?" onClick={() => act("?")}>
         help
       </Key>
+      <Key k="D" onClick={() => act("D")}>
+        docs
+      </Key>
       {SpendModal ? (
         <Key k="P" onClick={() => act("P")}>
           spend
@@ -730,7 +735,7 @@ export const Trade = () => {
   }, [query]);
 
   const params = () => new URLSearchParams(location.search);
-  const viewOf = (p: URLSearchParams): View => (p.has("pnl") ? "pnl" : p.has("leaderboard") || p.has("agent") ? "board" : "trade");
+  const viewOf = (p: URLSearchParams): View => (p.has("pnl") ? "pnl" : p.has("docs") ? "docs" : p.has("leaderboard") || p.has("agent") ? "board" : "trade");
   const [view, setView] = useState(() => viewOf(params()));
   const board = view === "board";
   const [agentId, setAgentId] = useState(() => params().get("agent"));
@@ -743,6 +748,7 @@ export const Trade = () => {
     url.searchParams.delete("leaderboard");
     url.searchParams.delete("agent");
     url.searchParams.delete("pnl");
+    url.searchParams.delete("docs");
     if (id) url.searchParams.set("agent", id);
     else if (next !== "trade") url.searchParams.set(next === "board" ? "leaderboard" : next, "");
     history.pushState(null, "", url);
@@ -830,12 +836,13 @@ export const Trade = () => {
     else if (k === "P" && SpendModal) setModal("spend");
     else if (k === "W") wallet.account ? disconnect() : connect().catch(e => setStatus({ tone: "bad", text: (e as Error).message }));
     else if (k === "L") show(view === "pnl" ? "trade" : "pnl");
+    else if (k === "D") show(view === "docs" ? "trade" : "docs");
     else if (k === "B") show(board ? "trade" : "board");
     else if (k === "A") {
       if (view !== "trade") show("trade");
       setPanel("a");
       setFinder(false);
-    } else if (view === "pnl") return false;
+    } else if (view === "pnl" || view === "docs") return false;
     else if (board && k === "Escape") show(agentId ? "board" : "trade");
     else if (board && !"fkn".includes(k)) return false;
     else if (k === "f" || k === "k" || k === "n") {
@@ -872,6 +879,8 @@ export const Trade = () => {
       <Header onHelp={() => setHelp(true)} onProfile={() => setModal("profile")} onPending={review} view={view} act={act} />
       {view === "pnl" ? (
         <Pnl onBack={() => show("trade")} />
+      ) : view === "docs" ? (
+        <Docs act={act} onBack={() => show("trade")} />
       ) : board ? (
         agentId ? (
           <AgentBox agent={agent} network={agents.network} />
@@ -919,8 +928,8 @@ export const Trade = () => {
           )}
         </div>
       )}
-      {view === "pnl" ? null : <KeyBar inPool={!!pool} ethPaid={pool && isEthPool(pool) ? pool.quote.symbol : undefined} board={board} size={size} sellPct={sellPct} act={act} />}
-      <ShortcutsOverlay open={help} onClose={() => setHelp(false)} />
+      {view === "pnl" || view === "docs" ? null : <KeyBar inPool={!!pool} ethPaid={pool && isEthPool(pool) ? pool.quote.symbol : undefined} board={board} size={size} sellPct={sellPct} act={act} />}
+      <ShortcutsOverlay rows={shortcutRows} open={help} onClose={() => setHelp(false)} />
       {modal === "settings" ? <SettingsModal size={size} sellPct={sellPct} onSize={setSize} onSellPct={setSellPct} onClose={() => setModal(undefined)} /> : null}
       {modal === "profile" ? <ProfileModal onClose={() => setModal(undefined)} /> : null}
       {proposal && !modal ? (

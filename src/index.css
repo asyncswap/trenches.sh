@@ -444,6 +444,36 @@ html::-webkit-scrollbar {
   margin: 2.5rem 0;
 }
 
+.docs h1,
+.docs h2 {
+  color: var(--brand);
+}
+
+.docs h1 {
+  font-family: var(--font-display);
+}
+
+.docs h2 {
+  margin-top: 1.75rem;
+}
+
+.docs strong {
+  font-weight: 700;
+}
+
+.docs pre {
+  border-radius: 0;
+  color: var(--color-good, var(--good));
+}
+
+.docs code {
+  color: var(--brand);
+}
+
+.docs pre code {
+  color: inherit;
+}
+
 /* A trade arriving on the tape. Only new rows animate: the element is new, so
  * the animation runs once as it is inserted, and the rows below simply shift. */
 @keyframes row-in {
