@@ -4,7 +4,7 @@ import { BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError
 import { z } from "zod";
 import { STRATEGIES, strategySignals } from "../src/trade/backtest";
 import { indicators } from "../src/trade/indicators";
-import { newPools, poolByAddress, poolCandles, poolTrades, searchPools, setMarketSource, trendingPools, type Pool } from "../src/trade/market";
+import { newPools, poolByAddress, tokenPool, poolCandles, poolTrades, searchPools, setMarketSource, trendingPools, type Pool } from "../src/trade/market";
 import { CANDLES } from "../src/trade/candles";
 import { AI_PICKS, chatPrompt, CHOICES, DEFAULT_PLAN } from "../src/trade/plan";
 import { isEthPool } from "../src/trade/ethPool";
@@ -180,6 +180,21 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({ query }) => text((await searchPools(query)).slice(0, 20).map(summary)),
+  );
+
+  server.registerTool(
+    "get_token",
+    {
+      title: "Get a token",
+      description: "One token on Base by its address: price from its deepest Uniswap pool, with liquidity, volume and buys and sells summed across all its Uniswap pools. Use the returned pool for pool_trades, pool_candles and propose_trade.",
+      inputSchema: { token: address.describe("Token on Base") },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ token }) => {
+      const t = await tokenPool(token);
+      if (!t) throw new Error("No Uniswap pool on Base trades that token");
+      return text({ ...summary(t), pools: t.poolCount });
+    },
   );
 
   server.registerTool(

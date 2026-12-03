@@ -30,6 +30,7 @@ export type Trade = {
   priceUsd: number;
   from: string;
   at: string;
+  pool?: string;
 };
 
 type Resource = { id: string; type: string; attributes: Record<string, any>; relationships?: Record<string, { data: { id: string } }> };
@@ -95,19 +96,32 @@ const toPools = (body: ListBody): Pool[] => {
     .filter(p => p.dex.startsWith("uniswap"));
 };
 
-export const newPools = async () => toPools(await api<ListBody>(`/networks/base/new_pools?${INCLUDE}`));
+const settled = async (paths: string[]) => {
+  const results = await Promise.allSettled(paths.map(path => api<ListBody>(path)));
+  const ok = results.flatMap(r => (r.status === "fulfilled" ? [r.value] : []));
+  if (!ok.length) {
+    const failed = results.find(r => r.status === "rejected") as PromiseRejectedResult | undefined;
+    throw failed?.reason ?? new Error("market data unavailable");
+  }
+  return ok.flatMap(toPools);
+};
+
+const PAGES = [1, 2, 3];
+const DEXES = ["uniswap-v4-base", "uniswap-v3-base", "uniswap-v2-base"];
 
 const STABLES = new Set(["USDC", "USDT", "DAI", "WETH", "ETH", "CBBTC", "USDBC"]);
 
-export const trendingPools = async () => {
-  const lists = await Promise.all(
-    ["uniswap-v4-base", "uniswap-v3-base"].map(dex => api<ListBody>(`/networks/base/dexes/${dex}/pools?${INCLUDE}&sort=h24_tx_count_desc`)),
-  );
-  return lists
-    .flatMap(toPools)
-    .filter(p => !STABLES.has(p.base.symbol.toUpperCase()))
-    .sort((a, b) => b.buys5m + b.sells5m - (a.buys5m + a.sells5m));
+const dexPools = async (sort: string) => {
+  const pools = await settled(DEXES.flatMap(dex => PAGES.map(page => `/networks/base/dexes/${dex}/pools?${INCLUDE}&sort=${sort}&page=${page}`)));
+  const seen = new Set<string>();
+  return pools.filter(p => !STABLES.has(p.base.symbol.toUpperCase()) && !seen.has(p.address) && seen.add(p.address));
 };
+
+export const newPools = () => settled(PAGES.map(page => `/networks/base/new_pools?${INCLUDE}&page=${page}`));
+
+export const trendingPools = async () => (await dexPools("h24_tx_count_desc")).sort((a, b) => b.buys5m + b.sells5m - (a.buys5m + a.sells5m));
+
+export const topPools = () => dexPools("h24_volume_usd_desc");
 
 export const searchPools = async (query: string) =>
   toPools(await api<ListBody>(`/search/pools?query=${encodeURIComponent(query)}&network=base&${INCLUDE}`));
@@ -146,6 +160,15 @@ export const poolTrades = async (address: string, baseAddress: string): Promise<
   });
 };
 
+export const poolLabel = (p: Pool) => `${p.quote.symbol} ${p.dex.match(/v\d/)?.[0] ?? ""}`.trim();
+
+export const tokenTrades = async (pools: Pool[], baseAddress: string): Promise<Trade[]> => {
+  const lists = await Promise.allSettled(pools.map(p => poolTrades(p.address, baseAddress).then(ts => ts.map(t => ({ ...t, pool: poolLabel(p) })))));
+  const ok = lists.flatMap(l => (l.status === "fulfilled" ? [l.value] : []));
+  if (!ok.length && lists[0]?.status === "rejected") throw lists[0].reason;
+  return ok.flat().sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+};
+
 export const tokenPrices = async (addresses: string[]) => {
   const prices: Record<string, number> = {};
   for (let i = 0; i < addresses.length; i += 30) {
@@ -173,3 +196,32 @@ export const ago = (iso: string) => {
   if (s < 86400) return `${Math.floor(s / 3600)}h`;
   return `${Math.floor(s / 86400)}d`;
 };
+
+export type TokenPool = Pool & { poolCount: number; top: Pool[] };
+
+export const combine = (token: string, pools: Pool[]): TokenPool | null => {
+  const own = pools.filter(p => p.base.address.toLowerCase() === token.toLowerCase());
+  const ranked = [...own].sort((a, b) => b.liquidity - a.liquidity);
+  const deepest = ranked[0];
+  if (!deepest) return null;
+  const sum = (f: (p: Pool) => number) => own.reduce((s, p) => s + f(p), 0);
+  return {
+    ...deepest,
+    liquidity: sum(p => p.liquidity),
+    volume24: sum(p => p.volume24),
+    volume: per(f => sum(p => p.volume[f])),
+    txns: per(f => ({
+      buys: sum(p => p.txns[f].buys),
+      sells: sum(p => p.txns[f].sells),
+      buyers: sum(p => p.txns[f].buyers),
+      sellers: sum(p => p.txns[f].sellers),
+    })),
+    buys5m: sum(p => p.buys5m),
+    sells5m: sum(p => p.sells5m),
+    createdAt: own.reduce((min, p) => (p.createdAt < min ? p.createdAt : min), deepest.createdAt),
+    poolCount: own.length,
+    top: ranked.slice(0, 3),
+  };
+};
+
+export const tokenPool = async (token: string) => combine(token, await poolsOfToken(token.toLowerCase()));

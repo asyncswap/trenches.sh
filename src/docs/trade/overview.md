@@ -14,8 +14,8 @@
 **Wallet** shows your ETH and the open coin, your profit in this pool, and the
 last thing that happened.
 
-**Pool** shows the open pair: its price, market cap, liquidity, volume, and buys
-against sells. The green number in Txns is buys and the red one is sells.
+**Pool** shows the open token: its price, market cap, and its liquidity, volume
+and buys against sells added up across all its Uniswap pools. The green number in Txns is buys and the red one is sells. Trades come from its three deepest pools, each row tagged with its pair, like WETH v3.
 
 ## The tabs
 
@@ -41,8 +41,10 @@ against sells. The green number in Txns is buys and the red one is sells.
 The funnel on a column title filters it: least liquidity on **liq**, oldest pool
 on **age**, and ETH or USDC pairs and hiding stablecoins and wrapped ETH and BTC
 on **token**. `1` to `4` step through the same filters. Markets shows one pool
-per coin, the deepest, and leaves out pools with little trading and pools under
-a week old that claim millions in liquidity, since their price is likely made up.
+per coin, the deepest, and leaves out pools with little trading and young pools
+that claim more liquidity than they could have, since their price is likely made
+up: over $1M in the first day, over $5M in the first week, or over $1M that
+trades less than 1% of it in a day.
 
 The last column warns you about a pool. Hover an icon for the reason.
 

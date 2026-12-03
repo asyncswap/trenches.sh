@@ -67,8 +67,11 @@ describe("discover", () => {
     const fake = pool({ hoursOld: 1, liquidity: 52_000_000 });
     expect(flags(fake, NOW)).toContain("suspect");
     expect(passes(fake, DEFAULT_FILTERS, NOW)).toBe(false);
-    expect(passes(pool({ hoursOld: 24 * 400, liquidity: 52_000_000 }), DEFAULT_FILTERS, NOW)).toBe(true);
+    expect(passes(pool({ hoursOld: 24 * 400, liquidity: 52_000_000, volume: { m5: 0, h1: 100_000, h6: 0, h24: 2_000_000 } }), DEFAULT_FILTERS, NOW)).toBe(true);
     expect(passes(pool({ symbol: "OUSD" }), DEFAULT_FILTERS, NOW)).toBe(false);
+    expect(passes(pool({ hoursOld: 1, liquidity: 1_800_000 }), DEFAULT_FILTERS, NOW)).toBe(false);
+    expect(passes(pool({ hoursOld: 30, liquidity: 1_800_000, volume: { m5: 0, h1: 1_000, h6: 0, h24: 40_000 } }), DEFAULT_FILTERS, NOW)).toBe(true);
+    expect(passes(pool({ hoursOld: 24 * 14, liquidity: 177_000_000, volume: { m5: 0, h1: 0, h6: 0, h24: 6_000 } }), DEFAULT_FILTERS, NOW)).toBe(false);
   });
 
   test("flags", () => {
