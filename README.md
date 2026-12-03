@@ -5,7 +5,7 @@ through the Uniswap Trading API with a 0.5% front-end fee. You can trade by hand
 or connect an AI you already use over MCP. The AI proposes trades, and each one
 waits until you approve it with your own wallet.
 
-![Trenches](./trenches-robinhood-og.png)
+![Trenches](./trenches-robinhood-og-full.png)
 
 ## What is in it
 
