@@ -54,6 +54,19 @@ const Picks = ({ plan, save }: { plan: Plan; save: (change: Partial<Plan>) => vo
 
 const CLIENTS = ["Claude Code", "Codex", "Claude", "ChatGPT"] as const;
 type ClientName = (typeof CLIENTS)[number];
+
+const ClientPicker = ({ value, onPick }: { value: ClientName; onPick: (c: ClientName) => void }) => (
+  <Field label="App" className="whitespace-normal!">
+    <span className="flex flex-wrap gap-x-4">
+      {CLIENTS.map(c => (
+        <button key={c} type="button" onClick={() => onPick(c)} aria-pressed={c === value} className={pickStyle(c === value)}>
+          {c}
+        </button>
+      ))}
+    </span>
+  </Field>
+);
+
 const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
 
 const setupFor = (client: ClientName, url: string): { copy: string; how: string } =>
@@ -122,15 +135,7 @@ const ConnectModal = ({ member, onClose }: { member: boolean; onClose: () => voi
     );
   return (
     <Modal title="Connect your MCP" onClose={onClose}>
-      <Field label="App" className="whitespace-normal!">
-        <span className="flex flex-wrap gap-x-4">
-          {CLIENTS.map(c => (
-            <button key={c} type="button" onClick={() => (setClient(c), setMade(undefined), setError(undefined))} aria-pressed={c === client} className={pickStyle(c === client)}>
-              {c}
-            </button>
-          ))}
-        </span>
-      </Field>
+      <ClientPicker value={client} onPick={c => (setClient(c), setMade(undefined), setError(undefined))} />
       {made ? (
         <>
           <h3 className="mt-3 text-brand">1. Add trenches to {made.client}</h3>
@@ -207,13 +212,57 @@ const PlanModal = ({ linked, onClose }: { linked: boolean; onClose: () => void }
   );
 };
 
+const loopFor = (client: ClientName, prompt: string): { steps: string[]; copy: string; stop: string } =>
+  ({
+    "Claude Code": {
+      steps: ["Start claude in your terminal and paste this. It looks again every 5 minutes.", "The first time it asks to use trenches, choose yes and don't ask again. If not, it stops there and waits for you."],
+      copy: `/loop 5m ${prompt}`,
+      stop: "It runs while that terminal stays open. To stop it, ask it to stop the loop.",
+    },
+    Codex: {
+      steps: ["The terminal version has no schedule. Open the desktop app instead and paste this in a chat."],
+      copy: `Schedule this in this chat, every 5 minutes: ${prompt}`,
+      stop: "To stop it, ask in the same chat, or open Scheduled in the app.",
+    },
+    Claude: {
+      steps: ["Paste this in a chat with trenches turned on, then choose Schedule. It needs a paid plan.", "Let it use trenches without asking each time. If not, it can stop and wait for you."],
+      copy: `Schedule this every hour: ${prompt}`,
+      stop: "Once an hour is the fastest it goes. For every 5 minutes, use Claude Code. To stop it, open Scheduled.",
+    },
+    ChatGPT: {
+      steps: ["Paste this in a chat with trenches turned on. Every hour needs a paid plan."],
+      copy: `Schedule this every hour: ${prompt}`,
+      stop: "Once an hour is the fastest it goes. If the task cannot use trenches, use Claude Code. To stop it, open Scheduled.",
+    },
+  })[client];
+
+const LoopModal = ({ prompt, onClose }: { prompt: string; onClose: () => void }) => {
+  const { agents } = useConnections();
+  const [client, setClient] = useState<ClientName>(CLIENTS.find(c => agents.some(a => a.app === c)) ?? "Claude Code");
+  const { label, copy } = useCopy();
+  const loop = loopFor(client, prompt);
+  return (
+    <Modal title="Keep it running" onClose={onClose}>
+      <p className="mb-3 text-muted-foreground">Your agent looks at the market once for each message. Put the message on repeat and it keeps looking by itself.</p>
+      <ClientPicker value={client} onPick={setClient} />
+      {loop.steps.map(step => (
+        <p key={step} className="mt-3">{step}</p>
+      ))}
+      <code className="my-3 block max-h-48 overflow-y-auto border border-brand/40 p-3 break-words text-sky-400">{loop.copy}</code>
+      <Action onClick={() => copy(loop.copy)}>{label}</Action>
+      <p className="mt-3 text-muted-foreground">{loop.stop}</p>
+      <p className="text-muted-foreground">Each look uses some of your plan with that app. Every trade still waits for your yes.</p>
+    </Modal>
+  );
+};
+
 const STEP = "flex flex-wrap items-baseline gap-x-4";
 
 const ChatSteps = ({ wallet, member }: { wallet?: string; member: boolean }) => {
   const plan = useChatPlan();
   const { agents } = useConnections();
   const { label, copy } = useCopy();
-  const [modal, setModal] = useState<"connect" | "plan">();
+  const [modal, setModal] = useState<"connect" | "plan" | "loop">();
   const linked = agents.length > 0;
   const prompt = linked ? CHECK_IN_PROMPT : chatPrompt({ ...plan, wallet });
   useKeys(
@@ -221,6 +270,7 @@ const ChatSteps = ({ wallet, member }: { wallet?: string; member: boolean }) => 
       if (e.key === "+") setModal("connect");
       else if (e.key === "e") setModal("plan");
       else if (e.key === "m") copy(prompt);
+      else if (e.key === "D") setModal("loop");
       else return false;
     },
     [prompt],
@@ -249,7 +299,12 @@ const ChatSteps = ({ wallet, member }: { wallet?: string; member: boolean }) => 
           </span>
         </span>
       </div>
+      <div className={STEP}>
+        <h2 className="text-brand">4. Keep it running</h2>
+        <Key k="D" onClick={() => setModal("loop")}>docs</Key>
+      </div>
       {modal === "connect" ? <ConnectModal member={member} onClose={() => setModal(undefined)} /> : null}
+      {modal === "loop" ? <LoopModal prompt={prompt} onClose={() => setModal(undefined)} /> : null}
       {modal === "plan" ? <PlanModal linked={linked} onClose={() => setModal(undefined)} /> : null}
     </div>
   );
