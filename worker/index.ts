@@ -1,11 +1,12 @@
 import { CANDLES, candleSeconds, isCandle } from "../src/trade/candles";
 import { setMarketSource } from "../src/trade/market";
 import { delayedCandles, fastCandles } from "./fast";
-import { handleRunner, hederaPoolsRoute } from "./hedera";
+import { handleRunner, hederaAccountRoute, hederaPoolsRoute } from "./hedera";
 import { handleMcp } from "./mcp";
 import { handleBoard, handleMe, handleTrader, handleUsers, indexTopics, type StoreEnv } from "./store";
 
 export type Env = StoreEnv & {
+  HEDERA_AGENT_ID?: string;
   ASSETS: { fetch: (request: Request) => Promise<Response> };
   UNISWAP_API_KEY?: string;
   COINGECKO_API_KEY?: string;
@@ -112,6 +113,7 @@ export default {
     if (url.pathname.startsWith("/api/uniswap/")) return uniswap(request, env, url.pathname.slice("/api/uniswap".length));
     if (url.pathname === "/api/candles") return candles(request, env);
     if (url.pathname === "/api/hedera/pools") return hederaPoolsRoute();
+    if (url.pathname === "/api/hedera/account") return hederaAccountRoute(env.HEDERA_AGENT_ID);
     if (url.pathname.startsWith("/api/runner/")) return handleRunner(request, env, url.pathname.slice("/api/runner".length));
     if (url.pathname === "/mcp") return handleMcp(request, env);
     if (url.pathname.startsWith("/mcp/")) return handleMcp(request, env, url.pathname.slice("/mcp/".length));

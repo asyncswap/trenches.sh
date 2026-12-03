@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { HederaPool, HederaTrade } from "../../worker/hedera";
+import type { HederaAccount, HederaPool, HederaTrade } from "../../worker/hedera";
 import { priceText } from "./market";
 import { meApi } from "./sync";
 import { Action, Box, Field, INPUT, Key, Modal, TokenIcon, usePoll } from "./ui";
@@ -82,15 +82,46 @@ export const useHederaTrades = () => usePoll(loadTrades, [], 10_000);
 
 export const buyHederaNow = (tokenId: string, hbar: number) => meApi<{ id: string }>("/hedera/buy", { method: "POST", body: JSON.stringify({ tokenId, hbar }) });
 
-export const HederaWallet = ({ trades, status }: { trades: HederaTrade[]; status?: string }) => {
+const loadAccount = async () => {
+  const res = await fetch("/api/hedera/account");
+  const body = await res.json();
+  if (!res.ok) throw new Error((body as { error?: string }).error ?? `account ${res.status}`);
+  return body as HederaAccount;
+};
+
+const dollars = (n: number) => `$${n.toLocaleString(undefined, { maximumFractionDigits: n < 1 ? 4 : 2 })}`;
+const amountText = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 4 });
+
+export const HederaWallet = ({ pool, trades, status }: { pool?: HederaPool; trades: HederaTrade[]; status?: string }) => {
+  const acct = usePoll(loadAccount, [trades.length], 15_000);
+  const a = acct.value;
+  const held = pool && a ? a.tokens.find(t => t.tokenId === pool.tokenId) : undefined;
+  const amount = held && pool ? Number(held.balance) / 10 ** pool.decimals : 0;
+  const hbarUsd = a ? a.hbar * a.hbarUsd : 0;
+  const tokenUsd = pool ? amount * pool.priceUsd : 0;
   const done = trades.filter(t => t.status === "done");
-  const spent = done.reduce((n, t) => n + t.hbar, 0);
   return (
-    <Box title={<span>[W] Wallet</span>} right={<span className="text-muted-foreground">Hedera testnet</span>}>
-      <Field label="Account">the trenches agent account</Field>
-      <Field label="Pays with">HBAR, up to {MAX} a trade</Field>
-      <Field label="Trades">{done.length} done <span className="text-muted-foreground">of {trades.length}</span></Field>
-      <Field label="Spent">{hbar(spent)}</Field>
+    <Box title={<span>[W] Wallet</span>} right={<span><span className="text-muted-foreground">Portfolio</span> {dollars(hbarUsd + tokenUsd)}</span>}>
+      <Field label="Account" fade>
+        {a?.account ? (
+          <a href={`${HASHSCAN}/account/${a.account}`} target="_blank" rel="noreferrer" className="text-sky-400 hover:underline">
+            {a.account}
+            {a.evm ? <span className="ml-3 text-muted-foreground">{a.evm}</span> : null}
+          </a>
+        ) : acct.error ? (
+          <span className="text-bad">{acct.error}</span>
+        ) : a ? (
+          <span className="text-muted-foreground">agent account not set up (HEDERA_AGENT_ID)</span>
+        ) : (
+          <span className="text-muted-foreground italic">loading</span>
+        )}
+      </Field>
+      <div className="grid gap-x-6 sm:grid-cols-2">
+        <div className="grid grid-cols-[7.5rem_1fr_auto] gap-2"><span className="text-brand">HBAR</span><span className="text-right">{a ? amountText(a.hbar) : "-"}</span><span className="text-muted-foreground">{dollars(hbarUsd)}</span></div>
+        {pool ? <div className="grid grid-cols-[7.5rem_1fr_auto] gap-2"><span className="text-brand">{pool.symbol}</span><span className="text-right">{amountText(amount)}</span><span className="text-muted-foreground">{dollars(tokenUsd)}</span></div> : <span />}
+        <div className="grid grid-cols-[7.5rem_1fr_auto] gap-2"><span className="text-brand">Trades</span><span className="text-right">{done.length}</span><span className="text-muted-foreground">of {trades.length}</span></div>
+        <div className="grid grid-cols-[7.5rem_1fr_auto] gap-2"><span className="text-brand">Spent</span><span className="text-right">{hbar(done.reduce((n, t) => n + t.hbar, 0))}</span><span /></div>
+      </div>
       <Field label="Status" fade>{status ?? "Ready."}</Field>
     </Box>
   );

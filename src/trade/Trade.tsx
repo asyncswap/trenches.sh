@@ -1043,7 +1043,7 @@ export const Trade = () => {
       ) : (
         <div className="-mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-auto pt-3">
           <div className="grid shrink-0 gap-4 lg:grid-cols-2">
-            {onHedera ? <HederaWallet trades={hederaTrades.value ?? []} status={hederaStatus} /> : <WalletBox pool={pool} mine={mine} refresh={refresh} status={status} />}
+            {onHedera ? <HederaWallet pool={hederaPool} trades={hederaTrades.value ?? []} status={hederaStatus} /> : <WalletBox pool={pool} mine={mine} refresh={refresh} status={status} />}
             {onHedera ? (
               <HederaTokenBox pool={hederaPool} trades={hederaTrades.value ?? []} />
             ) : pool ? (

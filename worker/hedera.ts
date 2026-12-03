@@ -28,6 +28,28 @@ export const hederaPools = async (minHbarDepth = 100, get: typeof fetch = fetch)
   return [...best.values()].sort((a, b) => b.hbarDepth - a.hbarDepth);
 };
 
+const MIRROR = "https://testnet.mirrornode.hedera.com/api/v1";
+
+export type HederaAccount = { account: string | null; evm: string | null; hbar: number; hbarUsd: number; tokens: { tokenId: string; balance: string }[] };
+
+export const hederaAccount = async (id: string | undefined, get: typeof fetch = fetch): Promise<HederaAccount> => {
+  const prices = (await get(`${SAUCERSWAP_API}/tokens`).then(r => (r.ok ? r.json() : [])).catch(() => [])) as { id: string; priceUsd: number }[];
+  const hbarUsd = prices.find(t => t.id === WHBAR)?.priceUsd ?? 0;
+  if (!id || !TOKEN_ID.test(id)) return { account: null, evm: null, hbar: 0, hbarUsd, tokens: [] };
+  const res = await get(`${MIRROR}/accounts/${id}`);
+  if (!res.ok) throw new Error(`mirror node ${res.status}`);
+  const a = (await res.json()) as { evm_address?: string; balance: { balance: number; tokens: { token_id: string; balance: number }[] } };
+  return { account: id, evm: a.evm_address ?? null, hbar: a.balance.balance / 1e8, hbarUsd, tokens: a.balance.tokens.map(t => ({ tokenId: t.token_id, balance: String(t.balance) })) };
+};
+
+export const hederaAccountRoute = async (id: string | undefined) => {
+  try {
+    return Response.json(await hederaAccount(id), { headers: { "cache-control": "public, max-age=10" } });
+  } catch (e) {
+    return Response.json({ error: (e as Error).message }, { status: 502 });
+  }
+};
+
 export const hederaPoolsRoute = async () => {
   try {
     return new Response(JSON.stringify(await hederaPools(100)), { headers: { "content-type": "application/json", "cache-control": "public, max-age=15" } });
