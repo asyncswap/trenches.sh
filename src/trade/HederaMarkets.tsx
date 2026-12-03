@@ -69,43 +69,6 @@ export const HederaMarkets = ({ onPick, onBuy, picked, right }: { onPick: (p: He
   );
 };
 
-export const BuyHederaModal = ({ pool, onBought, onClose }: { pool: HederaPool; onBought: (id: string) => void; onClose: () => void }) => {
-  const [amount, setAmount] = useState("5");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const n = Number(amount);
-  const bad = !(n > 0) || n > MAX ? `Spend more than 0 and up to ${MAX} HBAR.` : undefined;
-  const buy = async () => {
-    if (bad || busy) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      onBought((await meApi<{ id: string }>("/hedera/buy", { method: "POST", body: JSON.stringify({ tokenId: pool.tokenId, hbar: n }) })).id);
-    } catch (e) {
-      setError((e as Error).message === "log in first" ? "Log in first." : (e as Error).message);
-      setBusy(false);
-    }
-  };
-  return (
-    <Modal title="Buy on Hedera" onClose={onClose}>
-      <Field label="Token">{pool.symbol} <span className="text-muted-foreground">{pool.tokenId}</span></Field>
-      <Field label="Price">{priceText(pool.priceUsd)}</Field>
-      <Field label="HBAR in pool">{hbar(pool.hbarDepth)}</Field>
-      <Field label="Pays">the trenches agent account</Field>
-      <label className="my-3 flex items-center gap-2">
-        <span className="text-brand">HBAR</span>
-        <input autoFocus value={amount} onChange={e => setAmount(e.target.value)} onKeyDown={e => e.key === "Enter" && buy()} inputMode="decimal" className={INPUT} />
-      </label>
-      {bad ? <p className="text-bad">{bad}</p> : null}
-      {error ? <p className="text-bad">{error}</p> : null}
-      <p className="text-muted-foreground">Testnet only. The agent account makes the trade within its limits and records it on a Hedera topic.</p>
-      <div className="mt-3 flex gap-3">
-        <Action onClick={buy} disabled={!!bad || busy}>{busy ? "sending" : `buy with ${amount} HBAR`}</Action>
-      </div>
-    </Modal>
-  );
-};
-
 export const NetworkKey = ({ hedera, onClick }: { hedera: boolean; onClick: () => void }) => (
   <Key k="C" onClick={onClick}>
     {hedera ? "Hedera testnet" : "Base"}
@@ -117,7 +80,9 @@ const loadTrades = () => meApi<HederaTrade[]>("/hedera").catch(() => [] as Heder
 
 export const useHederaTrades = () => usePoll(loadTrades, [], 10_000);
 
-export const HederaWallet = ({ trades }: { trades: HederaTrade[] }) => {
+export const buyHederaNow = (tokenId: string, hbar: number) => meApi<{ id: string }>("/hedera/buy", { method: "POST", body: JSON.stringify({ tokenId, hbar }) });
+
+export const HederaWallet = ({ trades, status }: { trades: HederaTrade[]; status?: string }) => {
   const done = trades.filter(t => t.status === "done");
   const spent = done.reduce((n, t) => n + t.hbar, 0);
   return (
@@ -126,6 +91,7 @@ export const HederaWallet = ({ trades }: { trades: HederaTrade[] }) => {
       <Field label="Pays with">HBAR, up to {MAX} a trade</Field>
       <Field label="Trades">{done.length} done <span className="text-muted-foreground">of {trades.length}</span></Field>
       <Field label="Spent">{hbar(spent)}</Field>
+      <Field label="Status" fade>{status ?? "Ready."}</Field>
     </Box>
   );
 };
@@ -186,11 +152,12 @@ export const HederaChart = ({ pool, right }: { pool: HederaPool; right?: ReactNo
   </Box>
 );
 
-export const HederaKeyBar = ({ pool, act, onBuy }: { pool?: HederaPool; act: (k: string) => void; onBuy: () => void }) => (
+export const HederaKeyBar = ({ pool, hbar: size, act, onBuy }: { pool?: HederaPool; hbar: string; act: (k: string) => void; onBuy: () => void }) => (
   <footer className="flex items-center gap-5 border border-brand/70 px-3 py-2">
     <div className="fade-x flex min-w-0 flex-1 gap-5 overflow-x-auto">
-      {pool ? <Key k="b" onClick={onBuy} color="text-good">buy {pool.symbol} with HBAR</Key> : <Key k="Enter" onClick={() => act("Enter")}>pick</Key>}
+      {pool ? <Key k="b" onClick={onBuy} color="text-good">buy {pool.symbol} with {size} HBAR</Key> : <Key k="Enter" onClick={() => act("Enter")}>pick</Key>}
       {pool ? <Key k="Esc" onClick={() => act("Escape")}>back</Key> : null}
+      <button type="button" onClick={() => act("]")} className="whitespace-nowrap hover:text-foreground"><span className="text-brand">[ ]</span><span className="ml-1.5">size</span></button>
       <Key k="f" onClick={() => act("f")}>tokens</Key>
       <Key k="C" onClick={() => act("C")}>chain</Key>
       <Key k="?" onClick={() => act("?")}>help</Key>

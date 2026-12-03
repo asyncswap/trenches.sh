@@ -25,7 +25,7 @@ import { useTrades, type LedgerTrade } from "./ledger";
 import { ChartBox, priceOf } from "./PriceChart";
 import { ProposalModal, useProposal } from "./Approve";
 import { HederaModal, clearHederaId, hederaIdOf } from "./HederaApprove";
-import { BuyHederaModal, HederaChart, HederaKeyBar, HederaMarkets, HederaTokenBox, HederaTrades, HederaWallet, useHederaTrades } from "./HederaMarkets";
+import { buyHederaNow, HederaChart, HederaKeyBar, HederaMarkets, HederaTokenBox, HederaTrades, HederaWallet, useHederaTrades } from "./HederaMarkets";
 import { ChainPicker } from "./ChainPicker";
 import type { HederaPool } from "../../worker/hedera";
 import { isActive, pendingLink, useConnections, type Pending } from "./connections";
@@ -763,7 +763,14 @@ export const Trade = () => {
   const [hederaId, setHederaId] = useState(() => hederaIdOf(location.href));
   const [networkRaw, setNetwork] = useStored("trenches.network", "base");
   const onHedera = networkRaw === "hedera";
-  const [hederaBuy, setHederaBuy] = useState<HederaPool>();
+  const [hbarSize, setHbarSize] = useStored("trenches.hbar", "5");
+  const [hederaStatus, setHederaStatus] = useState<string>();
+  const buyHedera = (p: HederaPool) => {
+    setHederaStatus(`Buying ${p.symbol} with ${hbarSize} HBAR…`);
+    buyHederaNow(p.tokenId, Number(hbarSize))
+      .then(() => (setHederaStatus(`Sent. The agent account is buying ${p.symbol}.`)))
+      .catch(e => setHederaStatus((e as Error).message === "log in first" ? "Log in first." : (e as Error).message));
+  };
   const [hederaPool, setHederaPool] = useState<HederaPool>();
   const hederaTrades = useHederaTrades();
   const [chains, setChains] = useState(false);
@@ -954,7 +961,8 @@ export const Trade = () => {
     if (onHedera && view === "trade") {
       if (k === "Escape" && hederaPool) return void setHederaPool(undefined);
       if (k === "f") return void setHederaPool(undefined);
-      if (k === "b" && hederaPool) return void setHederaBuy(hederaPool);
+      if (k === "b" && hederaPool) return void buyHedera(hederaPool);
+      if (k === "[" || k === "]") return void setHbarSize(String(Math.min(25, Math.max(1, Number(hbarSize) + (k === "]" ? 1 : -1)))));
       if (["b", "s", "x", "Enter", "ArrowDown", "ArrowUp", "j", "k", "n", "Tab", "p", "[", "]", "(", ")", "1", "2", "3", "4", "Escape"].includes(k)) return;
     }
     if (k === "/") document.getElementById(NAV_SEARCH)?.focus();
@@ -1003,7 +1011,7 @@ export const Trade = () => {
     else if (k === "x" && pool && !isEthPool(pool)) trade(pool, "sell", sellAmount(100), wallet.account, done);
     else return false;
   };
-  useKeys(e => act(e.key), [pool, pools, highlighted, size, sellPct, balances, wallet.account, list, finder, panel, view, agentId, filtersRaw]);
+  useKeys(e => act(e.key), [pool, pools, highlighted, size, sellPct, balances, wallet.account, list, finder, panel, view, agentId, filtersRaw, onHedera, hederaPool, hbarSize]);
 
   const tabs = <PanelKeys panel={panel} act={act} />;
 
@@ -1035,7 +1043,7 @@ export const Trade = () => {
       ) : (
         <div className="-mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-auto pt-3">
           <div className="grid shrink-0 gap-4 lg:grid-cols-2">
-            {onHedera ? <HederaWallet trades={hederaTrades.value ?? []} /> : <WalletBox pool={pool} mine={mine} refresh={refresh} status={status} />}
+            {onHedera ? <HederaWallet trades={hederaTrades.value ?? []} status={hederaStatus} /> : <WalletBox pool={pool} mine={mine} refresh={refresh} status={status} />}
             {onHedera ? (
               <HederaTokenBox pool={hederaPool} trades={hederaTrades.value ?? []} />
             ) : pool ? (
@@ -1050,7 +1058,7 @@ export const Trade = () => {
           </div>
           {onHedera ? (
             !hederaPool ? (
-              <HederaMarkets onPick={setHederaPool} onBuy={setHederaBuy} />
+              <HederaMarkets onPick={setHederaPool} onBuy={buyHedera} />
             ) : panel === "a" ? (
               <Agents coin={undefined} mine={[]} logs={logs} wallet={wallet.account} right={tabs} onLogs={() => act("l")} onPending={review} />
             ) : panel === "l" ? (
@@ -1093,24 +1101,11 @@ export const Trade = () => {
           )}
         </div>
       )}
-      {view === "pnl" || view === "docs" ? null : onHedera && view === "trade" ? <HederaKeyBar pool={hederaPool} act={act} onBuy={() => hederaPool && setHederaBuy(hederaPool)} /> : <KeyBar inPool={!!pool} ethPaid={pool && isEthPool(pool) ? pool.quote.symbol : undefined} board={board} size={size} sellPct={sellPct} act={act} />}
+      {view === "pnl" || view === "docs" ? null : onHedera && view === "trade" ? <HederaKeyBar pool={hederaPool} act={act} hbar={hbarSize} onBuy={() => hederaPool && buyHedera(hederaPool)} /> : <KeyBar inPool={!!pool} ethPaid={pool && isEthPool(pool) ? pool.quote.symbol : undefined} board={board} size={size} sellPct={sellPct} act={act} />}
       <ShortcutsOverlay rows={shortcutRows} open={help} onClose={() => setHelp(false)} />
       {modal === "settings" ? <SettingsModal size={size} sellPct={sellPct} onSize={setSize} onSellPct={setSellPct} onClose={() => setModal(undefined)} /> : null}
       {modal === "profile" ? <ProfileModal onClose={() => setModal(undefined)} /> : null}
       {chains ? <ChainPicker current={onHedera ? "hedera" : "base"} onClose={() => setChains(false)} onPick={c => (setNetwork(c), setChains(false))} /> : null}
-      {hederaBuy && !modal ? (
-        <BuyHederaModal
-          pool={hederaBuy}
-          onClose={() => setHederaBuy(undefined)}
-          onBought={id => {
-            setHederaBuy(undefined);
-            const url = new URL(location.href);
-            url.searchParams.set("hedera", id);
-            history.replaceState(history.state, "", url);
-            setHederaId(id);
-          }}
-        />
-      ) : null}
       {hederaId && !modal ? <HederaModal id={hederaId} onClose={() => (clearHederaId(), setHederaId(null))} /> : null}
       {proposal && !modal ? (
         <ProposalModal
