@@ -122,3 +122,24 @@ export const Avatar = ({ profile, className }: { profile?: Pick<Profile, "handle
     </span>
   );
 };
+
+const hue = (seed: string) => {
+  let h = 0;
+  for (const c of seed.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return h;
+};
+
+export const TokenIcon = ({ token, className = "size-4" }: { token: { symbol: string; address?: string; image?: string }; className?: string }) => {
+  const [broken, setBroken] = useState(false);
+  return token.image && !broken ? (
+    <img src={token.image} alt="" loading="lazy" onError={() => setBroken(true)} className={`${className} shrink-0 rounded-full object-cover`} />
+  ) : (
+    <span
+      aria-hidden
+      style={{ background: `oklch(0.62 0.13 ${hue(token.address ?? token.symbol)})` }}
+      className={`${className} inline-flex shrink-0 items-center justify-center rounded-full text-[0.6em] text-white uppercase`}
+    >
+      {token.symbol.slice(0, 1)}
+    </span>
+  );
+};

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { flags, rank } from "./discover";
 import { priceText, searchPools, usd, type Pool } from "./market";
-import { pct, tone } from "./ui";
+import { TokenIcon, pct, tone } from "./ui";
 
 const ANY = { minLiquidity: 0, maxAge: "any", pair: "any", hideMajors: false } as const;
 
@@ -102,9 +102,10 @@ export const NavSearch = ({ onOpen }: { onOpen: (p: Pool) => void }) => {
                   onMouseEnter={() => setCursor(i)}
                   className={`grid w-full grid-cols-[minmax(0,1fr)_6rem_6rem_4.5rem] items-center gap-3 px-1 text-left ${i === cursor ? "bg-brand/15" : ""}`}
                 >
-                  <span className="fade-x overflow-hidden whitespace-nowrap">
+                  <span className="fade-x flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap">
+                    <TokenIcon token={p.base} />
                     <span className="text-foreground">{p.base.symbol}</span>
-                    <span className="text-muted-foreground">/{p.quote.symbol} {p.base.name}</span>
+                    <span className="text-muted-foreground"> {p.base.name}</span>
                     {flags(p).includes("thin") ? <span className="ml-2 text-bad">thin</span> : null}
                   </span>
                   <span>{priceText(p.priceUsd)}</span>

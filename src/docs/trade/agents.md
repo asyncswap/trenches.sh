@@ -58,6 +58,7 @@ asks you to confirm, or reject it and the agent is told.
 ```
 discover        list trending, top and new pools
 find_pools      search for a coin
+get_token       read one token across its pools
 get_pool        read one pool
 pool_trades     read the latest trades
 pool_candles    read the chart and the strategies

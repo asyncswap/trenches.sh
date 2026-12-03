@@ -9,7 +9,7 @@ import { shortcutRows } from "./keys";
 import { MarketHead } from "./MarketHead";
 import { NAV_SEARCH, NavSearch } from "./NavSearch";
 import { AGES, DEFAULT_FILTERS, FLAG_TEXT, LIQUIDITY, LISTS, PAIRS, flags, nextSort, rank, sortPools, sources, type Filters, type Flag, type List, type Sort, type SortKey } from "./discover";
-import { ago, newPools, poolByAddress, poolTrades, searchPools, priceText, trendingPools, usd, type Pool, type Trade as Fill } from "./market";
+import { ago, topPools, newPools, poolByAddress, poolTrades, tokenPool, type TokenPool, searchPools, priceText, trendingPools, usd, type Pool, type Trade as Fill } from "./market";
 import { ethPriceUsd } from "./ethPrice";
 import { NATIVE, Reverted, execute, getQuote } from "./swap";
 import { Agents } from "./Agents";
@@ -26,7 +26,7 @@ import { isActive, pendingLink, useConnections, type Pending } from "./connectio
 import { recordTrade } from "./record";
 import { countSince, isEth, type Swap } from "./swaps";
 import { Trader } from "./Trader";
-import { Action, Avatar, Box, Field, INPUT, Key, Modal, num, pct, short, tone, useKeys, usePoll, useStored } from "./ui";
+import { TokenIcon, Action, Avatar, Box, Field, INPUT, Key, Modal, num, pct, short, tone, useKeys, usePoll, useStored } from "./ui";
 import { FORK, connect, disconnect, openLogin, logout, publicClient, useBalances, useWallet } from "./wallet";
 
 const SpendModal = process.env.NODE_ENV === "production" ? undefined : lazy(() => import("./Spend"));
@@ -361,7 +361,10 @@ const PoolBox = ({ pool, counts }: { pool: Pool; counts: Counts }) => (
   <Box
     title={
       <Key k="p">
-        {pool.base.symbol}/{pool.quote.symbol} <span className="text-muted-foreground max-sm:hidden">Uniswap {version(pool.dex).toUpperCase()}</span>
+        <span className="inline-flex items-center gap-2">
+          <TokenIcon token={pool.base} />
+          {pool.base.symbol} <span className="text-muted-foreground max-sm:hidden">{pool.base.name}</span>
+        </span>
       </Key>
     }
     right={
@@ -379,7 +382,10 @@ const PoolBox = ({ pool, counts }: { pool: Pool; counts: Counts }) => (
       </StatRow>
       <Stat label="Price">{priceText(pool.priceUsd)}</Stat>
       <Stat label="Age">{ago(pool.createdAt)}</Stat>
-      <Stat label="Liquidity">{usd(pool.liquidity)}</Stat>
+      <Stat label="Liquidity">
+        {usd(pool.liquidity)}
+        {"poolCount" in pool && (pool as TokenPool).poolCount > 1 ? <span className="text-muted-foreground"> in {(pool as TokenPool).poolCount} pools</span> : null}
+      </Stat>
       <Txns pool={pool} counts={counts} />
       <Stat label="Vol 24h">{usd(pool.volume24)}</Stat>
       <div className="col-span-full flex min-w-0 gap-2 whitespace-nowrap @max-xl:order-1">
@@ -591,7 +597,7 @@ const MarketsBox = ({
   cursor: number;
   onOpen: (p: Pool) => void;
 }) => {
-  const cols = "grid grid-cols-[1.5rem_minmax(9rem,1.4fr)_2.5rem_5rem_6rem_6rem_6rem_6rem_7rem_5.5rem_4.5rem] items-center gap-3";
+  const cols = "grid grid-cols-[1.5rem_minmax(9rem,1.4fr)_5rem_6rem_6rem_6rem_6rem_7rem_5.5rem_4.5rem] items-center gap-3";
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!pools.length && scroller.current) scroller.current.scrollLeft = 0;
@@ -638,13 +644,11 @@ const MarketsBox = ({
           {pools.map((p, i) => (
             <div key={p.address} data-pool={p.address} onClick={() => onOpen(p)} className={`${cols} cursor-pointer ${i === cursor ? "bg-brand/15" : "hover:bg-muted/50"}`}>
               <span className="text-brand">{i === cursor ? "›" : ""}</span>
-              <span className="fade-x overflow-hidden whitespace-nowrap">
+              <span className="fade-x flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap">
+                <TokenIcon token={p.base} />
                 <span className="text-foreground">{p.base.symbol}</span>
-                <span className="text-muted-foreground">
-                  /{p.quote.symbol} {p.base.name}
-                </span>
+                <span className="text-muted-foreground">{p.base.name}</span>
               </span>
-              <span className="text-brand">{version(p.dex)}</span>
               <span className="text-muted-foreground">{ago(p.createdAt)}</span>
               <span>{priceText(p.priceUsd)}</span>
               <span>{usd(p.marketCap)}</span>
@@ -743,7 +747,8 @@ const KeyBar = ({ inPool, ethPaid, board, size, sellPct, act }: { inPool: boolea
 export const Trade = () => {
   const wallet = useWallet();
   useSync();
-  const [poolAddress, setPoolAddress] = useState(() => new URLSearchParams(location.search).get("pool")?.toLowerCase() ?? null);
+  const [tokenAddress, setTokenAddress] = useState(() => new URLSearchParams(location.search).get("token")?.toLowerCase() ?? null);
+  const [poolAddress, setPoolAddress] = useState(() => (new URLSearchParams(location.search).get("token") ? null : (new URLSearchParams(location.search).get("pool")?.toLowerCase() ?? null)));
   const [seed, setSeed] = useState<Pool>();
   const [listRaw, setList] = useStored("trenches.list", "trending");
   const list = (LISTS.includes(listRaw as List) ? listRaw : "trending") as List;
@@ -819,14 +824,27 @@ export const Trade = () => {
 
   const open = (address: string | null) => {
     setPoolAddress(address);
+    setTokenAddress(null);
     const url = new URL(location.href);
+    url.searchParams.delete("token");
     if (address) url.searchParams.set("pool", address);
     else url.searchParams.delete("pool");
     history.pushState(null, "", url);
   };
+  const openToken = (p: Pool) => {
+    const token = p.base.address.toLowerCase();
+    setSeed(p);
+    setTokenAddress(token);
+    setPoolAddress(null);
+    const url = new URL(location.href);
+    url.searchParams.delete("pool");
+    url.searchParams.set("token", token);
+    history.pushState(null, "", url);
+  };
   useEffect(() => {
     const onPop = () => {
-      setPoolAddress(params().get("pool"));
+      setTokenAddress(params().get("token"));
+      setPoolAddress(params().get("token") ? null : params().get("pool"));
       setView(viewOf(params()));
       setAgentId(params().get("agent"));
     };
@@ -836,7 +854,7 @@ export const Trade = () => {
 
   const markets = usePoll(
     async () =>
-      view !== "trade" ? ([] as Pool[]) : search ? searchPools(search) : (await Promise.all(sources(list).map(s => (s === "new" ? newPools() : trendingPools())))).flat(),
+      view !== "trade" ? ([] as Pool[]) : search ? searchPools(search) : (await Promise.all(sources(list).map(s => (s === "new" ? newPools() : s === "top" ? topPools() : trendingPools())))).flat(),
     [list, search, view === "trade"],
     search ? 30_000 : 15_000,
   );
@@ -847,8 +865,16 @@ export const Trade = () => {
     if (highlighted) document.querySelector(`[data-pool="${highlighted.address}"]`)?.scrollIntoView({ block: "nearest" });
   }, [highlighted?.address]);
 
-  const fetched = usePoll(() => (poolAddress ? poolByAddress(poolAddress) : Promise.resolve(undefined)), [poolAddress], 15_000);
-  const known = poolAddress ? (fetched.value ?? (seed?.address === poolAddress ? seed : undefined)) : undefined;
+  const fetched = usePoll(
+    () => (tokenAddress ? tokenPool(tokenAddress) : poolAddress ? poolByAddress(poolAddress) : Promise.resolve(undefined)),
+    [poolAddress, tokenAddress],
+    15_000,
+  );
+  const known = tokenAddress
+    ? (fetched.value ?? (seed?.base.address.toLowerCase() === tokenAddress ? seed : undefined))
+    : poolAddress
+      ? (fetched.value ?? (seed?.address === poolAddress ? seed : undefined))
+      : undefined;
   const live = useLive(view === "trade" ? known : undefined);
   const pool = useMemo(() => {
     const last = live.on ? live.swaps.at(-1) : undefined;
@@ -861,7 +887,7 @@ export const Trade = () => {
       priceUsd: price,
       marketCap: known.priceUsd ? (known.marketCap * price) / known.priceUsd : known.marketCap,
       change: { ...known.change, m5: (last.price / before.price - 1) * 100 },
-      txns: { ...known.txns, m5: { ...known.txns.m5, ...countSince(live.swaps, since) } },
+      txns: "poolCount" in known && (known as TokenPool).poolCount > 1 ? known.txns : { ...known.txns, m5: { ...known.txns.m5, ...countSince(live.swaps, since) } },
     };
   }, [known, live]);
   const counts = useMemo((): Counts => {
@@ -914,9 +940,9 @@ export const Trade = () => {
       if (board) show("trade");
       if (pool) open(null);
       setFinder(true);
-      if (k === "k") setList("top");
-      else if (k === "n") setList("new");
-      else setTimeout(() => document.getElementById("trenches-find")?.focus(), 0);
+      if (k === "n") setList("new");
+      else setList("top");
+      if (k === "f") setTimeout(() => document.getElementById("trenches-find")?.focus(), 0);
     } else if (k === "[") setSize(stepSize(size, -1));
     else if (k === "]") setSize(stepSize(size, 1));
     else if (k === "(") setSellPct(String(stepPct(sellPct, -1)));
@@ -931,7 +957,7 @@ export const Trade = () => {
     else if (k === "4" && finder && !pool) setFilters({ ...filters, hideMajors: !filters.hideMajors });
     else if ((k === "ArrowDown" || k === "j") && finder && !pool) setCursor(c => Math.min(pools.length - 1, c + 1));
     else if (k === "ArrowUp" && finder && !pool) setCursor(c => Math.max(0, c - 1));
-    else if (k === "Enter" && finder && !pool && highlighted) (setSeed(highlighted), open(highlighted.address));
+    else if (k === "Enter" && finder && !pool && highlighted) openToken(highlighted);
     else if (k === "b") {
       const target = pool ?? (finder ? highlighted : undefined);
       if (target) trade(target, "buy", isEthPool(target) ? costOfEth(target, size) : parseEther(size || "0"), wallet.account, done);
@@ -952,8 +978,7 @@ export const Trade = () => {
         onOpenPool={p => {
           if (view !== "trade") show("trade");
           setFinder(false);
-          setSeed(p);
-          open(p.address);
+          openToken(p);
         }}
         view={view}
         act={act}
@@ -966,7 +991,7 @@ export const Trade = () => {
         agentId ? (
           <AgentBox agent={agent} network={agents.network} />
         ) : (
-          <BoardBox board={agents} onOpen={id => show("board", id)} onCoin={p => (show("trade"), setSeed(p), open(p.address))} onPending={review} />
+          <BoardBox board={agents} onOpen={id => show("board", id)} onCoin={p => (show("trade"), openToken(p))} onPending={review} />
         )
       ) : (
         <div className="-mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-auto pt-3">
@@ -974,7 +999,7 @@ export const Trade = () => {
             <WalletBox pool={pool} mine={mine} refresh={refresh} status={status} />
             {pool ? (
               <PoolBox pool={pool} counts={counts} />
-            ) : poolAddress ? (
+            ) : poolAddress || tokenAddress ? (
               <Box title="Pool">
                 <p className="px-2 py-1 text-muted-foreground">{fetched.error ?? "loading pool…"}</p>
               </Box>
@@ -996,7 +1021,7 @@ export const Trade = () => {
               sort={sort}
               onFilters={setFilters}
               onSort={key => setSortRaw(JSON.stringify(nextSort(sort, key)))}
-              onOpen={p => (setSeed(p), open(p.address))}
+              onOpen={openToken}
             />
           ) : panel === "a" ? (
             <Agents coin={pool && { pool: pool.address, symbol: pool.base.symbol }} mine={own} logs={logs} wallet={wallet.account} right={tabs} onLogs={() => act("l")} onPending={review} />
