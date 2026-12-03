@@ -173,3 +173,30 @@ export const ago = (iso: string) => {
   if (s < 86400) return `${Math.floor(s / 3600)}h`;
   return `${Math.floor(s / 86400)}d`;
 };
+
+export type TokenPool = Pool & { poolCount: number };
+
+export const combine = (token: string, pools: Pool[]): TokenPool | null => {
+  const own = pools.filter(p => p.base.address.toLowerCase() === token.toLowerCase());
+  const deepest = [...own].sort((a, b) => b.liquidity - a.liquidity)[0];
+  if (!deepest) return null;
+  const sum = (f: (p: Pool) => number) => own.reduce((s, p) => s + f(p), 0);
+  return {
+    ...deepest,
+    liquidity: sum(p => p.liquidity),
+    volume24: sum(p => p.volume24),
+    volume: per(f => sum(p => p.volume[f])),
+    txns: per(f => ({
+      buys: sum(p => p.txns[f].buys),
+      sells: sum(p => p.txns[f].sells),
+      buyers: sum(p => p.txns[f].buyers),
+      sellers: sum(p => p.txns[f].sellers),
+    })),
+    buys5m: sum(p => p.buys5m),
+    sells5m: sum(p => p.sells5m),
+    createdAt: own.reduce((min, p) => (p.createdAt < min ? p.createdAt : min), deepest.createdAt),
+    poolCount: own.length,
+  };
+};
+
+export const tokenPool = async (token: string) => combine(token, await poolsOfToken(token.toLowerCase()));

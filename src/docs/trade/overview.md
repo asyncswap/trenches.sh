@@ -14,8 +14,8 @@
 **Wallet** shows your ETH and the open coin, your profit in this pool, and the
 last thing that happened.
 
-**Pool** shows the open pair: its price, market cap, liquidity, volume, and buys
-against sells. The green number in Txns is buys and the red one is sells.
+**Pool** shows the open token: its price, market cap, and its liquidity, volume
+and buys against sells added up across all its Uniswap pools. The green number in Txns is buys and the red one is sells.
 
 ## The tabs
 

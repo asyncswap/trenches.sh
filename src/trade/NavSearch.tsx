@@ -104,7 +104,7 @@ export const NavSearch = ({ onOpen }: { onOpen: (p: Pool) => void }) => {
                 >
                   <span className="fade-x overflow-hidden whitespace-nowrap">
                     <span className="text-foreground">{p.base.symbol}</span>
-                    <span className="text-muted-foreground">/{p.quote.symbol} {p.base.name}</span>
+                    <span className="text-muted-foreground"> {p.base.name}</span>
                     {flags(p).includes("thin") ? <span className="ml-2 text-bad">thin</span> : null}
                   </span>
                   <span>{priceText(p.priceUsd)}</span>
