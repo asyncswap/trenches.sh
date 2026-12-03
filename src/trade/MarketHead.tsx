@@ -81,13 +81,13 @@ const SortIcon = ({ sort, k }: { sort: Sort; k: SortKey }) => {
 
 const HEADS: { label: string; sort?: SortKey; filter?: FilterId }[] = [
   { label: "token", filter: "token" },
-  { label: "age", sort: "age", filter: "age" },
   { label: "price", sort: "price" },
   { label: "mkt cap", sort: "mcap" },
   { label: "liq", sort: "liq", filter: "liq" },
   { label: "vol 1h", sort: "vol" },
   { label: "txns 5m", sort: "txns" },
   { label: "5m", sort: "change" },
+  { label: "age", sort: "age", filter: "age" },
   { label: "flags" },
 ];
 
