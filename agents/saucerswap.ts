@@ -1,7 +1,7 @@
-import { ContractExecuteTransaction, ContractId, Hbar, TokenId } from "@hiero-ledger/sdk";
+import { AccountAllowanceApproveTransaction, ContractExecuteTransaction, ContractId, Hbar, TokenId } from "@hiero-ledger/sdk";
 import { createPublicClient, encodeFunctionData, encodePacked, http, parseAbi, type Hex } from "viem";
 import { hedera as hederaMainnet, hederaTestnet } from "viem/chains";
-import { config, saucerswap } from "./config";
+import { config, mirrorNode, saucerswap } from "./config";
 import { hedera, operatorId } from "./hedera";
 
 const routerAbi = parseAbi([
@@ -20,6 +20,12 @@ const evm = createPublicClient({ chain: config.network === "mainnet" ? hederaMai
 
 const tokenAddress = (id: string) => `0x${TokenId.fromString(id).toEvmAddress()}` as Hex;
 const contractAddress = (id: string) => `0x${ContractId.fromString(id).toEvmAddress()}` as Hex;
+
+const operatorAddress = async () => {
+  const res = await fetch(`${mirrorNode}/api/v1/accounts/${operatorId()}?transactions=false`);
+  if (!res.ok) throw new Error(`mirror node ${res.status}`);
+  return ((await res.json()) as { evm_address: Hex }).evm_address;
+};
 
 const path = (tokenIn: string, fee: number, tokenOut: string) =>
   encodePacked(["address", "uint24", "address"], [tokenAddress(tokenIn), fee, tokenAddress(tokenOut)]);
@@ -53,7 +59,7 @@ const execute = async (calls: Hex[], payableTinybar: bigint) => {
 export const buyWithHbar = async (tokenId: string, fee: number, hbar: number) => {
   const amountIn = BigInt(Math.round(hbar * 1e8));
   const expected = await quote(saucerswap.whbarToken, fee, tokenId, amountIn);
-  const recipient = `0x${operatorId().toEvmAddress()}` as Hex;
+  const recipient = await operatorAddress();
   const swap = encodeFunctionData({
     abi: routerAbi,
     functionName: "exactInput",
@@ -67,7 +73,7 @@ export const buyWithHbar = async (tokenId: string, fee: number, hbar: number) =>
 export const sellForHbar = async (tokenId: string, fee: number, amountIn: bigint) => {
   const expected = await quote(tokenId, fee, saucerswap.whbarToken, amountIn);
   const router = contractAddress(saucerswap.router);
-  const recipient = `0x${operatorId().toEvmAddress()}` as Hex;
+  const recipient = await operatorAddress();
   const swap = encodeFunctionData({
     abi: routerAbi,
     functionName: "exactInput",
@@ -75,5 +81,9 @@ export const sellForHbar = async (tokenId: string, fee: number, amountIn: bigint
   });
   const unwrap = encodeFunctionData({ abi: routerAbi, functionName: "unwrapWHBAR", args: [0n, recipient] });
   if (config.dryRun) return { dryRun: true, amountIn, expected };
+  const approval = await new AccountAllowanceApproveTransaction()
+    .approveTokenAllowance(TokenId.fromString(tokenId), operatorId(), ContractId.fromString(saucerswap.router).toString(), Number(amountIn))
+    .execute(hedera());
+  await approval.getReceipt(hedera());
   return { ...(await execute([swap, unwrap], 0n)), amountIn, expected };
 };

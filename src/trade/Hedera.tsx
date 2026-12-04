@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { HederaAccount } from "../../worker/hedera";
+import { explorer, explorerName } from "./market";
 import { meApi } from "./sync";
 import { Box, Field, usePoll } from "./ui";
 
@@ -48,7 +49,7 @@ const Faucet = () => (
   </a>
 );
 
-export const HederaWallet = ({ pool, status, acct, wallet }: { pool?: HeldToken; status?: string; acct: { value?: HederaAccount; error?: string }; wallet?: string }) => {
+export const HederaWallet = ({ pool, status, hash, acct, wallet }: { pool?: HeldToken; status?: string; hash?: string; acct: { value?: HederaAccount; error?: string }; wallet?: string }) => {
   const a = acct.value;
   const missing = !!a?.missing;
   const { starter, error } = useStarter(missing, wallet);
@@ -89,7 +90,14 @@ export const HederaWallet = ({ pool, status, acct, wallet }: { pool?: HeldToken;
       </div>
       <div className="grid grid-cols-[7.5rem_1fr] gap-2">
         <span className="text-brand">Status</span>
-        <span className="min-w-0">{setup ?? status ?? "Ready."}</span>
+        <span className="min-w-0">
+          {setup ?? status ?? "Ready."}
+          {hash && !setup ? (
+            <a href={explorer("tx", hash)} target="_blank" rel="noreferrer" className="ml-2 text-sky-400 underline">
+              {explorerName()}
+            </a>
+          ) : null}
+        </span>
       </div>
     </Box>
   );
