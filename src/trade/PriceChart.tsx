@@ -54,7 +54,7 @@ const PriceChart = ({ pool, size, mine, live }: { live: Live; pool: Pool; size: 
     marks.set(`${t.side}${i}`, at);
   }
   const hidden = placed.filter(p => p.i === undefined).length;
-  const lot = openLots(mine)[0];
+  const lot = onHederaNet() ? undefined : openLots(mine)[0];
   const entry = lot && lot.qty > 0 ? lot.costUsd / lot.qty : undefined;
   const low = Math.min(...candles.map(c => c.l));
   const high = Math.max(...candles.map(c => c.h));
@@ -88,7 +88,7 @@ const PriceChart = ({ pool, size, mine, live }: { live: Live; pool: Pool; size: 
             return (
               <span
                 key={`${buy}${i}`}
-                title={trades.map(t => `You ${buy ? "bought" : "sold"} ${num(Number(t.tokens) / 10 ** t.decimals, 4)} ${t.symbol} at $${num(priceOf(t), 4)}`).join("\n")}
+                title={trades.map(t => t.tokens === "0" ? `You sold ${t.symbol}` : `You ${buy ? "bought" : "sold"} ${num(Number(t.tokens) / 10 ** t.decimals, 4)} ${t.symbol} at $${num(priceOf(t), 4)}`).join("\n")}
                 className={`absolute flex h-4 min-w-4 px-0.5 -translate-x-1/2 items-center justify-center text-[11px] leading-none font-bold text-background ${buy ? "translate-y-1 bg-good" : "-translate-y-5 bg-bad"}`}
                 style={{ left: `${(x(i) / W) * 100}%`, top: `${y(buy ? candles[i]!.l : candles[i]!.h)}%` }}
               >

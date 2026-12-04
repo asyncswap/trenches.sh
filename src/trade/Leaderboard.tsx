@@ -253,7 +253,7 @@ export const BoardBox = ({ board, onOpen, onCoin, onPending }: { board: Board; o
 const describe = (e: Entry) => {
   if (e.kind === "trade") return `${e.side === "buy" ? "bought" : "sold"} ${e.symbol ?? ""} ${e.side === "buy" ? `for ${num(e.spendEth ?? 0, 4)} ETH` : `for about ${num(e.exitEth ?? 0, 4)} ETH`}`;
   if (e.kind === "error") return e.detail ?? "error";
-  return [e.blocked ? `blocked: ${e.blocked}` : "", e.symbol ?? "", e.reason ?? ""].filter(Boolean).join(" · ");
+  return [e.blocked ? `blocked: ${e.blocked}` : "", e.symbol ?? "", e.detail ?? "", e.reason ?? ""].filter(Boolean).join(" · ");
 };
 
 const Signals = ({ signals }: { signals: Entry["signals"] }) =>
@@ -314,6 +314,11 @@ export const Feed = ({ title, feed, empty, link, right }: { right?: ReactNode; t
           {e.hash ? (
             <a href={`https://basescan.org/tx/${e.hash}`} target="_blank" rel="noreferrer" className="shrink-0 text-sky-400">
               basescan
+            </a>
+          ) : null}
+          {e.link ? (
+            <a href={e.link.href} {...(e.link.href.startsWith("/") ? {} : { target: "_blank", rel: "noreferrer" })} className="shrink-0 text-sky-400">
+              {e.link.text}
             </a>
           ) : null}
           {link && e.seq ? (

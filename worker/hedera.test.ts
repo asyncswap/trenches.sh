@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { answerHederaTrade, handleRunner, hederaPools, hederaTrade, saveHederaTrade } from "./hedera";
+import { connections } from "./agents";
 import { localDb } from "./sqlite";
 
 const setup = async () => {
@@ -19,6 +20,9 @@ test("a Hedera trade runs only after its owner approves it, once", async () => {
   const db = await setup();
   const id = await saveHederaTrade(db, { id: "a1", user: "alice", app: "Claude" }, { tokenId: "0.0.1183558", symbol: "SAUCE", fee: 3000, hbar: 10, reason: "volume up" }, 5);
   expect(((await (await runner(db, "GET", "/hedera")).json()) as { trades: unknown[] }).trades).toHaveLength(0);
+
+  expect((await connections(db, "alice")).hedera).toMatchObject([{ id, app: "Claude", symbol: "SAUCE", answer: null }]);
+  expect((await connections(db, "bob")).hedera).toEqual([]);
 
   await answerHederaTrade(db, "bob", id, "approved");
   expect((await hederaTrade(db, "alice", id))?.answer).toBeNull();

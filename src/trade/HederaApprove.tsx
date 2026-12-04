@@ -25,7 +25,7 @@ const statusText = (t: HederaTrade) =>
         : t.status === "running"
           ? "Trading on Hedera."
           : t.status === "done"
-            ? `Bought${t.received ? ` ${t.received} ${t.symbol}` : ""}.`
+            ? `${t.side === "buy" ? "Bought" : "Sold"}${t.received ? (t.side === "buy" ? ` ${t.received} ${t.symbol}` : ` for ${t.received}`) : ""}.`
             : t.status === "simulated"
               ? "Checked but not sent: the agent is in dry run."
               : t.status === "blocked"
@@ -68,7 +68,7 @@ export const HederaModal = ({ id, onClose }: { id: string; onClose: () => void }
       {trade ? (
         <>
           <Field label="Trade" className="whitespace-normal!">
-            <span className="text-good">buy</span> {trade.symbol} with {trade.hbar} HBAR
+            {trade.side === "buy" ? <><span className="text-good">buy</span> {trade.symbol} with {trade.hbar} HBAR</> : <><span className="text-bad">sell</span> {trade.pct}% of {trade.symbol}</>}
           </Field>
           <Field label="Where">SaucerSwap, Hedera testnet</Field>
           <Field label="Token" fade>
