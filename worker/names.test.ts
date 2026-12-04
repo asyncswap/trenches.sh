@@ -57,9 +57,22 @@ test("official sounding names are not given out", async () => {
   expect((await nameAgent(env, agent("u0").ref, HOME))?.name).toMatch(/^claude\.treasury-[0-9a-f]{4}\.example\.eth$/);
 });
 
-test("agents have a picture", async () => {
-  expect(await handleAvatar("claude.svg").text()).toStartWith("<svg");
-  expect(handleAvatar("nope.svg").status).toBe(404);
+test("agents and the site have a picture", async () => {
+  const env = await setup("a");
+  expect(await (await handleAvatar(env, "claude.svg")).text()).toStartWith("<svg");
+  expect(await (await handleAvatar(env, "trenches.svg")).text()).toStartWith("<svg");
+  expect((await handleAvatar(env, "nope.svg")).status).toBe(404);
+});
+
+test("a user's name shows their own picture", async () => {
+  const env = await setup("a", "b");
+  await nameAgent(env, agent("u0").ref, HOME);
+  expect((await handleAvatar(env, "a.example.eth")).status).toBe(404);
+  await env.DB.prepare("INSERT INTO pictures (user_id, id, source, type, data, at) VALUES ('u0', ?1, 'x', 'image/png', ?2, 1)").bind(crypto.randomUUID(), btoa("pic")).run();
+  const image = await handleAvatar(env, "a.example.eth");
+  expect(await image.text()).toBe("pic");
+  expect(image.headers.get("content-type")).toBe("image/png");
+  expect((await handleAvatar(env, "claude.a.example.eth")).status).toBe(404);
 });
 
 test("no names without a parent name, or for apps without a wallet", async () => {

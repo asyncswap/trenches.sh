@@ -5,6 +5,7 @@ import { labelhash, normalize, packetToBytes, toCoinType } from "viem/ens";
 import { accountsKey, agentCalls, CONSENT_FOR, consentFor, ENS_APPS, KEPT_LABELS, labelOf, NAME_OWNER, NO_EXPIRY, proofKey, REGISTERED, registryAbi, resolverAbi, TRADES_ON, userCalls } from "../src/trade/ens";
 import { AGENT_LOGOS } from "../src/trade/agentLogos";
 import { tradeScores, traderDetail, traderKey, scoreKey } from "./agents";
+import { handlePicture } from "./pictures";
 import { chainOf, type Db, type StoreEnv } from "./store";
 
 export type NamesEnv = StoreEnv & { ENS_PARENT?: string; ENS_REGISTRY?: string; ENS_RESOLVER?: string; ENS_KEY?: string; ETH_RPC_URL?: string };
@@ -187,9 +188,18 @@ export const lookUpName = async (env: NamesEnv, input: string, now = Date.now())
   };
 };
 
-export const handleAvatar = (file: string) => {
+const TRENCHES = { color: "#ffb454", path: "M4 0h8v12H4zM12 12h8v12h-8z" };
+
+export const handleAvatar = async (env: NamesEnv, file: string) => {
+  const picture = file.endsWith(".eth") ? await env.DB?.prepare("SELECT p.id FROM names n JOIN pictures p ON p.user_id = n.user_id WHERE n.name = ?1 AND n.app = ''").bind(file).first<{ id: string }>() : null;
+  if (picture) {
+    const image = await handlePicture(env, picture.id);
+    image.headers.set("cache-control", "public, max-age=3600");
+    image.headers.set("access-control-allow-origin", "*");
+    return image;
+  }
   const app = Object.keys(ENS_APPS).find(a => `${ENS_APPS[a]}.svg` === file);
-  const logo = app && AGENT_LOGOS[app];
+  const logo = file === "trenches.svg" ? TRENCHES : app && AGENT_LOGOS[app];
   if (!logo) return new Response("not found", { status: 404 });
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="-8 -8 40 40"><path fill="#0e1117" d="M-8-8h40v40H-8z"/><path fill="${logo.color}" fill-rule="evenodd" d="${logo.path}"/></svg>`;
   return new Response(svg, { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400", "access-control-allow-origin": "*" } });

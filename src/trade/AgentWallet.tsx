@@ -14,7 +14,9 @@ const COINS: Record<Network, { symbol: string; name: string; note: string; picks
 const commandFor = (app: string, key: string) => {
   const site = location.origin === "https://trenches.sh" ? "" : ` ${location.origin}`;
   const env = FORK ? `${app === "Codex" ? "--env" : "-e"} BASE_RPC_URL=http://127.0.0.1:8545 ` : "";
-  return `curl -fsSL --create-dirs -o ~/.trenches/wallet.mjs ${location.origin}/wallet.js && ${app === "Codex" ? "codex" : "claude"} mcp add trenches-wallet ${env}-- node ~/.trenches/wallet.mjs ${key}${site}`;
+  const cli = app === "Codex" ? "codex" : "claude";
+  const run = `node ~/.trenches/wallet.mjs ${key}${site}`;
+  return `curl -fsSL --create-dirs -o ~/.trenches/wallet.mjs ${location.origin}/wallet.js && ${run} setup && { ${cli} mcp remove trenches-wallet >/dev/null 2>&1; ${cli} mcp add trenches-wallet ${env}-- ${run}; }`;
 };
 
 const balances = async (address: Address) => {
@@ -39,7 +41,7 @@ const SetUp = ({ agent }: { agent: Connected }) => {
         <>
           <code className="my-3 block border border-brand/40 p-3 break-all whitespace-pre-wrap text-sky-400">{command}</code>
           <Action onClick={() => copy(command)}>{label}</Action>
-          <p className="mt-3 text-muted-foreground">Run it in your terminal, then start {agent.app === "Codex" ? "codex" : "claude"} again. It needs Node. If you added it before, run {agent.app === "Codex" ? "codex" : "claude"} mcp remove trenches-wallet first.</p>
+          <p className="mt-3 text-muted-foreground">Run it in your terminal, in the folder where you use {agent.app}. It needs Node. The wallet shows up here right away. Then start {agent.app === "Codex" ? "codex" : "claude"} again so it can use it.</p>
           <p role="status" className="mt-4 border border-dashed border-brand/60 px-3 py-2 text-brand">○ Waiting for the wallet. It shows up here.</p>
         </>
       ) : (

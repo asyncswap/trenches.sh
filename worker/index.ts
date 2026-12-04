@@ -130,7 +130,7 @@ export default {
     if (url.pathname === "/api/users") return handleUsers(env);
     if (url.pathname.startsWith("/api/picture/")) return handlePicture(env, url.pathname.slice("/api/picture/".length));
     if (url.pathname === "/api/trader") return handleTrader(env, url.searchParams.get("key") ?? "");
-    if (url.pathname.startsWith("/api/avatar/")) return handleAvatar(url.pathname.slice("/api/avatar/".length));
+    if (url.pathname.startsWith("/api/avatar/")) return handleAvatar(env, url.pathname.slice("/api/avatar/".length));
     if (url.pathname.startsWith("/api/name/")) return handleName(env, url.pathname.slice("/api/name/".length));
     if (url.pathname.startsWith("/api/market/")) return gecko(request, env, url.pathname.slice("/api/market".length), url.search);
     return env.ASSETS.fetch(request);

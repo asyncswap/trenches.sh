@@ -10,7 +10,9 @@ import { baseWallet } from "./base";
 import { hederaWallet } from "./hedera";
 import { openWallet, savedWallet, type AgentWallet, type Report } from "./store";
 
-const [key = "", site = "https://trenches.sh"] = process.argv.slice(2);
+const [key = "", ...rest] = process.argv.slice(2);
+const setUpOnly = rest.includes("setup");
+const site = rest.find(a => a.startsWith("http")) ?? "https://trenches.sh";
 
 type Link = { app: string; file: string; owner: Address | null; wallet: string | null; on: boolean; maxEth: string; maxHbar: number; ens?: { name: string; live: boolean; signUntil?: number } };
 
@@ -194,6 +196,16 @@ server.registerTool(
 if (!/^w_[0-9a-f]{48}$/.test(key)) {
   console.error("Open your agent's wallet on trenches and copy the command from there.");
   process.exit(1);
+}
+if (setUpOnly) {
+  await open().then(
+    ({ wallet, link }) => console.log(`Your agent's wallet is ready: ${wallet.account.address}${link.ens ? `\nIts name is on the way: ${link.ens.name}` : ""}`),
+    e => {
+      console.error(brief(e));
+      process.exitCode = 1;
+    },
+  );
+  process.exit();
 }
 open().catch(e => console.error(brief(e)));
 await server.connect(new StdioServerTransport());

@@ -69,24 +69,27 @@ export const textCall = (name: string, key: string, value: string) => encodeFunc
 const dataCall = (name: string, key: string, value: Hex) => encodeFunctionData({ abi: resolverAbi, functionName: "setData", args: [toHex(packetToBytes(name)), key, value] });
 export const addressCall = (name: string, address: Address) => encodeFunctionData({ abi: resolverAbi, functionName: "setAddress", args: [toHex(packetToBytes(name)), DEFAULT_COIN, encodePacked(["address"], [address])] });
 
+const avatarCall = (name: string, file: string) => textCall(name, "avatar", `${SITE}/api/avatar/${file}`);
+
 export const siteCalls = (name: string, owner: Address) => [
   addressCall(name, owner),
   textCall(name, "class", "Application"),
   textCall(name, "alias", "Trenches"),
   textCall(name, "description", "Where people and their AI agents trade coins"),
   textCall(name, "url", SITE),
+  avatarCall(name, "trenches.svg"),
   textCall(name, "agent-context", `Each trader has a name under ${name}, and each of their agents has one under that. Read an agent's trades with look_up_agent.`),
   textCall(name, "agent-endpoint[mcp]", MCP_URL),
 ];
 
-export const userCalls = (name: string, address: Address, handle: string | null) => [addressCall(name, address), textCall(name, "class", "Person"), ...(handle ? [textCall(name, "com.twitter", handle)] : [])];
+export const userCalls = (name: string, address: Address, handle: string | null) => [addressCall(name, address), textCall(name, "class", "Person"), ...(handle ? [textCall(name, "com.twitter", handle), avatarCall(name, name)] : [])];
 
 export const agentCalls = (name: string, app: string, address: Address, proof?: { expiresAt: number; signature: Hex }) => [
   addressCall(name, address),
   textCall(name, "class", "Agent"),
   textCall(name, "alias", app),
   textCall(name, "description", `Trades coins for ${name.slice(name.indexOf(".") + 1)}`),
-  textCall(name, "avatar", `${SITE}/api/avatar/${ENS_APPS[app]}.svg`),
+  avatarCall(name, `${ENS_APPS[app]}.svg`),
   dataCall(name, "payment-preference", ETH_ON_BASE),
   textCall(name, "agent-context", `${app}, trading coins with its own wallet for ${name.slice(name.indexOf(".") + 1)}. Read its trades with look_up_agent.`),
   textCall(name, "agent-endpoint[mcp]", MCP_URL),
