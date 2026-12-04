@@ -214,7 +214,7 @@ const AmountPicker = ({ label, unit, choices, range, value, onPick }: { label: s
   );
 };
 
-const PlanModal = ({ linked, onClose }: { linked: boolean; onClose: () => void }) => {
+const PlanModal = ({ onClose }: { onClose: () => void }) => {
   const plan = useChatPlan();
   return (
     <Modal title="How it trades" onClose={onClose}>
@@ -223,8 +223,6 @@ const PlanModal = ({ linked, onClose }: { linked: boolean; onClose: () => void }
       <AmountPicker label="Most per buy" unit="ETH" choices={LIMITS} range={MAX_RANGE} value={plan.max} onPick={max => saveChatPlan({ max })} />
       <AmountPicker label="Take profit" unit="%" choices={TARGETS} range={PROFIT_RANGE} value={plan.takeProfit} onPick={takeProfit => saveChatPlan({ takeProfit })} />
       <AmountPicker label="Stop loss" unit="%" choices={TARGETS} range={LOSS_RANGE} value={plan.stopLoss} onPick={stopLoss => saveChatPlan({ stopLoss })} />
-      <p className="mt-3 text-muted-foreground">When a coin is up or down that much from what you paid, your agent asks to sell all of it. You still approve the sale.</p>
-      <p className="text-muted-foreground">{linked ? "Changes save right away. Your agent gets them at its next check in." : "Changes save right away. Send your chat the message again after a change."}</p>
     </Modal>
   );
 };
@@ -302,7 +300,7 @@ const ChatSteps = ({ wallet, member }: { wallet?: string; member: boolean }) => 
       </div>
       {modal === "connect" ? <ConnectModal member={member} onClose={() => setModal(undefined)} /> : null}
       {modal === "loop" ? <LoopModal prompt={prompt} onClose={() => setModal(undefined)} /> : null}
-      {modal === "plan" ? <PlanModal linked={linked} onClose={() => setModal(undefined)} /> : null}
+      {modal === "plan" ? <PlanModal onClose={() => setModal(undefined)} /> : null}
     </div>
   );
 };

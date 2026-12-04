@@ -3,9 +3,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Address, Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import type { Position } from "./profits";
 
 export type Report = { path: "/trade" | "/hedera"; body: Record<string, unknown> };
-export type Saved = { key: Hex; link: string; owner: Address; coins: Address[]; hedera: string[]; unsent: Report[] };
+export type Saved = { key: Hex; link: string; owner: Address; coins: Address[]; hedera: string[]; unsent: Report[]; positions?: Record<string, Position> };
 
 const ETH = "0x0000000000000000000000000000000000000000" as Address;
 const folder = process.env.TRENCHES_WALLET_DIR || join(homedir(), ".trenches", "agents");

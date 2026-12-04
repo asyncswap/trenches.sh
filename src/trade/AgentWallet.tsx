@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { formatUnits, type Address } from "viem";
 import { useCopy } from "./Agents";
+import { saveChatPlan, useChatPlan } from "./chat";
 import { linkWallet, pauseWallet, useConnections, type Connected } from "./connections";
 import { landed, review, sendMove, type Asset, type Network } from "./move";
 import { rpc as hederaRpc } from "./saucer";
@@ -123,6 +124,7 @@ const Ready = ({ agent, address }: { agent: Connected; address: Address }) => {
   const { value } = usePoll(() => balances(address), [address, sent], 10_000);
   const { label, copy } = useCopy("copy address");
   const on = agent.walletOn === 1;
+  const { sendProfits } = useChatPlan();
   const named = useConnections().names[agent.app];
   return (
     <>
@@ -134,6 +136,15 @@ const Ready = ({ agent, address }: { agent: Connected; address: Address }) => {
       <Field label="address" fade>{address}</Field>
       <Field label="holds" fade>{value ? `${num(value.base, 4)} ETH, ${value.hedera === undefined ? "no answer from Hedera" : `${num(value.hedera, 4)} test HBAR`}` : "loading"}</Field>
       <Field label="status" className={on ? "text-good" : "text-brand"}>{on ? "trades by itself" : "paused"}</Field>
+      <Field label="profits" className="whitespace-normal!">
+        <span className="flex flex-wrap gap-x-4">
+          {[false, true].map(send => (
+            <button key={String(send)} type="button" aria-pressed={send === !!sendProfits} onClick={() => saveChatPlan({ sendProfits: send })} className={send === !!sendProfits ? "text-foreground underline" : "text-muted-foreground hover:text-foreground"}>
+              {send ? "send to my wallet" : "keep in this wallet"}
+            </button>
+          ))}
+        </span>
+      </Field>
       <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
         <Action onClick={() => copy(address)}>{label}</Action>
         <Action onClick={() => void pauseWallet(agent.id, !on).then(() => setError(undefined), e => setError(problem(e)))}>{on ? "Pause trading" : "Let it trade"}</Action>

@@ -1,5 +1,7 @@
 import { createPublicClient, createWalletClient, encodeFunctionData, erc20Abi, formatEther, formatUnits, http, isAddressEqual, parseEther, type Address, type Hex, type PrivateKeyAccount } from "viem";
 import { base } from "viem/chains";
+import { readReceipt } from "../../src/trade/receipt";
+import type { Moved } from "./profits";
 
 export const ETH = "0x0000000000000000000000000000000000000000" as Address;
 const ROUTER = "0x6fF5693b99212Da76ad316178A184AB56D299b43" as Address;
@@ -7,6 +9,7 @@ const PROXY = "0x02E5be68D46DAc0B524905bfF209cf47EE6dB2a9" as Address;
 const GAS = parseEther("0.0001");
 const L1_FEE = parseEther("0.000002");
 const MAX_IMPACT = 10;
+export const MIN_PROFIT = parseEther("0.00001");
 
 export type Swap = { to: string; data: string; value?: string; chainId?: number; gasLimit?: string };
 
@@ -82,6 +85,18 @@ export const baseWallet = (account: PrivateKeyAccount, site: string, rpcUrl?: st
       const { hash, expected } = await swap("sell", token, amount);
       return { hash, symbol: held.symbol, got: `about ${formatEther(expected)} ETH` };
     },
+    moved: async (side: "buy" | "sell", token: Address, hash: Hex): Promise<Moved> => {
+      for (let tries = 4; ; tries--) {
+        try {
+          const read = await readReceipt(chain, side, token, account.address, hash);
+          return { units: BigInt(read.tokens), money: side === "buy" ? BigInt(read.eth) + BigInt(read.gas) : BigInt(read.eth) - BigInt(read.gas) };
+        } catch (e) {
+          if (tries <= 1) throw e;
+          await new Promise(done => setTimeout(done, 1_500));
+        }
+      }
+    },
+    sendProfit: async (to: Address, value: bigint) => ({ hash: await send({ to, value }), sent: `${formatEther(value)} ETH` }),
     sendBack: async (to: Address, token?: Address) => {
       if (token) {
         const held = await coin(token);
