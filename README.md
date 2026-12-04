@@ -4,7 +4,7 @@ Trenches is a trading bot you can use two ways: place trades yourself, or let yo
 AI agent help you. Either way, it helps you find a strategy that works, act on it in
 time, and prove it.
 
-![Trenches](./trenches-robinhood-og-full.png)
+![Trade by hand or with your agent: Claude Code connected on the Agents tab](./trenches-og.png)
 
 ## Problem
 

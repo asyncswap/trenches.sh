@@ -6,6 +6,7 @@ import { saveChatPlan, useChatLog, useChatPlan } from "./chat";
 import { ProveWallet } from "./ProveWallet";
 import { addConnection, isActive, removeConnection, useConnections, type Pending } from "./connections";
 import { Feed } from "./Leaderboard";
+import { Mascot } from "./Mascot";
 import { StatusRow, type LogLine } from "./Logs";
 import type { LedgerTrade } from "./fills";
 import { AI_PICKS, chatPrompt, CHECK_IN_PROMPT, CHOICES, HELLO_PROMPT, LIMITS, LOSS_RANGE, MAX_RANGE, OFF, PROFIT_RANGE, TARGETS, typed, type Plan, type Range } from "./plan";
@@ -390,6 +391,7 @@ export const Agents = ({ coin, mine, logs, wallet, right, onLogs, onPending }: {
   const chatPlan = useChatPlan();
   const { agents: linked, hedera } = useConnections();
   const chatLog = withHedera(withSaid(useChatLog(), linked), hedera);
+  const claude = linked.some(a => a.app === "Claude Code" && a.last);
   const turn = useRef(0);
   const request = (init?: RequestInit) => {
     const mine = ++turn.current;
@@ -457,9 +459,12 @@ export const Agents = ({ coin, mine, logs, wallet, right, onLogs, onPending }: {
         </Box>
       ) : (
         <Box className="shrink-0" title={title} right={right}>
-          <div className="grid gap-x-10 gap-y-3 lg:grid-cols-2">
-            <ChatSteps wallet={wallet} member={member} />
-            <Connected member={member} wallet={wallet} logs={logs} onLogs={onLogs} onPending={onPending} />
+          <div className="flex gap-x-6 gap-y-3 max-sm:flex-col sm:items-center">
+            {claude ? <Mascot app="Claude Code" className="w-20 shrink-0 sm:w-36" /> : null}
+            <div className="grid min-w-0 flex-1 gap-x-10 gap-y-3 lg:grid-cols-2">
+              <ChatSteps wallet={wallet} member={member} />
+              <Connected member={member} wallet={wallet} logs={logs} onLogs={onLogs} onPending={onPending} />
+            </div>
           </div>
         </Box>
       )}

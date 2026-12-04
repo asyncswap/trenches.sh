@@ -27,7 +27,7 @@ setInterval(() => indexTopics(store).catch(e => console.error("index", (e as Err
 const server = serve({
   routes: {
     // Card image, served straight off disk in dev; the build copies it to dist.
-    "/og.png": new Response(Bun.file("og.png")),
+    "/trenches-og.png": new Response(Bun.file("trenches-og.png")),
 
     // The config schema, at the URL a fresh config's `$schema` points to.
     "/config.schema.json": new Response(Bun.file("config.schema.json"), {
