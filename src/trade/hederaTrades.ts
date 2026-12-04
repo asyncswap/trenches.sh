@@ -6,7 +6,7 @@ import type { Trade } from "./market";
 
 const HASHSCAN = "https://hashscan.io/testnet/transaction";
 
-const progress = (t: HederaTrade) => {
+export const progress = (t: HederaTrade) => {
   if (!t.answer) return "waiting for your answer";
   if (!t.status) return "approved, waiting for the agent account to trade";
   if (t.status === "running") return "approved, trading now";

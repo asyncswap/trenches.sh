@@ -1,4 +1,5 @@
 import { claimStarter, finishStarter, pendingStarters } from "./hedera-starter";
+import { progress } from "../src/trade/hederaTrades";
 import type { AgentRef } from "./agents";
 import type { Db } from "./store";
 
@@ -122,6 +123,29 @@ export const buyOnHedera = async (db: Db, user: string, tokenId: string, hbar: n
     .bind(id, user, tokenId, pool.symbol.slice(0, 40), pool.fee, hbar, "bought from the dashboard", now)
     .run();
   return id;
+};
+
+export const hederaReport = (trades: HederaTrade[], now = Date.now()) =>
+  trades.map(t => ({
+    trade: t.side === "buy" ? `buy ${t.symbol} with ${t.hbar} HBAR` : `sell ${t.pct}% of ${t.symbol}`,
+    tokenId: t.tokenId,
+    from: t.app,
+    minutesAgo: Math.round((now - t.at) / 60_000),
+    result: t.answer === "rejected" ? "the user said no" : progress(t),
+    ...(t.txId ? { transaction: `https://hashscan.io/testnet/transaction/${t.txId}` } : {}),
+  }));
+
+export const hederaHoldings = async (id: string | undefined) => {
+  const [a, pools] = await Promise.all([hederaAccount(id), hederaPools(0)]);
+  return {
+    account: a.account,
+    hbar: a.hbar,
+    tokens: a.tokens.flatMap(t => {
+      const pool = pools.find(p => p.tokenId === t.tokenId);
+      const amount = pool ? Number(t.balance) / 10 ** pool.decimals : 0;
+      return pool && amount > 0 ? [{ tokenId: t.tokenId, symbol: pool.symbol, amount, usd: Number((amount * pool.priceUsd).toFixed(2)) }] : [];
+    }),
+  };
 };
 
 export const hederaTrade = (db: Db, user: string, id: string) =>

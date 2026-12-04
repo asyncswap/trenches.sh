@@ -58,8 +58,8 @@ JSON-RPC relay ([src/trade/hederaSwap.ts](src/trade/hederaSwap.ts)). Markets,
 the pool box, trades and the chart read SaucerSwap and the mirror node through
 [worker/hedera-market.ts](worker/hedera-market.ts).
 
-Chats can also trade on Hedera testnet. The MCP tools `hedera_pools` and
-`propose_hedera_trade` ([worker/mcp.ts](worker/mcp.ts), [worker/hedera.ts](worker/hedera.ts))
+Chats can also trade on Hedera testnet. The MCP tools `hedera_pools`,
+`propose_hedera_trade` and `hedera_trades` ([worker/mcp.ts](worker/mcp.ts), [worker/hedera.ts](worker/hedera.ts))
 save a proposal. The user approves it in the dashboard
 ([src/trade/HederaApprove.tsx](src/trade/HederaApprove.tsx)). The runner
 ([agents/hedera-runner.ts](agents/hedera-runner.ts)) picks up approved trades,

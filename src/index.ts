@@ -18,6 +18,7 @@ const store = {
   ...process.env,
   DB: localDb(`${import.meta.dir}/../.data/${fork ? "fork" : "dev"}.sqlite`),
   PRIVY_APP_ID: process.env.BUN_PUBLIC_PRIVY_APP_ID,
+  HEDERA_AGENT_ID: process.env.HEDERA_AGENT_ID || process.env.HEDERA_OPERATOR_ID || undefined,
   DEV_USER: fork ? "fork" : undefined,
   BASE_RPC_URL: fork ? FORK_RPC : process.env.BASE_RPC_URL,
 };

@@ -1,4 +1,4 @@
-import { hederaTradesOf } from "./hedera";
+import { hederaReport, hederaTradesOf } from "./hedera";
 import { formatEther, formatUnits, verifyMessage, type Address, type Hex } from "viem";
 import { fromEthSide } from "../src/trade/ethPool";
 import { fillUsd, openLots, toFills, type LedgerTrade } from "../src/trade/fills";
@@ -121,7 +121,7 @@ export const checkIn = async (db: Db, agent: AgentRef, message: string, chain: n
   const first = await db.prepare("SELECT hello_at FROM agents WHERE id = ?1").bind(agent.id).first<{ hello_at: number | null }>();
   await db.prepare("UPDATE agents SET hello = ?2, hello_at = ?3 WHERE id = ?1").bind(agent.id, message, now).run();
   if (!first?.hello_at) await saveEntry(db, agent, { action: "hello", reason: message }, now);
-  const [plan, wallet, holding, proposals] = await Promise.all([
+  const [plan, wallet, holding, proposals, onHedera] = await Promise.all([
     planOf(db, agent.user),
     db
       .prepare("SELECT COALESCE((SELECT address FROM wallets WHERE user_id = ?1 ORDER BY proved_at DESC LIMIT 1), (SELECT wallet FROM users WHERE id = ?1)) AS address")
@@ -132,6 +132,7 @@ export const checkIn = async (db: Db, agent: AgentRef, message: string, chain: n
       .prepare("SELECT p.side, p.amount, p.symbol, p.token, p.pool, p.at, p.answer, t.hash FROM proposals p LEFT JOIN trades t ON t.proposal_id = p.id AND t.chain = ?2 WHERE p.agent_id = ?1 ORDER BY p.at DESC LIMIT 10")
       .bind(agent.id, chain)
       .all<{ side: string; amount: string; symbol: string; token: string; pool: string; at: number; answer: string | null; hash: string | null }>(),
+    hederaTradesOf(db, agent.user),
   ]);
   const due = dueSales(plan, holding, proposals.results, now);
   const percent = (v: string) => (v === OFF ? OFF : `${v}%`);
@@ -150,6 +151,7 @@ export const checkIn = async (db: Db, agent: AgentRef, message: string, chain: n
       answer: p.hash ? "approved and traded" : p.answer === "approved" ? "approved, but no trade went through yet" : p.answer === "rejected" ? "the user said no" : now - p.at > OLD_AFTER ? "no answer, now too old" : "waiting for the user",
       ...(p.hash ? { transaction: p.hash } : {}),
     })),
+    ...(onHedera.length ? { hederaTrades: hederaReport(onHedera.slice(0, 10), now) } : {}),
   };
 };
 

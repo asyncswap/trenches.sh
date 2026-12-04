@@ -67,6 +67,7 @@ test("calls through a link show the app and what it did, and skips reach the dec
 
 test("a call is described in plain words", () => {
   expect(describeCall({ method: "tools/call", params: { name: "pool_candles", arguments: { pool: POOL, timeframe: "second", aggregate: 15 } } })).toBe("read a pool on 15s candles");
+  expect(describeCall({ method: "tools/call", params: { name: "propose_hedera_trade", arguments: { side: "sell" } } })).toBe("proposed a sell on Hedera");
   expect(describeCall({ method: "tools/call", params: { name: "constructor" } })).toBeUndefined();
   expect(describeCall({ method: "tools/list" })).toBeUndefined();
 });
