@@ -232,7 +232,7 @@ dt { color: var(--muted); } dd { overflow: hidden; white-space: nowrap; mask-ima
     if (meta["trenches/chart"] && meta["trenches/chart"].closes.length > 1) {
       data = meta["trenches/chart"];
       if (!data.strategies.some(function (s) { return s.name === picked; })) {
-        var best = data.strategies.slice().sort(function (a, b) { return b.returnPct - a.returnPct; })[0];
+        var best = data.strategies.slice().sort(function (a, b) { return (b.entries.length > 0) - (a.entries.length > 0) || b.returnPct - a.returnPct; })[0];
         picked = meta["trenches/strategy"] || (best && best.name);
       }
       $("wait").hidden = true;

@@ -16,7 +16,7 @@ test("quiet hours keep the last price, and the running hour is included", () => 
 test("a price from before the window fills it, so the strategies can run", () => {
   const c = filledCandles([swap(450, 2), swap(100, 3)], 1, HOUR, 400, now);
   expect(c).toHaveLength(400);
-  expect(STRATEGIES.every(s => s.signals(c.map(x => x.c)).length === 400)).toBe(true);
+  expect(STRATEGIES.every(s => s.signals(c).length === 400)).toBe(true);
 });
 
 test("a swap carries the pool price after it", () => {

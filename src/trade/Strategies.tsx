@@ -21,7 +21,7 @@ const Chart = ({ coin, closes, lines, entries, exits, mine }: { coin: string; cl
   const [min, max] = [Math.min(...all), Math.max(...all)];
   const x = (i: number) => (i / (shown.length - 1)) * W;
   const y = (v: number) => H - ((v - min) / (max - min || 1)) * H;
-  const path = (values: number[]) => values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(2)}`).join("");
+  const path = (values: number[]) => values.map((v, i) => (Number.isFinite(v) ? `${Number.isFinite(values[i - 1]) ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(2)}` : "")).join("");
   const mark = (i: number, buy: boolean) => (
     <span
       key={`${buy}${i}`}
@@ -106,7 +106,7 @@ export const StrategyBox = ({ coin, initial, candle: given, picker = true, names
   const picked = Math.max(0, STRATEGIES.findIndex(s => s.name === (shown.some(v => v.name === pickedName) ? pickedName : shown[0]?.name)));
   const candles = usePoll(() => loadCandles(coin, candle, hedera), [coin?.pool, candle, hedera], Math.min(60_000, Math.max(5_000, seconds * 1000)));
   const closes = candles.value?.map(c => c.c);
-  const tests = useMemo(() => (closes && closes.length >= MIN_CANDLES ? [...STRATEGIES, HOLD].map(s => backtest(s, closes)) : undefined), [candles.value]);
+  const tests = useMemo(() => (closes && closes.length >= MIN_CANDLES ? [...STRATEGIES, HOLD].map(s => backtest(s, candles.value!)) : undefined), [candles.value]);
   const strategy = STRATEGIES[picked]!;
   const lot = hedera ? undefined : openLots(mine)[0];
   const marks = mine.flatMap(t => {
@@ -158,7 +158,7 @@ export const StrategyBox = ({ coin, initial, candle: given, picker = true, names
             <Field label="Wins">{result.entries.length ? `${result.wins} of ${result.entries.length}` : "—"}</Field>
             <Field label="Drawdown">{result.maxDrawdownPct.toFixed(1)}%</Field>
           </div>
-          <Chart coin={symbol} closes={closes} lines={strategy.lines(closes)} entries={result.entries} exits={result.exits} mine={marks} />
+          <Chart coin={symbol} closes={closes} lines={strategy.lines(candles.value!)} entries={result.entries} exits={result.exits} mine={marks} />
         </div>
       ) : (
         <p className={candles.error ? "text-bad" : "text-muted-foreground italic"}>

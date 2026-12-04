@@ -19,23 +19,26 @@ export const chartData = (head: Pick<ChartData, "pool" | "pair" | "size" | "link
     closes: all.slice(from).map(short),
     strategies: tested
       ? STRATEGIES.map(s => {
-          const r = backtest(s, all);
+          const r = backtest(s, candles);
           return {
             name: s.name,
             rule: s.rule,
             inNow: r.inNow,
             returnPct: Math.round(r.returnPct * 10) / 10,
-            lines: s.lines(all).map(l => ({ name: l.name, values: l.values.slice(from).map(v => (Number.isFinite(v) ? short(v) : null)) })),
+            lines: s.lines(candles).map(l => ({ name: l.name, values: l.values.slice(from).map(v => (Number.isFinite(v) ? short(v) : null)) })),
             entries: inside(r.entries),
             exits: inside(r.exits),
           };
         })
       : [],
-    ...(tested ? { holdPct: Math.round(backtest(HOLD, all).returnPct * 10) / 10 } : {}),
+    ...(tested ? { holdPct: Math.round(backtest(HOLD, candles).returnPct * 10) / 10 } : {}),
   };
 };
 
-export const bestStrategy = (strategies: ChartStrategy[]) => strategies.reduce<ChartStrategy | undefined>((best, s) => (!best || s.returnPct > best.returnPct ? s : best), undefined);
+export const bestStrategy = (strategies: ChartStrategy[]) => {
+  const traded = strategies.filter(s => s.entries.length);
+  return (traded.length ? traded : strategies).reduce<ChartStrategy | undefined>((best, s) => (!best || s.returnPct > best.returnPct ? s : best), undefined);
+};
 
 const pct = (n: number) => `${n > 0 ? "+" : ""}${n.toFixed(1)}%`;
 

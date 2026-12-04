@@ -3,7 +3,7 @@
 A strategy is a rule that says **in** or **out** of a coin. It looks only at past
 prices.
 
-## The four rules
+## The five rules
 
 - **SMA 15/50** is in when the average of the last 15 candles is above the
   average of the last 50, and the 50 is rising. It is the quickest of the three
@@ -12,6 +12,10 @@ prices.
 - **EMA 50/100** is SMA 50/100 with more weight on recent candles.
 - **Bollinger 20** is in when the price drops below its usual range, and out when
   it goes above it.
+- **CRT**, candle range theory, is in after a failed drop. A candle dips below the
+  low before it and closes back above it, then the price jumps up and leaves a gap
+  within 5 candles. It is out at the high before the dip, or on a close below the
+  dip. It waits for the gap, so it trades rarely and often shows no trades.
 
 ## Reading the box
 
@@ -25,7 +29,7 @@ The small triangles are the test's trades. The squares with `B` and `S` are your
 
 ## On Hedera
 
-The same four rules run on 1 hour candles over the last two weeks, because
+The same five rules run on 1 hour candles over the last two weeks, because
 Hedera testnet trades less often. An hour without a trade keeps the last price.
 
 ## What the test leaves out

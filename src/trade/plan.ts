@@ -47,7 +47,7 @@ export const HELLO_PROMPT = "Call check_in on trenches and say hello.";
 export const chatPrompt = ({ strategy, candle, max, takeProfit = OFF, stopLoss = OFF, wallet }: { strategy: string; candle: string; max: string; takeProfit?: string; stopLoss?: string; wallet?: string }) =>
   [
     "Use the trenches MCP to trade on Base for me.",
-    strategy === AI_PICKS ? `Read all four strategies on ${candle} candles and decide which one to trust.` : `Use the ${strategy} strategy on ${candle} candles.`,
+    strategy === AI_PICKS ? `Read all five strategies on ${candle} candles and decide which one to trust.` : `Use the ${strategy} strategy on ${candle} candles.`,
     `You decide how much to trade each time, from how sure you are, the pool's liquidity and what I already hold. Never spend more than ${max} ETH on one buy.`,
     wallet ? `My wallet is ${wallet}, so check what I hold with get_wallet first.` : "",
     "Start with the coins I already hold. When the strategy is out on one of them, propose selling it before you look for something to buy.",

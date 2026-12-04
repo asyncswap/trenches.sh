@@ -1,11 +1,14 @@
 export type Line = { name: string; values: number[] };
-export type Strategy = { name: string; rule: string; signals: (closes: number[]) => boolean[]; lines: (closes: number[]) => Line[] };
+export type Bar = { h: number; l: number; c: number };
+export type Strategy = { name: string; rule: string; signals: (bars: Bar[]) => boolean[]; lines: (bars: Bar[]) => Line[] };
 export type Result = { inNow: boolean; entries: number[]; exits: number[]; wins: number; returnPct: number; maxDrawdownPct: number };
 
 export const FEE = 0.005;
 export const WARMUP = 100;
 export const RISE = 10;
 export const MIN_CANDLES = WARMUP + 20;
+
+const onCloses = <T,>(f: (closes: number[]) => T) => (bars: Bar[]) => f(bars.map(b => b.c));
 
 export const smaSeries = (xs: number[], n: number) => {
   let sum = 0;
@@ -53,17 +56,49 @@ const bands = (n: number, width: number) => (closes: number[]) => {
   });
 };
 
+export const GAP_WAIT = 5;
+
+const crt = (bars: Bar[]) => {
+  const held: boolean[] = [];
+  const target: number[] = [];
+  const stop: number[] = [];
+  let setup: { target: number; stop: number; at: number } | undefined;
+  let inside = false;
+  bars.forEach((b, i) => {
+    const before = bars[i - 1];
+    if (setup && (b.c < setup.stop || b.c >= setup.target || (!inside && i - setup.at > GAP_WAIT))) {
+      setup = undefined;
+      inside = false;
+    }
+    if (!inside && before && b.l < before.l && b.c > before.l && b.c < before.h) setup = { target: before.h, stop: b.l, at: i };
+    else if (setup && !inside && i > setup.at && b.l > bars[i - 2]!.h) inside = true;
+    held.push(inside);
+    target.push(setup?.target ?? NaN);
+    stop.push(setup?.stop ?? NaN);
+  });
+  return { held, target, stop };
+};
+
+const crtLines = (bars: Bar[]) => {
+  const { target, stop } = crt(bars);
+  return [
+    { name: "target", values: target },
+    { name: "stop", values: stop },
+  ];
+};
+
 export const STRATEGIES: Strategy[] = [
-  { name: "SMA 15/50", rule: "Buy when the 15 candle average is above the 50 and the 50 is rising. Sell when the 15 drops below.", signals: cross(smaSeries, 15, 50), lines: averages("SMA", smaSeries, 15, 50) },
-  { name: "SMA 50/100", rule: "Buy when the 50 candle average is above the 100 and the 100 is rising. Sell when the 50 drops below.", signals: cross(smaSeries, 50, 100), lines: averages("SMA", smaSeries, 50, 100) },
-  { name: "EMA 50/100", rule: "The same rule as SMA 50/100, with more weight on recent candles.", signals: cross(emaSeries, 50, 100), lines: averages("EMA", emaSeries, 50, 100) },
-  { name: "Bollinger 20", rule: "Buy below the lower band, sell above the upper band.", signals: bands(20, 2), lines: bandLines(20, 2) },
+  { name: "SMA 15/50", rule: "Buy when the 15 candle average is above the 50 and the 50 is rising. Sell when the 15 drops below.", signals: onCloses(cross(smaSeries, 15, 50)), lines: onCloses(averages("SMA", smaSeries, 15, 50)) },
+  { name: "SMA 50/100", rule: "Buy when the 50 candle average is above the 100 and the 100 is rising. Sell when the 50 drops below.", signals: onCloses(cross(smaSeries, 50, 100)), lines: onCloses(averages("SMA", smaSeries, 50, 100)) },
+  { name: "EMA 50/100", rule: "The same rule as SMA 50/100, with more weight on recent candles.", signals: onCloses(cross(emaSeries, 50, 100)), lines: onCloses(averages("EMA", emaSeries, 50, 100)) },
+  { name: "Bollinger 20", rule: "Buy below the lower band, sell above the upper band.", signals: onCloses(bands(20, 2)), lines: onCloses(bandLines(20, 2)) },
+  { name: "CRT", rule: "Buy when a candle dips below the last low, closes back above it, and a gap up follows. Sell at the last high, or on a close below the dip.", signals: bars => crt(bars).held, lines: crtLines },
 ];
 
-export const HOLD: Strategy = { name: "Buy and hold", rule: "Buy at the start and keep it.", signals: closes => closes.map(() => true), lines: () => [] };
+export const HOLD: Strategy = { name: "Buy and hold", rule: "Buy at the start and keep it.", signals: bars => bars.map(() => true), lines: () => [] };
 
-export const backtest = (strategy: Strategy, closes: number[], fee = FEE, start = WARMUP): Result => {
-  const signals = strategy.signals(closes);
+export const backtest = (strategy: Strategy, bars: Bar[], fee = FEE, start = WARMUP): Result => {
+  const signals = strategy.signals(bars);
   let equity = 1;
   let peak = 1;
   let drawdown = 0;
@@ -77,7 +112,7 @@ export const backtest = (strategy: Strategy, closes: number[], fee = FEE, start 
     if (equity > entry) wins++;
     held = false;
   };
-  for (let i = start; i < closes.length - 1; i++) {
+  for (let i = start; i < bars.length - 1; i++) {
     if (signals[i] && !held) {
       entry = equity;
       equity *= 1 - fee;
@@ -87,7 +122,7 @@ export const backtest = (strategy: Strategy, closes: number[], fee = FEE, start 
       exit();
       exits.push(i);
     }
-    if (held) equity *= closes[i + 1]! / closes[i]!;
+    if (held) equity *= bars[i + 1]!.c / bars[i]!.c;
     peak = Math.max(peak, equity);
     drawdown = Math.min(drawdown, equity / peak - 1);
   }
@@ -100,15 +135,15 @@ export type Signals = { strategies: { name: string; now: "in" | "out"; candlesAg
 
 const round = (n: number) => Math.round(n * 10) / 10;
 
-export const strategySignals = (closes: number[]): Signals | undefined => {
-  if (closes.length < MIN_CANDLES) return undefined;
+export const strategySignals = (bars: Bar[]): Signals | undefined => {
+  if (bars.length < MIN_CANDLES) return undefined;
   return {
     strategies: STRATEGIES.map(s => {
-      const signals = s.signals(closes);
+      const signals = s.signals(bars);
       const now = signals[signals.length - 1]!;
-      const { returnPct, entries } = backtest(s, closes);
+      const { returnPct, entries } = backtest(s, bars);
       return { name: s.name, now: now ? "in" : "out", candlesAgo: signals.length - 1 - signals.lastIndexOf(!now), returnPct: round(returnPct), trades: entries.length };
     }),
-    buyAndHoldPct: round(backtest(HOLD, closes).returnPct),
+    buyAndHoldPct: round(backtest(HOLD, bars).returnPct),
   };
 };

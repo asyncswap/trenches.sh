@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Entry } from "./board";
 import { candleSeconds } from "./candles";
+import { CLIENTS, loopMessage, type ClientName } from "./loops";
 import { ago, onHederaNet } from "./market";
 import { saveChatPlan, useChatLog, useChatPlan } from "./chat";
 import { ProveWallet } from "./ProveWallet";
@@ -54,10 +55,7 @@ const Picks = ({ plan, save }: { plan: Plan; save: (change: Partial<Plan>) => vo
   </>
 );
 
-const CLIENTS = ["Claude Code", "Codex", "Claude", "ChatGPT"] as const;
-type ClientName = (typeof CLIENTS)[number];
-
-const ClientPicker = ({ value, onPick }: { value: ClientName; onPick: (c: ClientName) => void }) => (
+export const ClientPicker = ({ value, onPick }: { value: ClientName; onPick: (c: ClientName) => void }) => (
   <Field label="App" className="whitespace-normal!">
     <span className="flex flex-wrap gap-x-4">
       {CLIENTS.map(c => (
@@ -79,14 +77,14 @@ const setupFor = (client: ClientName, url: string): { copy: string; how: string 
     ChatGPT: { copy: url, how: LOCAL ? "ChatGPT cannot reach this computer. Use trenches.sh for this one, or pick Codex here." : "In ChatGPT settings, turn on Developer mode, create a connector and paste this address." },
   })[client];
 
-const useCopy = () => {
+export const useCopy = (idle = "copy") => {
   const [copied, setCopied] = useState<"copied" | "could not copy">();
   useEffect(() => {
     if (!copied) return;
     const id = setTimeout(() => setCopied(undefined), 1_500);
     return () => clearTimeout(id);
   }, [copied]);
-  return { label: copied ?? "copy", copy: (text: string) => navigator.clipboard.writeText(text).then(() => setCopied("copied"), () => setCopied("could not copy")) };
+  return { label: copied ?? idle, copy: (text: string) => navigator.clipboard.writeText(text).then(() => setCopied("copied"), () => setCopied("could not copy")) };
 };
 
 const Setup = ({ client, url }: { client: ClientName; url: string }) => {
@@ -229,40 +227,31 @@ const PlanModal = ({ linked, onClose }: { linked: boolean; onClose: () => void }
   );
 };
 
-const loopFor = (client: ClientName, prompt: string): { steps: string[]; copy: string } =>
+const loopSteps = (client: ClientName) =>
   ({
-    "Claude Code": {
-      steps: ["Start claude in your terminal and paste this. It looks again every 5 minutes.", "The first time it asks to use trenches, choose yes and don't ask again. If not, it stops there and waits for you."],
-      copy: `/loop 5m ${prompt}`,
-    },
-    Codex: {
-      steps: ["The terminal version has no schedule. Open the desktop app instead and paste this in a chat."],
-      copy: `Schedule this in this chat, every 5 minutes: ${prompt}`,
-    },
-    Claude: {
-      steps: ["Paste this in a chat with trenches turned on, then choose Schedule. It needs a paid plan.", "Let it use trenches without asking each time. If not, it can stop and wait for you."],
-      copy: `Schedule this every hour: ${prompt}`,
-    },
-    ChatGPT: {
-      steps: ["Paste this in a chat with trenches turned on. Every hour needs a paid plan."],
-      copy: `Schedule this every hour: ${prompt}`,
-    },
+    "Claude Code": ["Start claude in your terminal and paste this. It looks again every 5 minutes.", "The first time it asks to use trenches, choose yes and don't ask again. If not, it stops there and waits for you."],
+    Codex: ["The terminal version has no schedule. Open the desktop app instead and paste this in a chat."],
+    Claude: ["Paste this in a chat with trenches turned on, then choose Schedule. It needs a paid plan.", "Let it use trenches without asking each time. If not, it can stop and wait for you."],
+    ChatGPT: ["Paste this in a chat with trenches turned on. Every hour needs a paid plan."],
   })[client];
 
 const LoopModal = ({ prompt, onClose }: { prompt: string; onClose: () => void }) => {
   const { agents } = useConnections();
   const [client, setClient] = useState<ClientName>(CLIENTS.find(c => agents.some(a => a.app === c)) ?? "Claude Code");
   const { label, copy } = useCopy();
-  const loop = loopFor(client, prompt);
+  const message = loopMessage(client, 5, prompt);
   return (
     <Modal title="Keep it running" onClose={onClose}>
       <p className="mb-3 text-muted-foreground">Your agent looks at the market once for each message. Put the message on repeat and it keeps looking by itself.</p>
       <ClientPicker value={client} onPick={setClient} />
-      {loop.steps.map(step => (
+      {loopSteps(client).map(step => (
         <p key={step} className="mt-3">{step}</p>
       ))}
-      <code className="my-3 block max-h-48 overflow-y-auto border border-brand/40 p-3 break-words text-sky-400">{loop.copy}</code>
-      <Action onClick={() => copy(loop.copy)}>{label}</Action>
+      <code className="my-3 block max-h-48 overflow-y-auto border border-brand/40 p-3 break-words text-sky-400">{message}</code>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <Action onClick={() => copy(message)}>{label}</Action>
+        <a href="?docs=prompts" className="text-brand hover:text-foreground">more prompts to copy</a>
+      </div>
     </Modal>
   );
 };

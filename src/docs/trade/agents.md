@@ -17,7 +17,7 @@ make a new one.
 
 Press `e`.
 
-- **Strategy** is one rule, or AI picks, where it chooses between all four.
+- **Strategy** is one rule, or AI picks, where it chooses between all five.
 - **Candle** is how much time each step on the chart covers, from 5s to 15m.
 - **Most per buy** is the most ETH it can ask for at once. It picks the size.
 - **Take profit** asks to sell a coin once it is up that much.
@@ -35,7 +35,8 @@ shows up under Connected.
 ## 4. Keep it running
 
 An agent looks once for each message. Put the message on repeat and it keeps
-looking. Press `i` for the exact text for your app.
+looking. Press `i` for the exact text for your app, or copy a ready one from
+[Prompts](?docs=prompts).
 
 - **Claude Code** repeats as often as every minute. Start the message with
   `/loop 5m`. It runs while the terminal stays open. To stop it, ask it to stop
