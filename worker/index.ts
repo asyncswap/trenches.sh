@@ -3,6 +3,7 @@ import { setMarketSource } from "../src/trade/market";
 import { delayedCandles, fastCandles } from "./fast";
 import { HEDERA_NET, hederaGecko } from "./hedera-market";
 import { handleRunner, hederaAccountRoute, hederaPoolsRoute } from "./hedera";
+import { handleAgentWallet } from "./agent-wallet";
 import { handleMcp } from "./mcp";
 import { handlePicture } from "./pictures";
 import { handleBoard, handleMe, handleTrader, handleUsers, indexTopics, type StoreEnv } from "./store";
@@ -118,6 +119,7 @@ export default {
     if (url.pathname === "/api/hedera/pools") return hederaPoolsRoute();
     if (url.pathname === "/api/hedera/account") return hederaAccountRoute(request, env.HEDERA_AGENT_ID);
     if (url.pathname.startsWith("/api/runner/")) return handleRunner(request, env, url.pathname.slice("/api/runner".length));
+    if (url.pathname === "/api/agent" || url.pathname.startsWith("/api/agent/")) return handleAgentWallet(request, env, url.pathname.slice("/api/agent".length));
     if (url.pathname === "/mcp") return handleMcp(request, env);
     if (url.pathname.startsWith("/mcp/")) return handleMcp(request, env, url.pathname.slice("/mcp/".length));
     if (url.pathname === "/api/me" || url.pathname.startsWith("/api/me/")) return handleMe(request, env, url.pathname.slice("/api/me".length));

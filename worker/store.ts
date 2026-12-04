@@ -7,6 +7,7 @@ import { readReceipt } from "../src/trade/receipt";
 import { addAgent, answerProposal, connections, proposalFor, proveWallet, removeAgent, scoreKey, traderDetail, traderKey, tradeScores } from "./agents";
 import { answerHederaTrade, buyOnHedera, hederaTrade, hederaTradesOf, sellOnHedera } from "./hedera";
 import { cardsOf } from "./cards";
+import { newWalletKey, switchWallet } from "./agent-wallet";
 import { pictureUrl, savePicture } from "./pictures";
 import { clientFor } from "./rpc";
 
@@ -131,6 +132,11 @@ export const handleMe = async (request: Request, env: StoreEnv, path: string) =>
   try {
     if (request.method === "GET" && path === "/agents") return json(await connections(db, user, now));
     if (request.method === "POST" && path === "/agents") return json(await addAgent(db, user, (await body(request)).app, now));
+    if (request.method === "POST" && /^\/agents\/[0-9a-f]+\/wallet$/.test(path)) return json(await newWalletKey(db, user, path.split("/")[2]!));
+    if (request.method === "PUT" && /^\/agents\/[0-9a-f]+\/wallet$/.test(path)) {
+      await switchWallet(db, user, path.split("/")[2]!, (await body(request)).on === true);
+      return json({ ok: true });
+    }
     if (request.method === "DELETE" && path.startsWith("/agents/")) {
       await removeAgent(db, user, path.slice("/agents/".length), now);
       return json({ ok: true });
@@ -192,7 +198,7 @@ export const handleUsers = async (env: StoreEnv) => {
   const [users, agents, scores] = await Promise.all([
     db
       .prepare(
-        "SELECT u.id, u.handle, COALESCE((SELECT '/api/picture/' || p.id FROM pictures p WHERE p.user_id = u.id AND p.source = u.image), u.image) AS image, u.created_at, (SELECT address FROM wallets w WHERE w.user_id = u.id ORDER BY proved_at DESC LIMIT 1) AS wallet, (SELECT COUNT(*) FROM trades t JOIN wallets w ON w.address = t.account AND w.user_id = t.user_id WHERE t.user_id = u.id AND t.chain = ?1) AS trades FROM users u ORDER BY trades DESC, u.created_at LIMIT 100",
+        "SELECT u.id, u.handle, COALESCE((SELECT '/api/picture/' || p.id FROM pictures p WHERE p.user_id = u.id AND p.source = u.image), u.image) AS image, u.created_at, (SELECT address FROM wallets w WHERE w.user_id = u.id AND w.address NOT IN (SELECT wallet FROM agents WHERE wallet IS NOT NULL) ORDER BY proved_at DESC LIMIT 1) AS wallet, (SELECT COUNT(*) FROM trades t JOIN wallets w ON w.address = t.account AND w.user_id = t.user_id WHERE t.user_id = u.id AND t.chain = ?1) AS trades FROM users u ORDER BY trades DESC, u.created_at LIMIT 100",
       )
       .bind(chain)
       .all<{ id: string; handle: string | null; image: string | null; wallet: string | null; created_at: number; trades: number }>(),

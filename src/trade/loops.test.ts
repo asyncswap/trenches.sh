@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { STRATEGIES } from "./backtest";
 import { CLIENTS, everyFor, LOOPS, loopMessage } from "./loops";
 
-const tools = new Set([...(await Bun.file(`${import.meta.dir}/../../worker/mcp.ts`).text()).matchAll(/registerTool\(\s*"(\w+)"/g)].map(m => m[1]!));
+const sources = await Promise.all(["worker/mcp.ts", "agents/wallet/main.ts"].map(f => Bun.file(`${import.meta.dir}/../../${f}`).text()));
+const tools = new Set(sources.flatMap(s => [...s.matchAll(/registerTool\(\s*"(\w+)"/g)].map(m => m[1]!)));
 const named = (text: string) => text.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [];
 
 test("loops only name tools that exist", () => {

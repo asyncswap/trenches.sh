@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Entry } from "./board";
 import { candleSeconds } from "./candles";
 import { CLIENTS, loopMessage, type ClientName } from "./loops";
+import { AgentWalletModal, WALLET_APPS } from "./AgentWallet";
 import { ago, onHederaNet } from "./market";
 import { saveChatPlan, useChatLog, useChatPlan } from "./chat";
 import { ProveWallet } from "./ProveWallet";
@@ -140,7 +141,7 @@ const ConnectModal = ({ member, onClose }: { member: boolean; onClose: () => voi
         <>
           <h3 className="mt-3 text-brand">1. Add trenches to {made.client}</h3>
           <Setup client={made.client} url={`${location.origin}/mcp/${made.key}`} />
-          <p className="text-muted-foreground">This link is yours alone, so keep it private. It can read and suggest trades, but it cannot move money. You see it only once.</p>
+          <p className="text-muted-foreground">This link is yours alone, so keep it private. It can read and suggest trades, but it cannot move your money. You see it only once.</p>
           <h3 className="mt-4 text-brand">2. Ask it to say hello</h3>
           <CopyLine text={HELLO_PROMPT} />
           <p role="status" className="mt-4 border border-dashed border-brand/60 px-3 py-2 text-brand">
@@ -310,6 +311,8 @@ const when = (ms: number) => ago(new Date(ms).toISOString());
 const Connected = ({ member, wallet, onPending }: { member: boolean; wallet?: string; onPending: (p: Pending) => void }) => {
   const { agents, pending, ready, error } = useConnections();
   const [removing, setRemoving] = useState<string>();
+  const [walletOf, setWalletOf] = useState<string>();
+  const opened = agents.find(a => a.id === walletOf);
   const [problem, setProblem] = useState<string>();
   useKeys(
     e => {
@@ -342,8 +345,12 @@ const Connected = ({ member, wallet, onPending }: { member: boolean; wallet?: st
               <span className={color}>{active ? "●" : "○"}</span> {a.app}
             </span>
             <span className={`whitespace-nowrap max-sm:order-3 ${color}`}>{called && a.seen ? `${active ? "active" : "quiet"} ${when(a.seen)} ago` : a.seen ? "link found" : "waiting"}</span>
-            <span className="fade-x min-w-0 overflow-hidden whitespace-nowrap text-muted-foreground max-sm:order-4 max-sm:col-span-2">
-              {called ? "" : "Ask it to say hello to trenches"}
+            <span className={`min-w-0 overflow-hidden whitespace-nowrap text-muted-foreground max-sm:order-4 max-sm:col-span-2 ${called ? "" : "fade-x"}`}>
+              {called && WALLET_APPS.includes(a.app) ? (
+                <button type="button" onClick={() => setWalletOf(a.id)} className="text-sky-400 hover:text-foreground">
+                  {!a.wallet ? "give it a wallet" : a.walletOn ? "its wallet" : "its wallet, paused"}
+                </button>
+              ) : called ? "" : "Ask it to say hello to trenches"}
             </span>
             <button
               type="button"
@@ -360,6 +367,7 @@ const Connected = ({ member, wallet, onPending }: { member: boolean; wallet?: st
       {agents.length ? null : (
         <p className={error ? "text-bad" : "text-muted-foreground"}>{error ?? (member ? (ready ? "No agent yet. Connect your MCP in step 1 and it shows up here." : "loading") : "Log in and connect your MCP. You then see here what it is doing.")}</p>
       )}
+      {opened ? <AgentWalletModal agent={opened} onClose={() => setWalletOf(undefined)} /> : null}
       <ProveWallet wallet={wallet} />
       {problem ? <p role="alert" className="text-bad">{problem}</p> : null}
     </div>

@@ -90,11 +90,11 @@ const COLUMNS =
 
 const random = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, "0")).join("");
 
-export const saveHederaTrade = async (db: Db, agent: AgentRef, t: { tokenId: string; symbol: string; fee: number; hbar: number; reason: string; side?: "buy" | "sell"; pct?: number }, now = Date.now()) => {
+export const saveHederaTrade = async (db: Db, agent: AgentRef, t: { tokenId: string; symbol: string; fee: number; hbar: number; reason: string; side?: "buy" | "sell"; pct?: number; done?: { txId: string; received?: string } }, now = Date.now()) => {
   const id = random();
   await db
-    .prepare("INSERT INTO hedera_trades (id, agent_id, user_id, token_id, symbol, fee, hbar, reason, at, side, pct) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)")
-    .bind(id, agent.id, agent.user, t.tokenId, t.symbol, t.fee, t.hbar, t.reason, now, t.side ?? "buy", t.pct ?? null)
+    .prepare("INSERT INTO hedera_trades (id, agent_id, user_id, token_id, symbol, fee, hbar, reason, at, side, pct, answer, answered_at, status, tx_id, received) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)")
+    .bind(id, agent.id, agent.user, t.tokenId, t.symbol, t.fee, t.hbar, t.reason, now, t.side ?? "buy", t.pct ?? null, t.done ? "approved" : null, t.done ? now : null, t.done ? "done" : null, t.done?.txId ?? null, t.done?.received ?? null)
     .run();
   return id;
 };
