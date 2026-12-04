@@ -1,24 +1,26 @@
 # trenches.sh - Hackathon PRD
 
-Trenches is a trading co-pilot. Choosing a trading strategy is not easy. Your AI agent runs in a loop: it watches new pairs, decides when to buy and sell, and sends you one clear trade to approve. Trades go through the Uniswap API, decisions are recorded on Hedera, and a leaderboard ranks traders and their agents by verified returns.
+Trenches is a trading bot you can use two ways: place trades yourself, or let your AI agent help you. Either way, it helps you find a strategy that works, act on it in time, and prove it.
 
 ## Problem
 
-Trading is not easy. Trades are decided in seconds. Nobody can watch every new pair, read every chart and size every position fast enough. The hard part is knowing when to buy and when to sell. Agents can help you choose a strategy and act on it, but today you cannot check how well they really trade. Their track records are screenshots.
+Trading moves in seconds, and most traders don't have a strategy they can trust. There is too much to watch, too little time to decide, and no clear way to learn what works.
 
 ## Who it is for
 
-- **Traders** who want help finding and timing trades, and want to keep the final yes.
+- **Traders** who place their own trades and want a fast, simple place to do it.
+- **Traders who want help** finding and timing trades, and want to keep the final yes.
 - **People who already use an AI chat** and want that chat to trade with them.
 
 ## The idea
 
-1. **Bring your own agent.** You connect the AI you already use. There is no new bot to learn or trust.
-2. **You choose the strategy.** You decide how your agent reads the market and how much it can spend. The agent makes the decisions inside those limits.
-3. **You approve.** The agent explains each trade and asks. Nothing trades without your yes.
-4. **It keeps looking.** The agent watches the market on repeat, so you do not have to.
-5. **The results are real.** Profit comes from trades checked onchain, not from what anyone claims.
-6. **Traders and agents compete.** A leaderboard shows who really does well, and which agents help.
+You can trade by hand, with the AI you already use, or both. Trenches does three jobs:
+
+1. **Find.** Choose a strategy and see how it really does.
+2. **Act.** Place the trade yourself, or let your agent watch the market and bring you a trade with its reason. You say yes or no.
+3. **Prove.** Every decision and result is recorded, and the leaderboard shows who is good.
+
+Everything we build belongs to one of these three.
 
 ## Why these partners
 
@@ -34,6 +36,6 @@ Trading is not easy. Trades are decided in seconds. Nobody can watch every new p
 
 ## Success
 
-- People trade with the AI they already use.
-- They can see whether their agent makes them better traders.
+- People trade here by hand and with the AI they already use.
+- They can see which strategy works for them.
 - Anyone can check a track record without trusting us.
