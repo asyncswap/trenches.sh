@@ -397,10 +397,7 @@ const PoolBox = ({ pool, counts, menu, onMenu, onPick, onAll }: { pool: Pool; co
       </StatRow>
       <Stat label="Price">{priceText(pool.priceUsd)}</Stat>
       <Stat label="Age">{ago(pool.createdAt)}</Stat>
-      <Stat label="Liquidity">
-        {usd(pool.liquidity)}
-        {"poolCount" in pool && (pool as TokenPool).poolCount > 1 ? <span className="text-muted-foreground"> in {(pool as TokenPool).poolCount} pools</span> : null}
-      </Stat>
+      <Stat label="Liquidity">{usd(pool.liquidity)}</Stat>
       <Txns pool={pool} counts={counts} />
       <Stat label="Vol 24h">{usd(pool.volume24)}</Stat>
       <div className="col-span-full flex min-w-0 gap-2 whitespace-nowrap @max-xl:order-1">
