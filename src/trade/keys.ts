@@ -10,6 +10,7 @@ export const SHORTCUTS: { name: string; keys: Shortcut[] }[] = [
       { key: "[ ]", does: "smaller / bigger buy" },
       { key: "( )", does: "smaller / bigger sell" },
       { key: "W", does: "connect or disconnect the wallet" },
+      { key: "M", does: "move funds to another wallet" },
     ],
   },
   {

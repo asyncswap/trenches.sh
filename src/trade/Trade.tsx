@@ -31,6 +31,7 @@ import { HederaModal, clearHederaId, hederaIdOf } from "./HederaApprove";
 import { HederaWallet, useHederaAccount } from "./Hedera";
 import { buyOnHedera as hederaBuy, sellOnHedera as hederaSell } from "./hederaSwap";
 import { ChainPicker } from "./ChainPicker";
+import { MoveModal } from "./MoveModal";
 import { isActive, pendingLink, useConnections, type Pending } from "./connections";
 import { recordTrade } from "./record";
 import { countSince, isEth, type Swap } from "./swaps";
@@ -753,6 +754,9 @@ const KeyBar = ({ unit = "ETH", inPool, ethPaid, board, size, sellPct, act }: { 
       <Key k="W" onClick={() => act("W")}>
         wallet
       </Key>
+      <Key k="M" onClick={() => act("M")}>
+        move
+      </Key>
     </div>
     <span className="hidden shrink-0 text-muted-foreground sm:block">{`${pkg.version}-${COMMIT}`}</span>
   </footer>
@@ -850,7 +854,7 @@ export const Trade = () => {
 
   const [help, setHelp] = useState(false);
   const [themes, setThemes] = useState(false);
-  const [modal, setModal] = useState<"settings" | "spend" | "profile" | "agent">();
+  const [modal, setModal] = useState<"settings" | "spend" | "profile" | "agent" | "move">();
   const [status, setStatusRaw] = useState<Status>();
   const [ownLogs, setLogs] = useState<LogLine[]>([]);
   const { log: agentLog } = useConnections();
@@ -1021,6 +1025,7 @@ export const Trade = () => {
     else if (k === "?") setHelp(true);
     else if (k === "T") setThemes(true);
     else if (k === "S") setModal("settings");
+    else if (k === "M") wallet.account ? setModal("move") : connect().catch(e => setStatus({ tone: "bad", text: (e as Error).message }));
     else if (k === "P" && SpendModal) setModal("spend");
     else if (k === "W") wallet.account ? disconnect() : connect().catch(e => setStatus({ tone: "bad", text: (e as Error).message }));
     else if (k === "L") show(view === "pnl" ? "trade" : "pnl");
@@ -1147,6 +1152,16 @@ export const Trade = () => {
       <ShortcutsOverlay rows={shortcutRows} open={help} onClose={() => setHelp(false)} />
       {modal === "settings" ? <SettingsModal size={size} sellPct={sellPct} onSize={setSize} onSellPct={setSellPct} onClose={() => setModal(undefined)} /> : null}
       {modal === "agent" ? <AgentModal onCoin={p => (setModal(undefined), show("trade"), openToken(p))} onPending={p => (setModal(undefined), review(p))} onAgents={() => (setModal(undefined), act("A"))} onClose={() => setModal(undefined)} /> : null}
+      {modal === "move" && wallet.account ? (
+        <MoveModal
+          network={onHedera ? "hedera" : "base"}
+          account={wallet.account}
+          open={pool && !onHedera ? [pool.base.address, pool.quote.address] : []}
+          onStatus={(tone, text, hash) => (onHedera ? (hash ? finishHedera(text, hash) : setHederaStatus(text)) : setStatus({ tone, text, hash }))}
+          onDone={done}
+          onClose={() => setModal(undefined)}
+        />
+      ) : null}
       {modal === "profile" ? <ProfileModal onClose={() => setModal(undefined)} /> : null}
       {chains ? <ChainPicker current={onHedera ? "hedera" : "base"} onClose={() => setChains(false)} onPick={c => (c !== networkRaw && (open(null), setFinder(true)), setNetwork(c), setChains(false))} /> : null}
       {hederaId && !modal ? <HederaModal id={hederaId} onClose={() => (clearHederaId(), setHederaId(null))} /> : null}
