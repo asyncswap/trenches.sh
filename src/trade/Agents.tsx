@@ -346,14 +346,11 @@ const Connected = ({ member, wallet, onPending }: { member: boolean; wallet?: st
               <span className={color}>{active ? "●" : "○"}</span> {a.app}
             </span>
             <span className={`whitespace-nowrap max-sm:order-3 ${color}`}>{called && a.seen ? `${active ? "active" : "quiet"} ${when(a.seen)} ago` : a.seen ? "link found" : "waiting"}</span>
-            <span className={`min-w-0 overflow-hidden whitespace-nowrap text-muted-foreground max-sm:order-4 max-sm:col-span-2 ${called && !a.wallet ? "" : "fade-x"}`}>
+            <span className={`min-w-0 overflow-hidden whitespace-nowrap text-muted-foreground max-sm:order-4 max-sm:col-span-2 ${called ? "" : "fade-x"}`}>
               {called && WALLET_APPS.includes(a.app) ? (
-                <>
                 <button type="button" onClick={() => setWalletOf(a.id)} className="text-sky-400 hover:text-foreground">
                   {!a.wallet ? (ens ? "give it a wallet and a name" : "give it a wallet") : a.walletOn ? "agent wallet" : "agent wallet, paused"}
                 </button>
-                {a.wallet && names[a.app] ? <span className="ml-4"><EnsName {...names[a.app]!} /></span> : null}
-                </>
               ) : called ? "" : "Ask it to say hello to trenches"}
             </span>
             <button
@@ -365,6 +362,11 @@ const Connected = ({ member, wallet, onPending }: { member: boolean; wallet?: st
             >
               {removing === a.id ? "click again to remove" : "remove"}
             </button>
+            {a.wallet && names[a.app] ? (
+              <span className="order-5 col-span-full overflow-hidden whitespace-nowrap fade-x sm:col-start-2">
+                <EnsName {...names[a.app]!} />
+              </span>
+            ) : null}
           </div>
         );
       })}
