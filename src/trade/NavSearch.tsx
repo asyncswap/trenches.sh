@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { flags, rank } from "./discover";
+import { flags, rank, sortPools } from "./discover";
 import { onHederaNet, priceText, searchPools, usd, type Pool } from "./market";
 import { TokenIcon, pct, tone } from "./ui";
 
@@ -26,7 +26,7 @@ export const NavSearch = ({ onOpen }: { onOpen: (p: Pool) => void }) => {
       searchPools(q)
         .then(pools => {
           if (stopped) return;
-          setResults(rank(pools, "top", ANY).slice(0, 8));
+          setResults(sortPools(rank(pools, "top", ANY), { key: "liq", desc: true }).slice(0, 8));
           setCursor(0);
           setState("idle");
         })

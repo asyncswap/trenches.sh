@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_FILTERS, flags, hasTraction, nextSort, passes, rank, sortPools, spike } from "./discover";
+import { DEFAULT_FILTERS, flags, hasTraction, listSort, nextSort, passes, rank, sortPools, spike } from "./discover";
 import type { Pool } from "./market";
 
 const NOW = Date.parse("2026-12-03T12:00:00Z");
@@ -18,7 +18,7 @@ const pool = (o: Partial<Omit<Pool, "quote">> & { symbol?: string; quote?: strin
   txns: { m5: tx(), h1: tx(), h6: tx(), h24: tx(), ...o.txns },
   volume24: 0,
   liquidity: o.liquidity ?? 100_000,
-  marketCap: 0,
+  marketCap: o.marketCap ?? 0,
   buys5m: 0,
   sells5m: 0,
   createdAt: new Date(NOW - (o.hoursOld ?? 48) * 3_600_000).toISOString(),
@@ -67,11 +67,33 @@ describe("discover", () => {
     const fake = pool({ hoursOld: 1, liquidity: 52_000_000 });
     expect(flags(fake, NOW)).toContain("suspect");
     expect(passes(fake, DEFAULT_FILTERS, NOW)).toBe(false);
-    expect(passes(pool({ hoursOld: 24 * 400, liquidity: 52_000_000, volume: { m5: 0, h1: 100_000, h6: 0, h24: 2_000_000 } }), DEFAULT_FILTERS, NOW)).toBe(true);
+    expect(passes(pool({ hoursOld: 24 * 400, liquidity: 52_000_000, volume: { m5: 0, h1: 100_000, h6: 0, h24: 2_000_000 }, txns: { m5: tx(), h1: tx(), h6: tx(), h24: tx(400, 300, 200) } }), DEFAULT_FILTERS, NOW)).toBe(true);
     expect(passes(pool({ symbol: "OUSD" }), DEFAULT_FILTERS, NOW)).toBe(false);
     expect(passes(pool({ hoursOld: 1, liquidity: 1_800_000 }), DEFAULT_FILTERS, NOW)).toBe(false);
     expect(passes(pool({ hoursOld: 30, liquidity: 1_800_000, volume: { m5: 0, h1: 1_000, h6: 0, h24: 40_000 } }), DEFAULT_FILTERS, NOW)).toBe(true);
     expect(passes(pool({ hoursOld: 24 * 14, liquidity: 177_000_000, volume: { m5: 0, h1: 0, h6: 0, h24: 6_000 } }), DEFAULT_FILTERS, NOW)).toBe(false);
+  });
+
+  test("big volume from a few wallets is suspect and hidden", () => {
+    const of = (buyers: number, h24 = 25_000_000) => pool({ hoursOld: 24 * 200, marketCap: 10_000_000_000, volume: { m5: 0, h1: 0, h6: 0, h24 }, txns: { m5: tx(), h1: tx(), h6: tx(), h24: tx(12, 4, buyers) } });
+    expect(passes(of(4), DEFAULT_FILTERS, NOW)).toBe(false);
+    expect(flags(of(4), NOW)).toContain("suspect");
+    expect(passes(of(60), DEFAULT_FILTERS, NOW)).toBe(true);
+    expect(passes(of(4, 8_000), DEFAULT_FILTERS, NOW)).toBe(true);
+  });
+
+  test("top is by market cap, with unknown market caps last", () => {
+    const small = pool({ marketCap: 5_000_000, liquidity: 900_000 });
+    const big = pool({ hoursOld: 24 * 400, marketCap: 900_000_000, liquidity: 60_000 });
+    const unknown = pool({ liquidity: 950_000 });
+    expect(rank([unknown, small, big], "top", DEFAULT_FILTERS, NOW)).toEqual([big, small, unknown]);
+    expect(listSort("top")).toEqual({ key: "mcap", desc: true });
+  });
+
+  test("a made up pool does not hide the token's real one", () => {
+    const fake = pool({ token: "0xaa", liquidity: 30_000_000, volume: { m5: 0, h1: 0, h6: 0, h24: 3_000_000 } });
+    const real = pool({ token: "0xaa", liquidity: 300_000 });
+    expect(rank([fake, real], "top", DEFAULT_FILTERS, NOW)).toEqual([real]);
   });
 
   test("flags", () => {
@@ -91,6 +113,12 @@ describe("sorting", () => {
     s = nextSort(s, "liq");
     expect(s).toBeNull();
     expect(sortPools([b, a], s, NOW)).toEqual([b, a]);
+  });
+
+  test("unknown market caps stay last both ways", () => {
+    const [none, low, high] = [0, 1_000, 2_000].map(marketCap => pool({ marketCap })) as [Pool, Pool, Pool];
+    expect(sortPools([none, high, low], { key: "mcap", desc: false }, NOW)).toEqual([low, high, none]);
+    expect(sortPools([none, low, high], { key: "mcap", desc: true }, NOW)).toEqual([high, low, none]);
   });
 
   test("age sorts newest first", () => {

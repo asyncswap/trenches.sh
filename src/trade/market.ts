@@ -66,7 +66,7 @@ const token = (included: Map<string, Resource>, id: string | undefined): TokenIn
   return {
     address: (t?.attributes.address ?? "").toLowerCase(),
     symbol: t?.attributes.symbol ?? "?",
-    name: t?.attributes.name ?? "",
+    name: (t?.attributes.name ?? "").replaceAll("&amp;", "&"),
     decimals: Number(t?.attributes.decimals ?? 18),
     image: t?.attributes.image_url && t.attributes.image_url !== "missing.png" ? t.attributes.image_url : undefined,
   };

@@ -19,6 +19,8 @@ const ETHS = new Set(["WETH", "ETH"]);
 
 export const THIN = 50_000;
 export const MIN_VOLUME_24H = 5_000;
+export const CROWD_VOLUME_24H = 100_000;
+export const CROWD = 25;
 
 export const ageMs = (p: Pool, now = Date.now()) => now - new Date(p.createdAt).getTime();
 
@@ -30,8 +32,12 @@ export const spike = (p: Pool) => {
 export const hasTraction = (p: Pool, now = Date.now()) =>
   ageMs(p, now) < 24 * HOUR && p.liquidity >= 20_000 && p.txns.h1.buyers >= 10 && p.txns.h1.buys > p.txns.h1.sells;
 
+export const fewTraders = (p: Pool, now = Date.now()) =>
+  ageMs(p, now) > HOUR && p.volume.h24 > CROWD_VOLUME_24H && p.txns.h24.buyers + p.txns.h24.sellers < CROWD;
+
 export const suspect = (p: Pool, now = Date.now()) => {
   const age = ageMs(p, now);
+  if (fewTraders(p, now)) return true;
   if (age < 24 * HOUR && (p.liquidity > 1_000_000 || p.marketCap > 100_000_000)) return true;
   if (p.liquidity > 1_000_000 && p.volume.h24 < p.liquidity / 100) return true;
   return age < 7 * 24 * HOUR && (p.liquidity > 5_000_000 || p.marketCap > 500_000_000);
@@ -52,7 +58,7 @@ export const flags = (p: Pool, now = Date.now()): Flag[] => {
 };
 
 export const FLAG_TEXT: Record<Flag, string> = {
-  suspect: "too young or too quiet for this much liquidity, the price is likely made up",
+  suspect: "too young, too quiet or too few traders for its size, the price is likely made up",
   thin: "liquidity under $50K, hard to sell",
   dumping: "sells are more than twice the buys this hour",
   fresh: "pool under an hour old",
@@ -74,14 +80,14 @@ export const passes = (p: Pool, f: Filters, now = Date.now()) => {
 
 export const rank = (pools: Pool[], list: List, f: Filters, now = Date.now()) => {
   const deepest = new Map<string, Pool>();
-  for (const p of pools) {
+  for (const p of pools.filter(p => passes(p, f, now))) {
     const key = p.base.address.toLowerCase();
     const held = deepest.get(key);
     if (!held || p.liquidity > held.liquidity) deepest.set(key, p);
   }
-  const kept = [...deepest.values()].filter(p => passes(p, f, now));
+  const kept = [...deepest.values()];
   const by = (score: (p: Pool) => number) => [...kept].sort((a, b) => score(b) - score(a));
-  if (list === "top") return by(p => p.liquidity);
+  if (list === "top") return by(p => p.marketCap);
   if (list === "new") return by(p => -ageMs(p, now));
   if (list === "gainers") return by(p => p.change.h1).filter(p => p.change.h1 > 0);
   if (list === "spikes") return by(spike).filter(p => p.volume.h1 >= 5_000 && spike(p) >= 2);
@@ -109,7 +115,11 @@ const SORT_VALUE: Record<SortKey, (p: Pool, now: number) => number> = {
 export const sortPools = (pools: Pool[], sort: Sort, now = Date.now()) => {
   if (!sort) return pools;
   const value = SORT_VALUE[sort.key];
-  return [...pools].sort((a, b) => (sort.desc ? value(b, now) - value(a, now) : value(a, now) - value(b, now)));
+  const unknown = (p: Pool) => Number(sort.key === "mcap" && !p.marketCap);
+  return [...pools].sort((a, b) => unknown(a) - unknown(b) || (sort.desc ? value(b, now) - value(a, now) : value(a, now) - value(b, now)));
 };
+
+export const listSort = (list: List): Sort =>
+  list === "top" ? { key: "mcap", desc: true } : list === "new" ? { key: "age", desc: true } : list === "trending" ? { key: "vol", desc: true } : null;
 
 export const nextSort = (sort: Sort, key: SortKey): Sort => (sort?.key !== key ? { key, desc: true } : sort.desc ? { key, desc: false } : null);

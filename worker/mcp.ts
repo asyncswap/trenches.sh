@@ -4,7 +4,8 @@ import { BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError
 import { z } from "zod";
 import { STRATEGIES, strategySignals } from "../src/trade/backtest";
 import { indicators } from "../src/trade/indicators";
-import { newPools, poolByAddress, tokenPool, poolCandles, poolTrades, searchPools, setMarketSource, trendingPools, type Pool } from "../src/trade/market";
+import { newPools, poolByAddress, tokenPool, poolCandles, poolTrades, searchPools, setMarketSource, topPools, trendingPools, type Pool } from "../src/trade/market";
+import { DEFAULT_FILTERS, rank } from "../src/trade/discover";
 import { CANDLES } from "../src/trade/candles";
 import { AI_PICKS, chatPrompt, CHOICES, DEFAULT_PLAN } from "../src/trade/plan";
 import { isEthPool } from "../src/trade/ethPool";
@@ -162,14 +163,13 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     "discover",
     {
       title: "Discover pairs",
-      description: "Uniswap pairs on Base: trending (most trades in 5 minutes), top (most liquidity) or new (newest pools). Returns price, market cap, liquidity, volume, change and buys and sells per timeframe.",
+      description: "Uniswap pairs on Base: trending (most trades in 5 minutes), top (largest market cap, made up prices left out) or new (newest pools). Returns price, market cap, liquidity, volume, change and buys and sells per timeframe.",
       inputSchema: { list: z.enum(["trending", "top", "new"]).default("trending"), limit: z.number().int().min(1).max(40).default(20) },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({ list, limit }) => {
-      const pools = list === "new" ? await newPools() : await trendingPools();
-      const sorted = list === "top" ? [...pools].sort((a, b) => b.liquidity - a.liquidity) : pools;
-      return text(sorted.slice(0, limit).map(summary));
+      const pools = list === "new" ? await newPools() : list === "top" ? rank(await topPools(), "top", DEFAULT_FILTERS) : await trendingPools();
+      return text(pools.slice(0, limit).map(summary));
     },
   );
 
