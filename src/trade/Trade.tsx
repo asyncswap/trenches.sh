@@ -11,7 +11,7 @@ import { ChevronDown } from "lucide-react";
 import { MarketHead } from "./MarketHead";
 import { TokenPools } from "./TokenPools";
 import { NAV_SEARCH, NavSearch } from "./NavSearch";
-import { AGES, DEFAULT_FILTERS, HEDERA_FILTERS, defaultFilters, FLAG_TEXT, LIQUIDITY, LISTS, PAIRS, flags, nextSort, rank, sortPools, sources, type Filters, type Flag, type List, type Sort, type SortKey } from "./discover";
+import { AGES, DEFAULT_FILTERS, HEDERA_FILTERS, defaultFilters, FLAG_TEXT, LIQUIDITY, LISTS, PAIRS, flags, listSort, nextSort, rank, sortPools, sources, type Filters, type Flag, type List, type Sort, type SortKey } from "./discover";
 import { ago, topPools, newPools, poolByAddress, poolTrades, tokenPool, tokenTrades, poolLabel, type TokenPool, searchPools, priceText, trendingPools, usd, type Pool, type Trade as Fill, explorer, explorerName, setMarketNetwork } from "./market";
 import { ethPriceUsd } from "./ethPrice";
 import { NATIVE, Reverted, execute, getQuote } from "./swap";
@@ -386,7 +386,7 @@ const PoolBox = ({ pool, counts, menu, onMenu, onPick, onAll }: { pool: Pool; co
     right={
       <span className="whitespace-nowrap tabular-nums">
         <span className="text-muted-foreground">Mkt Cap </span>
-        {usd(pool.marketCap)}
+        {pool.marketCap ? usd(pool.marketCap) : "-"}
       </span>
     }
   >
@@ -672,7 +672,7 @@ const MarketsBox = ({
                 <span className="text-muted-foreground">{p.base.name}</span>
               </span>
               <span>{priceText(p.priceUsd)}</span>
-              <span>{usd(p.marketCap)}</span>
+              <span>{p.marketCap ? usd(p.marketCap) : "-"}</span>
               <span>{usd(p.liquidity)}</span>
               <span>{usd(p.volume.h1)}</span>
               <span>
@@ -859,6 +859,7 @@ export const Trade = () => {
       return null;
     }
   }, [sortRaw]);
+  const shownSort = sort ?? (search ? null : listSort(list));
   const next = <T,>(all: readonly T[], v: T) => all[(all.indexOf(v) + 1) % all.length]!;
   const [cursor, setCursor] = useState(0);
   const [finder, setFinder] = useState(() => new URLSearchParams(location.search).has("markets"));
@@ -1139,9 +1140,9 @@ export const Trade = () => {
               error={markets.error}
               cursor={cursor}
               filters={filters}
-              sort={sort}
+              sort={shownSort}
               onFilters={setFilters}
-              onSort={key => setSortRaw(JSON.stringify(nextSort(sort, key)))}
+              onSort={key => setSortRaw(JSON.stringify(nextSort(shownSort, key)))}
               onOpen={openToken}
             />
           ) : panel === "a" ? (
