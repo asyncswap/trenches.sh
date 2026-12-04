@@ -10,6 +10,7 @@ import { StatusRow, type LogLine } from "./Logs";
 import type { LedgerTrade } from "./fills";
 import { AI_PICKS, chatPrompt, CHECK_IN_PROMPT, CHOICES, HELLO_PROMPT, LIMITS, OFF, TARGETS, type Plan } from "./plan";
 import { CandlePicker, StrategyBox, type Coin } from "./Strategies";
+import { withHedera } from "./hederaTrades";
 import { withSaid } from "./watching";
 import { Action, Box, Field, Key, Modal, useKeys } from "./ui";
 import { FORK, openLogin, useWallet } from "./wallet";
@@ -372,7 +373,8 @@ export const Agents = ({ coin, mine, logs, wallet, right, onLogs, onPending }: {
   const [error, setError] = useState<string>();
   const [index, setIndex] = useState(0);
   const chatPlan = useChatPlan();
-  const chatLog = withSaid(useChatLog(), useConnections().agents);
+  const { agents: linked, hedera } = useConnections();
+  const chatLog = withHedera(withSaid(useChatLog(), linked), hedera);
   const turn = useRef(0);
   const request = (init?: RequestInit) => {
     const mine = ++turn.current;

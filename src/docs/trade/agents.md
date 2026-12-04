@@ -90,4 +90,9 @@ spends. Press `C` and pick Base to go back.
 ## Following along
 
 **Decisions** on the `a` tab is what it said, bought, sold and skipped, with its
-reasons. **Logs** on the `l` tab is each step it took.
+reasons, on Base and on Hedera. A Hedera trade stays there from the moment your
+agent suggests it, with your answer and what happened after.
+
+**Logs** on the `l` tab is each step it took.
+
+Click the agent count at the top of the screen to open your agent's profile.

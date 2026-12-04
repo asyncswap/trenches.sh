@@ -1,10 +1,13 @@
 import { useState } from "react";
 import type { BoardMember } from "../../worker/store";
 import type { Trader } from "../../worker/agents";
-import { isActive, useConnections, type Pending } from "./connections";
+import { isActive, useConnections, type Connected, type Pending } from "./connections";
 import { useChatLog } from "./chat";
 import { bestPool } from "./ethPool";
 import { ago, poolsOfToken, tokenPrices, usd, type Pool } from "./market";
+import { withHedera } from "./hederaTrades";
+import { Mascot } from "./Mascot";
+import { OFF, type Plan } from "./plan";
 import { Field, Key, Modal, num, pct, tone, usePoll } from "./ui";
 import { lookingAt } from "./watching";
 
@@ -22,6 +25,7 @@ const Head = ({ cols, names }: { cols: string; names: string[] }) => (
 );
 
 const load = async (key: string): Promise<Trader> => {
+  if (!key) return { holds: [], trades: [] };
   const res = await fetch(`/api/trader?key=${key}`);
   const body = await res.json();
   if (!res.ok) throw new Error(body.error);
@@ -47,19 +51,32 @@ const Coin = ({ symbol, token, onOpen }: { symbol: string; token: string; onOpen
   );
 };
 
-export const TraderModal = ({ m, onCoin, onPending, onClose }: { m: BoardMember; onCoin: (p: Pool) => void; onPending: (p: Pending) => void; onClose: () => void }) => {
+type Own = { title?: string; plan?: Plan; others?: Connected[]; onPick?: (id: string) => void; onAgents?: () => void };
+
+export const TraderModal = ({ m, title, plan, others = [], onPick, onAgents, onCoin, onPending, onClose }: Own & { m: BoardMember; onCoin: (p: Pool) => void; onPending: (p: Pending) => void; onClose: () => void }) => {
   const { value, error } = usePoll(() => load(m.key), [m.key], 15_000);
   const tokens = [...new Set(value?.holds.map(h => h.token))].sort().join();
   const prices = usePoll(() => (tokens ? tokenPrices(tokens.split(",")) : Promise.resolve({} as Record<string, number>)), [tokens], 30_000).value;
-  const { agents, pending, log: steps } = useConnections();
-  const log = useChatLog();
+  const { agents, pending, hedera, log: steps } = useConnections();
+  const log = withHedera(useChatLog(), hedera);
   const agent = agents.find(a => a.id === m.id);
   const mine = !!agent;
   const waiting = agent ? pending.filter(p => p.app === agent.app) : [];
+  const asked = agent ? hedera.filter(t => t.agent === agent.id && !t.answer) : [];
   const coins = agent ? lookingAt(steps, agent.app) : [];
   const decisions = mine ? log.filter(e => e.kind === "decision" && e.agent === m.agent).slice(-20).reverse() : [];
   return (
-    <Modal wide title={m.handle ? `@${m.handle}` : (m.wallet ?? "anon")} onClose={onClose}>
+    <Modal wide title={title ?? (m.handle ? `@${m.handle}` : (m.wallet ?? "anon"))} onClose={onClose}>
+      {others.length > 1 ? (
+        <div className="mb-3 flex flex-wrap gap-x-4">
+          {others.map(a => (
+            <button key={a.id} type="button" onClick={() => onPick?.(a.id)} aria-pressed={a.id === m.id} className={a.id === m.id ? "text-foreground underline underline-offset-4" : "text-muted-foreground hover:text-foreground"}>
+              {a.app}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <Mascot app={m.agent} className="mt-1 mb-4 h-12" />
       <div className="grid gap-x-8 sm:grid-cols-2">
         <Field label="Agent">{m.agent ?? (m.trades ? "by hand" : "—")}</Field>
         <Field label="Status" className={m.seen && isActive(m) ? "text-good" : ""}>{m.seen ? `${isActive(m) ? "active" : "quiet"} ${when(m.seen)} ago` : "—"}</Field>
@@ -67,6 +84,12 @@ export const TraderModal = ({ m, onCoin, onPending, onClose }: { m: BoardMember;
         <Field label="Wins">{m.winRatePct === null ? "—" : `${m.winRatePct.toFixed(0)}%`}</Field>
         <Field label="Strategy">{m.strategy ?? "—"}</Field>
         <Field label="Candle">{m.candle ?? "—"}</Field>
+        {plan ? (
+          <>
+            <Field label="Most per buy">{plan.max} ETH</Field>
+            <Field label="Sells at">{[plan.takeProfit === OFF ? "" : `up ${plan.takeProfit}%`, plan.stopLoss === OFF ? "" : `down ${plan.stopLoss}%`].filter(Boolean).join(", ") || "its own choice"}</Field>
+          </>
+        ) : null}
       </div>
       {agent ? (
         <>
@@ -85,6 +108,13 @@ export const TraderModal = ({ m, onCoin, onPending, onClose }: { m: BoardMember;
             </Field>
           ) : null}
           <Field label="Waiting" className="whitespace-normal!">
+            {asked.map(t => (
+              <span key={t.id} className="flex flex-wrap gap-x-4">
+                <span className={t.side === "buy" ? "text-good" : "text-bad"}>{t.side === "buy" ? `buy ${t.symbol} with ${t.hbar} HBAR` : `sell ${t.pct}% of your ${t.symbol}`}</span>
+                <span className="text-muted-foreground">{when(t.at)} ago</span>
+                <a href={`/trade?hedera=${t.id}`} className="text-sky-400 hover:text-foreground">review</a>
+              </span>
+            ))}
             {waiting.length ? (
               waiting.map(p => (
                 <span key={p.id} className="flex flex-wrap gap-x-4">
@@ -93,7 +123,7 @@ export const TraderModal = ({ m, onCoin, onPending, onClose }: { m: BoardMember;
                   <Key k="→" onClick={() => onPending(p)}>review</Key>
                 </span>
               ))
-            ) : (
+            ) : asked.length ? null : (
               <span className="text-muted-foreground">no trade needs your answer</span>
             )}
           </Field>
@@ -157,7 +187,7 @@ export const TraderModal = ({ m, onCoin, onPending, onClose }: { m: BoardMember;
                 <li key={`${e.ms}${e.action}`} className="flex gap-3">
                   <span className="w-10 shrink-0 text-muted-foreground">{when(e.ms)}</span>
                   <span className={`w-12 shrink-0 ${e.action === "buy" ? "text-good" : e.action === "sell" ? "text-bad" : "text-muted-foreground"}`}>{(e.action ?? "").toUpperCase()}</span>
-                  <span className="min-w-0 break-words">{[e.blocked, e.symbol, e.reason].filter(Boolean).join(" · ")}</span>
+                  <span className="min-w-0 break-words">{[e.blocked, e.symbol, e.detail, e.reason].filter(Boolean).join(" · ")}</span>
                 </li>
               ))}
             </ol>
@@ -165,6 +195,11 @@ export const TraderModal = ({ m, onCoin, onPending, onClose }: { m: BoardMember;
             <p className="text-muted-foreground">no decisions yet</p>
           )}
         </>
+      ) : null}
+      {onAgents ? (
+        <p className="mt-4">
+          <Key k="→" onClick={onAgents}>agents tab</Key>
+        </p>
       ) : null}
     </Modal>
   );

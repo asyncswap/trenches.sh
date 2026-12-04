@@ -16,6 +16,8 @@ import { ago, topPools, newPools, poolByAddress, poolTrades, tokenPool, tokenTra
 import { ethPriceUsd } from "./ethPrice";
 import { NATIVE, Reverted, execute, getQuote } from "./swap";
 import { Agents } from "./Agents";
+import { AgentModal } from "./AgentModal";
+import { agentFills, walletFills } from "./hederaTrades";
 import { AgentBox, BoardBox, useBoard } from "./Leaderboard";
 import { LogsBox, mergeLogs, type LogLine, type Status } from "./Logs";
 import { costOfEth, fromEthSide, isEthPool, paysEth, tradedCoin } from "./ethPool";
@@ -158,7 +160,7 @@ const AgentStatus = ({ onAgents, onPending }: { onAgents: () => void; onPending:
   );
 };
 
-const Header = ({ onHelp, onProfile, onPending, onOpenPool, view, act, onHedera }: { onHelp: () => void; onProfile: () => void; onPending: (p: Pending) => void; onOpenPool: (p: Pool) => void; view: View; act: (k: string) => void; onHedera: boolean }) => {
+const Header = ({ onHelp, onProfile, onAgent, onPending, onOpenPool, view, act, onHedera }: { onHelp: () => void; onProfile: () => void; onAgent: () => void; onPending: (p: Pending) => void; onOpenPool: (p: Pool) => void; view: View; act: (k: string) => void; onHedera: boolean }) => {
   const { profile } = useWallet();
   const block = usePoll(async () => {
     const t = performance.now();
@@ -189,7 +191,7 @@ const Header = ({ onHelp, onProfile, onPending, onOpenPool, view, act, onHedera 
       }
       right={
         <>
-          <AgentStatus onAgents={() => act("A")} onPending={onPending} />
+          <AgentStatus onAgents={onAgent} onPending={onPending} />
           {profile ? null : (
             <button type="button" onClick={login} className="whitespace-nowrap text-brand hover:text-foreground">
               Log in
@@ -502,6 +504,7 @@ const ownFill = (t: LedgerTrade): Fill => ({
 });
 
 const SHOWN = 300;
+const SAUCE = "0.0.1183558";
 
 const liveFill = (s: Swap, quoteUsd: number): Fill => ({
   hash: s.hash,
@@ -770,8 +773,9 @@ export const Trade = () => {
   const [hederaStatus, setHederaStatus] = useState<string>();
   const hederaAcct = useHederaAccount(onHedera, wallet.account, hederaStatus);
   const hederaErr = (e: unknown) => setHederaStatus((e as Error).message === "log in first" ? "Log in first." : (e as Error).message);
-  const [hederaOwn, setHederaOwn] = useState<Fill[]>([]);
-  const noteHedera = (f: Fill) => setHederaOwn(list => [f, ...list.filter(t => t.hash !== f.hash)].slice(0, 50));
+  const [hederaRaw, setHederaRaw] = useStored("trenches.hederaTrades", "[]");
+  const hederaOwn = useMemo(() => JSON.parse(hederaRaw) as Fill[], [hederaRaw]);
+  const noteHedera = (f: Fill) => setHederaRaw(raw => JSON.stringify([f, ...(JSON.parse(raw) as Fill[]).filter(t => t.hash !== f.hash)].slice(0, 50)));
   const feeOf = (p: Pool) => Math.round(Number(p.name.match(/([\d.]+)%/)?.[1] ?? 0.3) * 10_000);
   const hederaReady = () => {
     if (!wallet.account) return void (setHederaStatus("Log in first."), connect().catch(() => {}));
@@ -844,7 +848,7 @@ export const Trade = () => {
 
   const [help, setHelp] = useState(false);
   const [themes, setThemes] = useState(false);
-  const [modal, setModal] = useState<"settings" | "spend" | "profile">();
+  const [modal, setModal] = useState<"settings" | "spend" | "profile" | "agent">();
   const [status, setStatusRaw] = useState<Status>();
   const [ownLogs, setLogs] = useState<LogLine[]>([]);
   const { log: agentLog } = useConnections();
@@ -984,6 +988,14 @@ export const Trade = () => {
   }, [own, tape.value, live, hederaOwn, onHedera, pool?.address]);
   const me = onHedera ? (hederaAcct.value?.evm ?? undefined) : wallet.account;
   const mine = me ? trades.filter(t => t.from.toLowerCase() === me.toLowerCase()) : [];
+  const { hedera: agentTrades } = useConnections();
+  const marked = useMemo(() => {
+    if (!onHedera) return own;
+    const token = pool?.base.address ?? SAUCE;
+    const symbol = pool?.base.symbol ?? "SAUCE";
+    const decimals = pool?.base.decimals ?? 6;
+    return [...walletFills(pool ? mine : [], token, symbol, decimals), ...agentFills(agentTrades, token, decimals, hederaAcct.value?.hbarUsd ?? 0)];
+  }, [onHedera, own, pool?.address, trades, me, agentTrades, hederaAcct.value?.hbarUsd]);
   const balances = useBalances(onHedera ? undefined : wallet.account, onHedera ? undefined : pool?.base.address, refresh);
   const sellAmount = (p: number) => (balances ? (balances.token * BigInt(p)) / 100n : 0n);
   const done = () => setRefresh(r => r + 1);
@@ -1058,6 +1070,7 @@ export const Trade = () => {
       <Header
         onHelp={() => setHelp(true)}
         onProfile={() => setModal("profile")}
+        onAgent={() => setModal("agent")}
         onPending={review}
         onOpenPool={p => {
           if (view !== "trade") show("trade");
@@ -1114,13 +1127,13 @@ export const Trade = () => {
               onOpen={openToken}
             />
           ) : panel === "a" ? (
-            <Agents coin={pool && { pool: pool.address, symbol: pool.base.symbol }} mine={onHedera ? undefined : own} logs={logs} wallet={wallet.account} right={tabs} onLogs={() => act("l")} onPending={review} />
+            <Agents coin={pool && { pool: pool.address, symbol: pool.base.symbol }} mine={marked} logs={logs} wallet={wallet.account} right={tabs} onLogs={() => act("l")} onPending={review} />
           ) : panel === "l" ? (
             <LogsBox logs={logs} right={tabs} />
           ) : !pool ? (
             <EmptyTrades act={act} right={tabs} />
           ) : panel === "c" ? (
-            <ChartBox pool={pool} mine={own} live={live} right={tabs} />
+            <ChartBox pool={pool} mine={marked} live={live} right={tabs} />
           ) : panel === "o" ? (
             <TradesBox pool={pool} trades={mine} me={me} title={`Orders (${mine.length})`} right={tabs} empty={me ? "no orders from your wallet in this pool yet" : "connect a wallet to see your orders"} />
           ) : (
@@ -1131,6 +1144,7 @@ export const Trade = () => {
       {view === "pnl" || view === "docs" ? null : <KeyBar unit={onHedera ? "HBAR" : "ETH"} inPool={!!pool} ethPaid={!onHedera && pool && isEthPool(pool) ? pool.quote.symbol : undefined} board={board} size={onHedera ? hbarSize : size} sellPct={sellPct} act={act} />}
       <ShortcutsOverlay rows={shortcutRows} open={help} onClose={() => setHelp(false)} />
       {modal === "settings" ? <SettingsModal size={size} sellPct={sellPct} onSize={setSize} onSellPct={setSellPct} onClose={() => setModal(undefined)} /> : null}
+      {modal === "agent" ? <AgentModal onCoin={p => (setModal(undefined), show("trade"), openToken(p))} onPending={p => (setModal(undefined), review(p))} onAgents={() => (setModal(undefined), act("A"))} onClose={() => setModal(undefined)} /> : null}
       {modal === "profile" ? <ProfileModal onClose={() => setModal(undefined)} /> : null}
       {chains ? <ChainPicker current={onHedera ? "hedera" : "base"} onClose={() => setChains(false)} onPick={c => (c !== networkRaw && (open(null), setFinder(true)), setNetwork(c), setChains(false))} /> : null}
       {hederaId && !modal ? <HederaModal id={hederaId} onClose={() => (clearHederaId(), setHederaId(null))} /> : null}

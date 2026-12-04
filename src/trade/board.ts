@@ -29,6 +29,7 @@ export type Entry = {
   ethUsd?: number;
   hash?: string;
   agent?: string;
+  link?: { href: string; text: string };
 };
 
 export type TopicMessage = {

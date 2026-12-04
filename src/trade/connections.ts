@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { HederaTrade } from "../../worker/hedera";
 import type { Entry } from "./board";
 import { mergeChat } from "./chat";
 import { loadTrades } from "./ledger";
@@ -9,7 +10,7 @@ import { walletClient } from "./wallet";
 export type Connected = { id: string; app: string; client: string | null; created: number; seen: number | null; last: string | null; lastAt: number | null; hello: string | null; helloAt: number | null };
 export type Pending = Proposal & { id: string; symbol: string; app: string };
 export type AgentLine = { at: number; app: string; text: string; error: string | null };
-type Me = { agents: Connected[]; pending: Pending[]; wallets: string[]; decisions: Entry[]; log: AgentLine[] };
+type Me = { agents: Connected[]; pending: Pending[]; wallets: string[]; decisions: Entry[]; log: AgentLine[]; hedera: HederaTrade[] };
 type State = Me & { ready: boolean; error?: string };
 
 const EVERY = 10_000;
@@ -17,7 +18,7 @@ const EVERY_LIVE = 3_000;
 export const ACTIVE_FOR = 10 * 60_000;
 export const isActive = (a: { seen: number | null }, now = Date.now()) => !!a.seen && now - a.seen < ACTIVE_FOR;
 
-const EMPTY: State = { agents: [], pending: [], wallets: [], decisions: [], log: [], ready: false };
+const EMPTY: State = { agents: [], pending: [], wallets: [], decisions: [], log: [], hedera: [], ready: false };
 let state = EMPTY;
 let turn = 0;
 const listeners = new Set<() => void>();

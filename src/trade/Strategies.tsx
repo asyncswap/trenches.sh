@@ -110,7 +110,7 @@ export const StrategyBox = ({ coin, initial, candle: given, picker = true, names
   const closes = candles.value?.map(c => c.c);
   const tests = useMemo(() => (closes && closes.length >= MIN_CANDLES ? [...STRATEGIES, HOLD].map(s => backtest(s, closes)) : undefined), [candles.value]);
   const strategy = STRATEGIES[picked]!;
-  const lot = openLots(mine)[0];
+  const lot = hedera ? undefined : openLots(mine)[0];
   const marks = mine.flatMap(t => {
     const i = candles.value && candleAt(candles.value.map(c => c.t), seconds, t.ts);
     return i === undefined || i < WARMUP ? [] : [{ i, hash: t.hash, buy: t.side === "buy" }];

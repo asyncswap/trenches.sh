@@ -1,3 +1,4 @@
+import { hederaTradesOf } from "./hedera";
 import { formatEther, formatUnits, verifyMessage, type Address, type Hex } from "viem";
 import { fromEthSide } from "../src/trade/ethPool";
 import { fillUsd, openLots, toFills, type LedgerTrade } from "../src/trade/fills";
@@ -163,7 +164,7 @@ const saveEntry = async (db: Db, agent: AgentRef, what: { action: string; reason
 };
 
 export const connections = async (db: Db, user: string, now = Date.now()) => {
-  const [agents, pending, wallets, skips, log] = await Promise.all([
+  const [agents, pending, wallets, skips, log, hedera] = await Promise.all([
     db.prepare("SELECT id, app, client, created_at AS created, seen_at AS seen, last, last_at AS lastAt, hello, hello_at AS helloAt FROM agents WHERE user_id = ?1 AND removed_at IS NULL ORDER BY created_at").bind(user).all(),
     db
       .prepare("SELECT p.id, p.pool, p.symbol, p.side, p.amount, p.reason, p.strategy, p.candle, p.at, a.app FROM proposals p JOIN agents a ON a.id = p.agent_id WHERE p.user_id = ?1 AND p.answer IS NULL AND p.at > ?2 AND a.removed_at IS NULL ORDER BY p.at DESC LIMIT 10")
@@ -172,8 +173,9 @@ export const connections = async (db: Db, user: string, now = Date.now()) => {
     db.prepare("SELECT address FROM wallets WHERE user_id = ?1").bind(user).all<{ address: string }>(),
     db.prepare("SELECT entry FROM decisions WHERE user_id = ?1 AND kind = 'decision' ORDER BY ms DESC LIMIT 20").bind(user).all<{ entry: string }>(),
     db.prepare("SELECT l.at, l.text, l.error, a.app FROM agent_log l JOIN agents a ON a.id = l.agent_id WHERE l.user_id = ?1 ORDER BY l.id DESC LIMIT 100").bind(user).all(),
+    hederaTradesOf(db, user),
   ]);
-  return { agents: agents.results, pending: pending.results, wallets: wallets.results.map(w => w.address), decisions: skips.results.map(r => JSON.parse(r.entry)).reverse(), log: log.results.reverse() };
+  return { agents: agents.results, pending: pending.results, wallets: wallets.results.map(w => w.address), decisions: skips.results.map(r => JSON.parse(r.entry)).reverse(), log: log.results.reverse(), hedera };
 };
 
 export const proofMessage = (user: string, address: string, at: number) =>
