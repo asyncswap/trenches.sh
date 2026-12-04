@@ -35,6 +35,7 @@ import { buyOnHedera as hederaBuy, sellOnHedera as hederaSell } from "./hederaSw
 import { ChainPicker } from "./ChainPicker";
 import { CardCollection } from "./Cards";
 import { MoveModal } from "./MoveModal";
+import { EnsName } from "./EnsName";
 import { isActive, pendingLink, useConnections, type Pending } from "./connections";
 import { recordTrade } from "./record";
 import { countSince, isEth, type Swap } from "./swaps";
@@ -273,6 +274,7 @@ const copyAddress = (address: string) =>
   );
 
 const WalletBox = ({ pool, mine, refresh, status }: { pool?: Pool; mine: Fill[]; refresh: number; status?: Status }) => {
+  const name = useConnections().names[""];
   const wallet = useWallet();
   const { account } = wallet;
   const quote = pool && !(isEth(pool.quote) && pool.quote.symbol.toUpperCase() === "ETH") ? pool.quote : undefined;
@@ -303,6 +305,7 @@ const WalletBox = ({ pool, mine, refresh, status }: { pool?: Pool; mine: Fill[];
                 {account}
               </button>
             </StatRow>
+            {name ? <StatRow label="Name"><EnsName {...name} /></StatRow> : null}
             <Balance label="ETH" held={balances ? eth : undefined} worth={price ? eth * price : undefined} />
             {pool ? <Balance label={pool.base.symbol} held={balances ? token : undefined} worth={value} /> : null}
             {quote ? <Balance label={quote.symbol} held={balances ? other : undefined} worth={otherUsd} /> : null}

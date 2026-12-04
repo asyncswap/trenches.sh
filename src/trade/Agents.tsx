@@ -7,6 +7,7 @@ import { ago, onHederaNet } from "./market";
 import { saveChatPlan, useChatLog, useChatPlan } from "./chat";
 import { ProveWallet } from "./ProveWallet";
 import { addConnection, isActive, removeConnection, useConnections, type Pending } from "./connections";
+import { EnsName } from "./EnsName";
 import { Feed } from "./Leaderboard";
 import { Mascot } from "./Mascot";
 import { StatusRow, type LogLine } from "./Logs";
@@ -309,7 +310,7 @@ const ChatSteps = ({ wallet, member }: { wallet?: string; member: boolean }) => 
 const when = (ms: number) => ago(new Date(ms).toISOString());
 
 const Connected = ({ member, wallet, onPending }: { member: boolean; wallet?: string; onPending: (p: Pending) => void }) => {
-  const { agents, pending, ready, error } = useConnections();
+  const { agents, pending, ready, error, names, ens } = useConnections();
   const [removing, setRemoving] = useState<string>();
   const [walletOf, setWalletOf] = useState<string>();
   const opened = agents.find(a => a.id === walletOf);
@@ -345,11 +346,14 @@ const Connected = ({ member, wallet, onPending }: { member: boolean; wallet?: st
               <span className={color}>{active ? "●" : "○"}</span> {a.app}
             </span>
             <span className={`whitespace-nowrap max-sm:order-3 ${color}`}>{called && a.seen ? `${active ? "active" : "quiet"} ${when(a.seen)} ago` : a.seen ? "link found" : "waiting"}</span>
-            <span className={`min-w-0 overflow-hidden whitespace-nowrap text-muted-foreground max-sm:order-4 max-sm:col-span-2 ${called ? "" : "fade-x"}`}>
+            <span className={`min-w-0 overflow-hidden whitespace-nowrap text-muted-foreground max-sm:order-4 max-sm:col-span-2 ${called && !a.wallet ? "" : "fade-x"}`}>
               {called && WALLET_APPS.includes(a.app) ? (
+                <>
                 <button type="button" onClick={() => setWalletOf(a.id)} className="text-sky-400 hover:text-foreground">
-                  {!a.wallet ? "give it a wallet" : a.walletOn ? "its wallet" : "its wallet, paused"}
+                  {!a.wallet ? (ens ? "give it a wallet and a name" : "give it a wallet") : a.walletOn ? "its wallet" : "its wallet, paused"}
                 </button>
+                {a.wallet && names[a.app] ? <span className="ml-4"><EnsName {...names[a.app]!} /></span> : null}
+                </>
               ) : called ? "" : "Ask it to say hello to trenches"}
             </span>
             <button

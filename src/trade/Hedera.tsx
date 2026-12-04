@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import type { HederaAccount } from "../../worker/hedera";
+import { useConnections } from "./connections";
+import { EnsName } from "./EnsName";
 import { explorer, explorerName } from "./market";
 import { meApi } from "./sync";
 import { Box, Field, usePoll } from "./ui";
@@ -50,6 +52,7 @@ const Faucet = () => (
 );
 
 export const HederaWallet = ({ pool, status, hash, acct, wallet }: { pool?: HeldToken; status?: string; hash?: string; acct: { value?: HederaAccount; error?: string }; wallet?: string }) => {
+  const name = useConnections().names[""];
   const a = acct.value;
   const missing = !!a?.missing;
   const { starter, error } = useStarter(missing, wallet);
@@ -84,6 +87,7 @@ export const HederaWallet = ({ pool, status, hash, acct, wallet }: { pool?: Held
           <span className="text-muted-foreground italic">loading</span>
         )}
       </Field>
+      {name ? <Field label="Name" fade><EnsName {...name} /></Field> : null}
       <Field label="HBAR">{a ? amountText(a.hbar) : "-"} <span className="text-muted-foreground">{dollars(hbarUsd)}</span></Field>
       {pool ? <Field label={pool.symbol}>{amountText(amount)} <span className="text-muted-foreground">{dollars(tokenUsd)}</span></Field> : null}
       <div className="grid grid-cols-[7.5rem_1fr] gap-2">
