@@ -771,6 +771,8 @@ export const Trade = () => {
   setMarketNetwork(onHedera ? "hedera-testnet" : "base");
   const [hbarSize, setHbarSize] = useStored("trenches.hbar", "5");
   const [hederaStatus, setHederaStatus] = useState<string>();
+  const [hederaDone, setHederaDone] = useState<{ text: string; hash: string }>();
+  const finishHedera = (text: string, hash: string) => (setHederaDone({ text, hash }), setHederaStatus(text));
   const hederaAcct = useHederaAccount(onHedera, wallet.account, hederaStatus);
   const hederaErr = (e: unknown) => setHederaStatus((e as Error).message === "log in first" ? "Log in first." : (e as Error).message);
   const [hederaRaw, setHederaRaw] = useStored("trenches.hederaTrades", "[]");
@@ -791,7 +793,7 @@ export const Trade = () => {
         const got = Number(r.expected) / 10 ** p.base.decimals;
         const usd = Number(hbarSize) * (hederaAcct.value?.hbarUsd ?? 0);
         noteHedera({ hash: r.hash, kind: "buy", usd, baseAmount: got, priceUsd: got ? usd / got : p.priceUsd, from: me, at: new Date().toISOString(), pool: p.address });
-        setHederaStatus(`Bought ${p.base.symbol}. ${r.hash.slice(0, 10)}…`);
+        finishHedera(`Bought ${p.base.symbol}.`, r.hash);
       })
       .catch(hederaErr);
   };
@@ -806,7 +808,7 @@ export const Trade = () => {
         const sold = Number((held * BigInt(pct)) / 100n) / 10 ** p.base.decimals;
         const usd = (Number(r.expected) / 1e8) * (hederaAcct.value?.hbarUsd ?? 0);
         noteHedera({ hash: r.hash, kind: "sell", usd, baseAmount: sold, priceUsd: sold ? usd / sold : p.priceUsd, from: me, at: new Date().toISOString(), pool: p.address });
-        setHederaStatus(`Sold ${pct}% of ${p.base.symbol}. ${r.hash.slice(0, 10)}…`);
+        finishHedera(`Sold ${pct}% of ${p.base.symbol}.`, r.hash);
       })
       .catch(hederaErr);
   };
@@ -1095,7 +1097,7 @@ export const Trade = () => {
         <div className="-mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-auto pt-3">
           <div className="grid shrink-0 gap-4 lg:grid-cols-2">
             {onHedera ? (
-              <HederaWallet acct={hederaAcct} wallet={wallet.account} pool={pool && { tokenId: pool.base.address, symbol: pool.base.symbol, decimals: pool.base.decimals, priceUsd: pool.priceUsd }} status={hederaStatus} />
+              <HederaWallet acct={hederaAcct} wallet={wallet.account} pool={pool && { tokenId: pool.base.address, symbol: pool.base.symbol, decimals: pool.base.decimals, priceUsd: pool.priceUsd }} status={hederaStatus} hash={hederaDone?.text === hederaStatus ? hederaDone?.hash : undefined} />
             ) : (
               <WalletBox pool={pool} mine={mine} refresh={refresh} status={status} />
             )}
