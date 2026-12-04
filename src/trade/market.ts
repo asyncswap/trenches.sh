@@ -147,9 +147,9 @@ export const poolByAddress = async (address: string) => {
 
 export type Candle = { t: number; o: number; h: number; l: number; c: number; v: number };
 
-export const poolCandles = async (address: string, timeframe: "minute" | "hour" | "day" = "minute", aggregate = 5, limit = 100, token = "base"): Promise<Candle[]> => {
+export const poolCandles = async (address: string, timeframe: "minute" | "hour" | "day" = "minute", aggregate = 5, limit = 100, token = "base", filled = false): Promise<Candle[]> => {
   const body = await api<{ data: { attributes: { ohlcv_list: number[][] } } }>(
-    `/networks/${net}/pools/${address}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${limit}&currency=usd&token=${token}`,
+    `/networks/${net}/pools/${address}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${limit}&currency=usd&token=${token}${filled ? "&include_empty_intervals=true" : ""}`,
   );
   return body.data.attributes.ohlcv_list.map(([t, o, h, l, c, v]) => ({ t: t!, o: o!, h: h!, l: l!, c: c!, v: v! })).sort((a, b) => a.t - b.t);
 };

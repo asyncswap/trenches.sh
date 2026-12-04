@@ -71,7 +71,7 @@ Trenches builds on other people's work, each under its own licence, which applie
 to their code rather than to this.
 
 Departure Mono is used under the [SIL Open Font License](https://openfontlicense.org).
-Venue marks — Uniswap, Solana, pump.fun, Robinhood, pons.family — belong to their
+Venue marks — Uniswap, Solana, Base, BNB Chain, Hedera, pump.fun, Robinhood, pons.family — belong to their
 respective owners and are used only to identify those venues.
 
 ## No warranty

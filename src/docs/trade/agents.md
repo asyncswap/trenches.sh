@@ -69,6 +69,7 @@ prepare_trade   build a trade for a wallet to sign
 check_in        say what it is doing and get your settings
 report_skip     say why it passed on a coin
 hedera_pools    list SaucerSwap pools on Hedera testnet
+hedera_candles  read the chart and the strategies on Hedera
 propose_hedera_trade  ask you to approve a buy on Hedera
 ```
 

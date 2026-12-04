@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Entry } from "./board";
 import { candleSeconds } from "./candles";
-import { ago } from "./market";
+import { ago, onHederaNet } from "./market";
 import { saveChatPlan, useChatLog, useChatPlan } from "./chat";
 import { ProveWallet } from "./ProveWallet";
 import { addConnection, isActive, removeConnection, useConnections, type Pending } from "./connections";
@@ -452,7 +452,7 @@ export const Agents = ({ coin, mine, logs, wallet, right, onLogs, onPending }: {
         initial={plan.strategy === AI_PICKS ? used[0] : plan.strategy}
         candle={plan.candle}
         picker={false}
-        names={plan.strategy !== AI_PICKS ? [plan.strategy] : used.length ? used : undefined}
+        names={onHederaNet() ? undefined : plan.strategy !== AI_PICKS ? [plan.strategy] : used.length ? used : undefined}
         empty={agent ? "No strategy used yet. The ones this agent trades with show up here." : "No strategy yet. Pick one in step 2, or leave it on AI picks and the ones your chat uses show up here after its first trade."}
       />
       <Feed

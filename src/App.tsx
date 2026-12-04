@@ -5,6 +5,9 @@ import shortcutData from "./shortcuts.json";
 
 import "./index.css";
 
+import base from "./assets/chains/base.svg";
+import bnb from "./assets/chains/bnb.svg";
+import hedera from "./assets/chains/hedera.svg";
 import pons from "./assets/pons.png";
 import pump from "./assets/pump.png";
 import robinhood from "./assets/robinhood.png";
@@ -1619,15 +1622,16 @@ const FEATURES: {
     name: "Chains",
     id: "venues",
     blurb:
-      "Press [C] to change chain — Robinhood Chain and Solana today, Base and BNB next, and one shortcut list covering them all.",
+      "Press [C] to change chain — Robinhood Chain, Base, Solana, BNB Chain and Hedera testnet, with one shortcut list covering them all.",
     chrome: "Venues",
     mock: (
       <MockChainSelect
         groups={[
           { chain: "Robinhood Chain", src: robinhood },
+          { chain: "Base", src: base },
           { chain: "Solana", src: solana },
-          { chain: "Base", soon: true },
-          { chain: "BNB Chain", soon: true },
+          { chain: "BNB Chain", src: bnb },
+          { chain: "Hedera testnet", src: hedera },
         ]}
       />
     ),
