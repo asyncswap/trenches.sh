@@ -1,10 +1,10 @@
 # trenches.sh - Hackathon PRD
 
-A trading co-pilot. Your own AI chat watches new pairs, decides when to buy and sell, and sends you one clear trade to approve. Every trade goes through Uniswap API, decisions are recorded on Hedera, and a leaderboard ranks traders and their agents by verified returns.
+Trenches is a trading co-pilot. Choosing a trading strategy is not easy. Today, we an AI agent loop to watch new pairs, decides when to buy and sell, and sends you one clear trade to approve. Every trade goes through Uniswap API, decisions are recorded on Hedera, and a leaderboard ranks traders and their agents by verified returns.
 
 ## Problem
 
-Trench trades are decided in seconds. Nobody can watch every new pair, read every chart and size every position fast enough. The hard part is knowing when to buy and when to sell. Agents could do that work, but today they are black boxes: their track records are screenshots and their limits are promises.
+Today, trading is not easy. Trades are decided in seconds. Nobody can watch every new pair, read every chart and size every position fast enough. The hard part is knowing when to buy and when to sell. Agents could do that work, they can help you decide strategies and execute them on your behalf.
 
 ## Users
 
