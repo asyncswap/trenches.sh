@@ -117,6 +117,7 @@ get_token       read one token across its pools
 get_pool        read one pool
 pool_trades     read the latest trades
 pool_candles    read the chart and the strategies
+check_coin      check a coin for scams before a buy
 get_wallet      read a wallet's balances
 quote_trade     price a trade
 propose_trade   ask you to approve a trade
