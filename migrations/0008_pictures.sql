@@ -1,0 +1,8 @@
+CREATE TABLE pictures (
+  user_id TEXT PRIMARY KEY REFERENCES users(id),
+  id TEXT NOT NULL UNIQUE,
+  source TEXT NOT NULL,
+  type TEXT NOT NULL,
+  data TEXT NOT NULL,
+  at INTEGER NOT NULL
+);

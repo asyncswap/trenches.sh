@@ -4,6 +4,7 @@ import { delayedCandles, fastCandles } from "./fast";
 import { HEDERA_NET, hederaGecko } from "./hedera-market";
 import { handleRunner, hederaAccountRoute, hederaPoolsRoute } from "./hedera";
 import { handleMcp } from "./mcp";
+import { handlePicture } from "./pictures";
 import { handleBoard, handleMe, handleTrader, handleUsers, indexTopics, type StoreEnv } from "./store";
 
 export type Env = StoreEnv & {
@@ -122,6 +123,7 @@ export default {
     if (url.pathname === "/api/me" || url.pathname.startsWith("/api/me/")) return handleMe(request, env, url.pathname.slice("/api/me".length));
     if (url.pathname === "/api/board") return handleBoard(env);
     if (url.pathname === "/api/users") return handleUsers(env);
+    if (url.pathname.startsWith("/api/picture/")) return handlePicture(env, url.pathname.slice("/api/picture/".length));
     if (url.pathname === "/api/trader") return handleTrader(env, url.searchParams.get("key") ?? "");
     if (url.pathname.startsWith("/api/market/")) return gecko(request, env, url.pathname.slice("/api/market".length), url.search);
     return env.ASSETS.fetch(request);

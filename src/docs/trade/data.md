@@ -7,7 +7,7 @@ only copy. Clearing the browser clears it.
 
 ## On our server, once you log in
 
-- Your X name and picture if you use X, and your wallet address.
+- Your X name and a copy of your X picture if you use X, and your wallet address.
 - Your trades, your decisions and how you want your agents to trade.
 - Each agent you connect: its name, its last message and its last steps.
 - The trades an agent asked you to approve, and your answer.
