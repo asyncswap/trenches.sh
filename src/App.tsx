@@ -2743,7 +2743,7 @@ function SidebarNav({ tour }: { tour: Tour }) {
               explains what you have landed on. */}
           <p className="mt-5 px-6 text-[13px] leading-relaxed text-muted-foreground">
             {active < 0
-              ? "A terminal for trading memecoins on Robinhood Chain and Solana."
+              ? "A trading bot for you and your AI agent."
               : FEATURES[active]!.blurb}
           </p>
         </div>
@@ -3100,10 +3100,10 @@ export function App() {
                 {/* Three lines, broken here rather than left to the browser:
                     the measure and the clamped size would find their own break
                     points, and they are not these. */}
-                <SplitText label="Trade Memecoins From your terminal.">
-                  <span className="block lg:whitespace-nowrap">Trade</span>
-                  <span className="block lg:whitespace-nowrap">Memecoins</span>
-                  <span className="block text-brand lg:whitespace-nowrap">From your terminal.</span>
+                <SplitText label="Trade by hand or with your agent.">
+                  <span className="block lg:whitespace-nowrap">Trade by hand</span>
+                  <span className="block lg:whitespace-nowrap">or with</span>
+                  <span className="block text-brand lg:whitespace-nowrap">your agent.</span>
                 </SplitText>
               </h1>
               <Reveal delay={160} className="mt-8 flex flex-wrap items-center gap-2.5">
@@ -3140,13 +3140,13 @@ export function App() {
                 <SplitText
                   delay={520}
                   step={7}
-                  label="Start trading memecoins like a bot. Trade fast, trade like a bot — press b to buy, s to sell."
+                  label="Find a strategy that works, act on it in time, and prove it. Press b to buy, s to sell, or let your AI agent bring you the trade."
                 >
-                  {"Start trading memecoins like a bot. Trade fast, trade like a bot — press "}
+                  {"Find a strategy that works, act on it in time, and prove it. Press "}
                   <TradeKey k="b" side="buy" />
                   {" to buy, "}
                   <TradeKey k="s" side="sell" />
-                  {" to sell."}
+                  {" to sell, or let your AI agent bring you the trade."}
                 </SplitText>
               </p>
                 </div>
@@ -3242,14 +3242,16 @@ export function App() {
 
         <LedBand
           items={[
-            "START TRADING MEMECOINS LIKE A BOT",
-            "TRADE FAST",
-            "TRADE LIKE A BOT",
+            "TRADE BY HAND",
+            "OR WITH YOUR AGENT",
+            "FIND A STRATEGY THAT WORKS",
+            "ACT IN TIME",
+            "PROVE IT",
             "PRESS B TO BUY",
             "PRESS S TO SELL",
             "TRENCHES.SH",
           ]}
-          label="Start trading memecoins like a bot. Trade fast, trade like a bot. Press B to buy, S to sell."
+          label="Trade by hand or with your agent. Find a strategy that works, act in time, prove it. Press B to buy, S to sell."
           height={120}
           dotSize={9}
         />
