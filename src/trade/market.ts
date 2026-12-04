@@ -190,6 +190,15 @@ export const tokenPrices = async (addresses: string[]) => {
   return prices;
 };
 
+export const tokenImages = async (addresses: string[]) => {
+  const images: Record<string, string> = {};
+  for (let i = 0; i < addresses.length; i += 30) {
+    const { data } = await api<{ data: Resource[] }>(`/networks/base/tokens/multi/${addresses.slice(i, i + 30).join(",")}`);
+    for (const { attributes: a } of data) if (a.image_url && a.image_url !== "missing.png") images[a.address.toLowerCase()] = a.image_url;
+  }
+  return images;
+};
+
 export const usd = (n: number) => {
   if (!n) return "$0";
   if (n >= 1e9) return `$${(n / 1e9).toFixed(2)}B`;

@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { parseEther, type Address } from "viem";
 import { recordAnswer, recordResult, useChatPlan } from "./chat";
-import { agentOf, answerPending } from "./connections";
+import { agentOf, answerPending, useConnections } from "./connections";
+import { CardChart } from "./CardChart";
 import { ethPriceUsd } from "./ethPrice";
 import { ago, usd, type Pool } from "./market";
 import { OLD_AFTER, readProposal, type Proposal } from "./proposal";
+import { TradeCard } from "./TradeCard";
 import { Action, Field, Modal, num, usePoll } from "./ui";
 import { publicClient } from "./wallet";
 
@@ -76,10 +78,17 @@ export const ProposalModal = ({
 
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
+  const { pending } = useConnections();
+  const [agent, setAgent] = useState(() => agentOf(p.id));
+  useEffect(() => {
+    const app = agentOf(p.id);
+    if (app) setAgent(app);
+  }, [pending, p.id]);
+  const [approved, setApproved] = useState(false);
   const approve = async () => {
     if (!pool || busy) return;
     if (!failed) {
-      recordAnswer(p, symbol, true, agentOf(p.id));
+      recordAnswer(p, symbol, true, agent);
       answerPending(p.id, "approved");
     }
     setBusy(true);
@@ -88,45 +97,67 @@ export const ProposalModal = ({
     setBusy(false);
     if (r) recordResult(p, symbol, r);
     if (r && "error" in r) setFailed(r.error);
-    else onClose();
+    else if (r) {
+      sessionStorage.removeItem(KEPT);
+      setApproved(true);
+    }
   };
   const reject = () => {
-    recordAnswer(p, symbol, false, agentOf(p.id));
+    recordAnswer(p, symbol, false, agent);
     answerPending(p.id, "rejected");
     onClose();
   };
 
   return (
-    <Modal title="Trade from your chat" onClose={onClose}>
+    <Modal title="Trade from your chat" wide onClose={onClose}>
       {pool ? (
-        <>
-          <Field label="Trade" className="whitespace-normal!">
-            <span className={buy ? "text-good" : "text-bad"}>{p.side}</span> {buy ? `${symbol} with ${p.amount} ETH` : `${p.amount}% of your ${symbol}`} {worth === undefined ? null : <span className="text-muted-foreground">{usd(worth)}</span>}
-          </Field>
-          <Field label="Coin" fade>{pool.base.name}</Field>
-          <Field label="Token" fade>{pool.base.address}</Field>
-          <Field label="Price">${num(pool.priceUsd, 4)}</Field>
-          <Field label="Liquidity" className={pool.liquidity < THIN ? "text-bad" : ""}>{usd(pool.liquidity)}</Field>
-          {p.strategy ? <Field label="Strategy">{p.strategy}</Field> : null}
-          {p.candle ? <Field label="Candle">{p.candle}</Field> : null}
-          <Field label="Wallet" fade>{account ?? "not connected"}</Field>
-          <Field label="Proposed" className={old ? "text-bad" : ""}>{ago(new Date(p.at).toISOString())} ago</Field>
-          <p className="my-3 break-words">{p.reason}</p>
-          {old ? <p className="text-bad">This is old, so the price may have moved. Ask your chat for a new one.</p> : null}
-          {pool.liquidity < THIN ? <p className="text-bad">This pool is thin. It may be hard to sell.</p> : null}
-          {problem ? <p className="text-bad">{problem}</p> : null}
-          {failed ? <p className="text-bad break-words">It did not go through: {failed}. You can approve it again for a fresh quote.</p> : null}
-          {busy ? <p className="text-muted-foreground italic">Trading. Confirm in your wallet.</p> : null}
-          <p className="text-muted-foreground">Only approve a trade your own chat proposed. You get a fresh quote when you approve.</p>
-          <div className="mt-3 flex flex-wrap gap-3">
-            {account ? (
-              <Action onClick={approve} disabled={busy || !balances || !!problem}>{failed ? "Try again" : buy ? "Approve buy" : "Approve sell"}</Action>
+        <div className="grid gap-x-6 gap-y-4 pb-2 sm:grid-cols-[18rem_1fr]">
+          <TradeCard
+            big
+            card={{ app: agent ?? "Your chat", side: p.side, symbol, address: pool.base.address, image: pool.base.image, amount: buy ? `${p.amount} ETH` : `${p.amount}%`, candle: p.candle, title: p.strategy ?? "AI picks", reason: p.reason }}
+            chart={<CardChart pool={pool.address} symbol={symbol} strategy={p.strategy} candle={p.candle} />}
+            stamp={approved ? "Approved" : undefined}
+            left={<span className={old && !approved ? "text-bad" : ""}>{ago(new Date(p.at).toISOString())} ago</span>}
+            right={worth === undefined ? null : <span>{usd(worth)}</span>}
+          />
+          <div className="flex min-w-0 flex-col">
+            <Field label="Coin" fade>{pool.base.name}</Field>
+            <Field label="Token" fade>{pool.base.address}</Field>
+            <Field label="Price">${num(pool.priceUsd, 4)}</Field>
+            <Field label="Liquidity" className={pool.liquidity < THIN ? "text-bad" : ""}>{usd(pool.liquidity)}</Field>
+            <Field label="Wallet" fade>{account ?? "not connected"}</Field>
+            {approved ? (
+              <>
+                <p className="my-3">
+                  <span className="text-good">{buy ? `You bought ${symbol}.` : `You sold ${symbol}.`}</span>
+                  {agent ? " This card is now in your profile." : ""}
+                </p>
+                <div>
+                  <Action onClick={onClose}>Done</Action>
+                </div>
+              </>
             ) : (
-              <Action onClick={onConnect}>Connect wallet</Action>
+              <>
+                <div className="my-3 space-y-2">
+                  {old ? <p className="text-bad">This is old, so the price may have moved. Ask your chat for a new one.</p> : null}
+                  {pool.liquidity < THIN ? <p className="text-bad">This pool is thin. It may be hard to sell.</p> : null}
+                  {problem ? <p className="text-bad">{problem}</p> : null}
+                  {failed ? <p className="text-bad break-words">It did not go through: {failed}. You can approve it again for a fresh quote.</p> : null}
+                  {busy ? <p className="text-muted-foreground italic">Trading. Confirm in your wallet.</p> : null}
+                  <p className="text-muted-foreground">Only approve a trade your own chat proposed. You get a fresh quote when you approve.</p>
+                </div>
+                <div className="mt-auto flex flex-wrap gap-3 bg-background max-sm:sticky max-sm:-bottom-px max-sm:py-3">
+                  {account ? (
+                    <Action yes onClick={approve} disabled={busy || !balances || !!problem}>{failed ? "Try again" : buy ? "Approve buy" : "Approve sell"}</Action>
+                  ) : (
+                    <Action onClick={onConnect}>Connect wallet</Action>
+                  )}
+                  {failed ? null : <Action onClick={reject} disabled={busy}>Reject</Action>}
+                </div>
+              </>
             )}
-            {failed ? null : <Action onClick={reject} disabled={busy}>Reject</Action>}
           </div>
-        </>
+        </div>
       ) : (
         <p className={error ? "text-bad" : "text-muted-foreground italic"}>{error ?? "loading the pool"}</p>
       )}

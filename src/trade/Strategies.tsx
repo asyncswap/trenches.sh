@@ -71,7 +71,7 @@ const Chart = ({ coin, closes, lines, entries, exits, mine }: { coin: string; cl
 
 export type Coin = { pool: string; symbol: string };
 
-const load = async (coin: Coin | undefined, candle: CandleSize, hedera: boolean): Promise<Candle[]> => {
+export const loadCandles = async (coin: Coin | undefined, candle: CandleSize, hedera: boolean): Promise<Candle[]> => {
   if (hedera) return poolCandles(coin?.pool ?? SAUCE_HBAR, "hour", 1, 400, "base", true);
   const pool = coin?.pool ?? WETH_USDC;
   const seconds = candleSeconds(candle);
@@ -104,7 +104,7 @@ export const StrategyBox = ({ coin, initial, candle: given, picker = true, names
   const hedera = onHederaNet();
   const seconds = hedera ? HOUR : candleSeconds(candle);
   const picked = Math.max(0, STRATEGIES.findIndex(s => s.name === (shown.some(v => v.name === pickedName) ? pickedName : shown[0]?.name)));
-  const candles = usePoll(() => load(coin, candle, hedera), [coin?.pool, candle, hedera], Math.min(60_000, Math.max(5_000, seconds * 1000)));
+  const candles = usePoll(() => loadCandles(coin, candle, hedera), [coin?.pool, candle, hedera], Math.min(60_000, Math.max(5_000, seconds * 1000)));
   const closes = candles.value?.map(c => c.c);
   const tests = useMemo(() => (closes && closes.length >= MIN_CANDLES ? [...STRATEGIES, HOLD].map(s => backtest(s, closes)) : undefined), [candles.value]);
   const strategy = STRATEGIES[picked]!;
