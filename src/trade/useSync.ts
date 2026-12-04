@@ -5,7 +5,7 @@ import { watchConnections } from "./connections";
 import { loadTrades, mergeTrades, type LedgerTrade } from "./ledger";
 import type { Plan } from "./plan";
 import { meApi, pushDecisions, pushPlan, pushTrade, setSyncing } from "./sync";
-import { FORK, useWallet } from "./wallet";
+import { FORK, identity, useWallet } from "./wallet";
 
 type Me = { plan: Plan | null; decisions: Entry[]; trades: LedgerTrade[] };
 
@@ -21,7 +21,7 @@ export const useSync = () => {
         if (!live) return;
         setSyncing(true);
         stop = watchConnections();
-        if (profile) meApi("/profile", { method: "POST", body: JSON.stringify({ handle: profile?.handle, image: profile?.image, wallet: profile?.address }) }).catch(() => {});
+        if (profile) identity().then(token => meApi("/profile", { method: "POST", body: JSON.stringify({ handle: profile.handle, image: profile.image, wallet: profile.address, identity: token }) })).catch(() => {});
         const known = new Set(me.decisions.map(e => `${e.ms}${e.kind}`));
         const mine = chatEntries().filter(e => !known.has(`${e.ms}${e.kind}`));
         mergeChat(me.decisions, me.plan);

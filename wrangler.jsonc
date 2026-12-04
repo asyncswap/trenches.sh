@@ -7,10 +7,10 @@
   "compatibility_date": "2026-07-27",
 
   "main": "worker/index.ts",
-  "vars": { "COINGECKO_PLAN": "pro", "FEE_BIPS": "50", "FEE_RECIPIENT": "0x04655832bcb0a9a0bE8c5AB71E4D311464c97AF5", "PRIVY_APP_ID": "cml5dtnpa0193ic0cxys28dbn" },
+  "vars": { "COINGECKO_PLAN": "pro", "FEE_BIPS": "50", "FEE_RECIPIENT": "0x04655832bcb0a9a0bE8c5AB71E4D311464c97AF5", "PRIVY_APP_ID": "cml5dtnpa0193ic0cxys28dbn", "ENS_PARENT": "trenches.asyncswap.eth", "ENS_REGISTRY": "0x8adFbb4B247Bdd805b0c4c1d929aC1397A7Bb6ef", "ENS_RESOLVER": "0x96a34a1B89020F374bA3cF1547ed01849Ce25D71" },
 
   "d1_databases": [{ "binding": "DB", "database_name": "trenches", "database_id": "df18394f-023c-478c-b0f1-27899abc65fe", "migrations_dir": "migrations" }],
-  "triggers": { "crons": ["*/5 * * * *"] },
+  "triggers": { "crons": ["*/5 * * * *", "* * * * *"] },
 
   "assets": {
     "directory": "./dist",

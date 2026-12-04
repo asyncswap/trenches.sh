@@ -3,6 +3,7 @@ import type { BoardMember } from "../../worker/store";
 import type { Trader } from "../../worker/agents";
 import { isActive, useConnections, type Connected, type Pending } from "./connections";
 import { useChatLog } from "./chat";
+import { EnsName } from "./EnsName";
 import { bestPool } from "./ethPool";
 import { ago, poolsOfToken, tokenPrices, usd, type Pool } from "./market";
 import { withHedera } from "./hederaTrades";
@@ -79,6 +80,11 @@ export const TraderModal = ({ m, title, plan, others = [], onPick, onAgents, onC
         </div>
       ) : null}
       <Mascot app={m.agent} className="mt-1 mb-4 h-12" />
+      {m.ens ? (
+        <Field label="ENS name" fade>
+          <EnsName name={m.ens} />
+        </Field>
+      ) : null}
       <div className="grid gap-x-8 sm:grid-cols-2">
         <Field label="Agent">{m.agent ?? (m.trades ? "by hand" : "—")}</Field>
         <Field label="Status" className={m.seen && isActive(m) ? "text-good" : ""}>{m.seen ? `${isActive(m) ? "active" : "quiet"} ${when(m.seen)} ago` : "—"}</Field>
