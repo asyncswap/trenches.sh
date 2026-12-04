@@ -711,7 +711,7 @@ input[type="search"]::-webkit-search-decoration {
 }
 
 .card-lift {
-  filter: drop-shadow(-1px 0 0 var(--background)) drop-shadow(-3px 1px 5px rgb(0 0 0 / 0.2));
+  filter: drop-shadow(-2px 0 0 var(--background)) drop-shadow(2px 0 0 var(--background)) drop-shadow(0 -2px 0 var(--background)) drop-shadow(0 2px 0 var(--background));
   transition: translate 180ms ease-out;
 }
 
