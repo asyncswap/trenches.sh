@@ -10,7 +10,7 @@ import { candles, gecko, uniswap } from "../worker/index";
 import { handleRunner, hederaAccountRoute, hederaPoolsRoute } from "../worker/hedera";
 import { handleAgentWallet } from "../worker/agent-wallet";
 import { handleMcp } from "../worker/mcp";
-import { handleName, issueNames } from "../worker/names";
+import { handleAvatar, handleName, issueNames } from "../worker/names";
 import { handlePicture } from "../worker/pictures";
 import { localDb } from "../worker/sqlite";
 import { handleBoard, handleMe, handleTrader, handleUsers, indexTopics } from "../worker/store";
@@ -69,6 +69,7 @@ const server = serve({
     "/api/trader": req => handleTrader(store as never, new URL(req.url).searchParams.get("key") ?? ""),
     "/api/agent": req => handleAgentWallet(req, store as never, ""),
     "/api/agent/*": req => handleAgentWallet(req, store as never, new URL(req.url).pathname.slice("/api/agent".length)),
+    "/api/avatar/:file": req => handleAvatar(req.params.file),
     "/api/name/:name": req => handleName(store as never, req.params.name),
     "/mcp": req => handleMcp(req, store as never),
     "/mcp/:key": req => handleMcp(req, store as never, req.params.key),

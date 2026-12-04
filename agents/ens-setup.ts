@@ -1,91 +1,97 @@
 import { appendFileSync, chmodSync, existsSync, readFileSync } from "node:fs";
-import { createPublicClient, createWalletClient, encodeAbiParameters, encodeFunctionData, erc20Abi, formatEther, formatUnits, http, isAddress, keccak256, parseAbi, parseEventLogs, stringToHex, toHex, zeroAddress, zeroHash, type Address, type Hex } from "viem";
+import { createPublicClient, createWalletClient, encodeFunctionData, formatEther, getAddress, http, isAddressEqual, parseAbi, parseEther, parseEventLogs, zeroAddress, type Address, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { mainnet } from "viem/chains";
-import { CAN_WRITE, labelOf, resolverAbi, siteCalls } from "../src/trade/ens";
+import { labelhash } from "viem/ens";
+import { CAN_REGISTER, CAN_WRITE, labelOf, NAME_OWNER, NO_EXPIRY, REGISTERED, registryAbi, resolverAbi, siteCalls } from "../src/trade/ens";
 
-const REGISTRAR = "0xd6d8369e55c94ae8afa714e6cf7ab5be54d5cc81";
-const FACTORY = "0x77510ba162dfea3d8989e3f0928a691b345730d2";
-const RESOLVER = "0x565b0f456a04ac9b48758190e90030623cff57c5";
-const USDC = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
+const ETH_REGISTRY = "0xf60aba43E1f7F3DAB1186Ff03B561401C9Df85E2";
+const RESOLVER_FACTORY = "0x77510ba162dfeA3d8989E3f0928a691B345730D2";
+const RESOLVER = "0x565b0F456a04Ac9b48758190e90030623Cff57C5";
+const REGISTRY_FACTORY = "0x6B9BCAAd92b05ED24D3e01950048B73E8633053F";
+const REGISTRY = "0x3269b830b61b3186Dc6d2f57Cab118E2FBC3E2df";
 const ALL_ROLES = 0x1111111111111111111111111111111111111111111111111111111111111111n;
-const YEAR = 365n * 24n * 3600n;
+const SET_PARENT = 1n << 8n;
 const ENV_FILE = `${import.meta.dir}/.env`;
-const LEAST_ETH = 10_000_000_000_000_000n;
+const LEAST_ETH = parseEther("0.004");
 
-const registrarAbi = parseAbi([
-  "function isAvailable(string label) view returns (bool)",
-  "function getRegisterPrice(string label, uint64 duration, address paymentToken) view returns (uint256 base, uint256 premium)",
-  "function makeCommitment(string label, address owner, bytes32 secret, address subregistry, address resolver, uint64 duration, bytes32 referrer) view returns (bytes32)",
-  "function commit(bytes32 commitment)",
-  "function register(string label, address owner, bytes32 secret, address subregistry, address resolver, uint64 duration, address paymentToken, bytes32 referrer) returns (uint256)",
-]);
 const factoryAbi = parseAbi(["function deployProxy(address implementation, uint256 salt, bytes data) returns (address)", "event ProxyDeployed(address indexed sender, address indexed proxyAddress, uint256 salt, address implementation)"]);
 
-const [label = "", owner = ""] = process.argv.slice(2);
-if (label !== labelOf(label) || label.length < 5 || !isAddress(owner)) {
-  console.error("Usage: bun run ens:setup <name without .eth, 5 letters or more> <your wallet address>");
+const name = process.argv[2] ?? "";
+const [sub = "", label = "", tld] = name.split(".");
+if (tld !== "eth" || name !== `${sub}.${label}.eth` || !sub || sub !== labelOf(sub) || !label || label !== labelOf(label)) {
+  console.error("Usage: bun run ens:setup <a new name under a .eth name you own, such as trenches.example.eth>");
   process.exit(1);
 }
+const parent = `${label}.eth`;
+const id = BigInt(labelhash(label));
 
-const before = existsSync(ENV_FILE) ? readFileSync(ENV_FILE, "utf8") : "";
-const saved = (name: string) => process.env[name] || before.match(new RegExp(`^${name}=(.+)$`, "m"))?.[1]?.trim();
-const makeKey = () => {
-  const key = generatePrivateKey();
-  appendFileSync(ENV_FILE, `${before && !before.endsWith("\n") ? "\n" : ""}ENS_KEY=${key}\n`, { mode: 0o600 });
+const read = () => (existsSync(ENV_FILE) ? readFileSync(ENV_FILE, "utf8") : "");
+const saved = (name: string) => process.env[name] || read().match(new RegExp(`^${name}=(.+)$`, "m"))?.[1]?.trim();
+const keep = (name: string, value: string) => {
+  const now = read();
+  appendFileSync(ENV_FILE, `${now && !now.endsWith("\n") ? "\n" : ""}${name}=${value}\n`, { mode: 0o600 });
   chmodSync(ENV_FILE, 0o600);
-  return key;
+  return value;
 };
 
-const account = privateKeyToAccount((saved("ENS_KEY") || makeKey()) as Hex);
-const transport = http(saved("ETH_RPC_URL") || "https://ethereum-rpc.publicnode.com");
-const client = createPublicClient({ chain: mainnet, transport });
-const wallet = createWalletClient({ account, chain: mainnet, transport });
-const registrar = { address: REGISTRAR, abi: registrarAbi } as const;
+const rpc = saved("ETH_RPC_URL") || "https://ethereum-rpc.publicnode.com";
+const account = privateKeyToAccount((saved("ENS_KEY") || keep("ENS_KEY", generatePrivateKey())) as Hex);
+const client = createPublicClient({ chain: mainnet, transport: http(rpc) });
+const wallet = createWalletClient({ account, chain: mainnet, transport: http(rpc) });
 
-const done = async (what: string, hash: Hex) => {
+const eth = { address: ETH_REGISTRY, abi: registryAbi } as const;
+const { status, latestOwner: owner } = await client.readContract({ ...eth, functionName: "getState", args: [id] });
+if (status !== REGISTERED) throw new Error(`${parent} is not on ENSv2 yet. Move it at app.ens.domains, then run this again`);
+const under = await client.readContract({ ...eth, functionName: "getSubregistry", args: [label] });
+const ours = saved("ENS_PARENT_REGISTRY");
+if (under !== zeroAddress && !(ours && isAddressEqual(under, ours as Address))) throw new Error(`${parent} already has its own registry for names under it: ${under}`);
+
+if (!ours) {
+  const balance = await client.getBalance({ address: account.address });
+  if (balance < LEAST_ETH) {
+    console.log(`Send ${formatEther(LEAST_ETH - balance)} ETH on Ethereum to ${account.address}, then run this again. It pays for the setup and the first names.`);
+    process.exit(0);
+  }
+}
+
+const done = async (hash: Hex) => {
   const receipt = await client.waitForTransactionReceipt({ hash });
-  if (receipt.status !== "success") throw new Error(`${what} failed: https://etherscan.io/tx/${hash}`);
-  console.log(`${what}: https://etherscan.io/tx/${hash}`);
+  if (receipt.status !== "success") throw new Error(`Failed: https://etherscan.io/tx/${hash}`);
   return receipt;
 };
+const deploy = async (as: string, factory: Address, implementation: Address, data: Hex) => {
+  if (saved(as)) return getAddress(saved(as)!);
+  const receipt = await done(await wallet.writeContract({ address: factory, abi: factoryAbi, functionName: "deployProxy", args: [implementation, BigInt(Date.now()), data] }));
+  const { proxyAddress } = parseEventLogs({ abi: factoryAbi, eventName: "ProxyDeployed", logs: receipt.logs })[0]!.args;
+  console.log(`${as} ${proxyAddress}`);
+  return keep(as, proxyAddress) as Address;
+};
+const all = { account: owner, roleBitmap: ALL_ROLES };
+const mine = (roleBitmap: bigint) => ({ account: account.address, roleBitmap });
+const registryFor = (roleBitmap: bigint) => encodeFunctionData({ abi: registryAbi, functionName: "initialize", args: [[all, mine(roleBitmap)]] });
 
-const parent = `${label}.eth`;
-if (!(await client.readContract({ ...registrar, functionName: "isAvailable", args: [label] }))) throw new Error(`${parent} is taken. Pick another name`);
-const receives = parseAbi(["function onERC1155Received(address operator, address from, uint256 id, uint256 value, bytes data) returns (bytes4)"]);
-if (await client.getCode({ address: owner })) {
-  const answer = await client.simulateContract({ address: owner, abi: receives, functionName: "onERC1155Received", args: [REGISTRAR, zeroAddress, 1n, 1n, "0x"] }).catch(() => undefined);
-  if (answer?.result !== "0xf23a6e61") throw new Error("That wallet cannot receive ENS names. Use another one");
-}
-const [base, premium] = await client.readContract({ ...registrar, functionName: "getRegisterPrice", args: [label, YEAR, USDC] });
-const price = base + premium;
-const [eth, usdc] = await Promise.all([client.getBalance({ address: account.address }), client.readContract({ address: USDC, abi: erc20Abi, functionName: "balanceOf", args: [account.address] })]);
-if (eth < LEAST_ETH || usdc < price) {
-  console.log(`${parent} is free. It costs ${formatUnits(price, 6)} USDC for a year.`);
-  console.log(`\nSend these on Ethereum to ${account.address}, then run this again:`);
-  if (usdc < price) console.log(`  ${formatUnits(price - usdc, 6)} USDC`);
-  if (eth < LEAST_ETH) console.log(`  ${formatEther(LEAST_ETH - eth)} ETH, for fees here and for the names it gives out later`);
+const above = await deploy("ENS_PARENT_REGISTRY", REGISTRY_FACTORY, REGISTRY, registryFor(ALL_ROLES));
+const registry = await deploy("ENS_REGISTRY", REGISTRY_FACTORY, REGISTRY, registryFor(CAN_REGISTER | SET_PARENT));
+const resolver = await deploy("ENS_RESOLVER", RESOLVER_FACTORY, RESOLVER, encodeFunctionData({ abi: resolverAbi, functionName: "initialize", args: [[all, mine(CAN_WRITE)], siteCalls(name, owner)] }));
+
+const link = async (at: Address, to: Address, as: string) => {
+  const [now] = await client.readContract({ address: at, abi: registryAbi, functionName: "getParent" });
+  if (!isAddressEqual(now, to)) await done(await wallet.writeContract({ address: at, abi: registryAbi, functionName: "setParent", args: [to, as] }));
+};
+await link(above, ETH_REGISTRY, label);
+await link(registry, above, sub);
+const there = await client.readContract({ address: above, abi: registryAbi, functionName: "getStatus", args: [BigInt(labelhash(sub))] });
+if (there !== REGISTERED) await done(await wallet.writeContract({ address: above, abi: registryAbi, functionName: "register", args: [sub, owner, registry, resolver, NAME_OWNER, NO_EXPIRY] }));
+const held = () => client.readContract({ address: above, abi: registryAbi, functionName: "roles", args: [0n, account.address] });
+if (await held()) await done(await wallet.writeContract({ address: above, abi: registryAbi, functionName: "revokeRootRoles", args: [ALL_ROLES, account.address] }));
+if (await held()) throw new Error(`The site's key still has roles on ${parent}`);
+
+if (isAddressEqual(under, above)) {
+  console.log(`${name} is ready. Put these in the vars of wrangler.jsonc:\n\n"ENS_PARENT": "${name}", "ENS_REGISTRY": "${registry}", "ENS_RESOLVER": "${resolver}"\n\nThen save ENS_KEY from agents/.env as a secret:\n\nbunx wrangler secret put ENS_KEY`);
   process.exit(0);
 }
 
-const salt = BigInt(keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "address" }, { type: "uint256" }], [keccak256(stringToHex(`trenches ${parent}`)), owner, BigInt(Date.now())])));
-const init = encodeFunctionData({ abi: resolverAbi, functionName: "initialize", args: [[{ account: owner, roleBitmap: ALL_ROLES }, { account: account.address, roleBitmap: CAN_WRITE }], siteCalls(parent)] });
-const deployed = await done("Resolver", await wallet.writeContract({ address: FACTORY, abi: factoryAbi, functionName: "deployProxy", args: [RESOLVER, salt, init] }));
-const resolver = parseEventLogs({ abi: factoryAbi, eventName: "ProxyDeployed", logs: deployed.logs })[0]!.args.proxyAddress;
-
-const secret = toHex(crypto.getRandomValues(new Uint8Array(32)));
-const commitment = await client.readContract({ ...registrar, functionName: "makeCommitment", args: [label, owner, secret, zeroAddress, resolver, YEAR, zeroHash] });
-await done("Step 1 of 2", await wallet.writeContract({ ...registrar, functionName: "commit", args: [commitment] }));
-await done("USDC approval", await wallet.writeContract({ address: USDC, abi: erc20Abi, functionName: "approve", args: [REGISTRAR, price] }));
-console.log("ENS asks for a wait of one minute.");
-const register = { ...registrar, functionName: "register", args: [label, owner, secret, zeroAddress, resolver, YEAR, USDC, zeroHash], account } as const;
-for (let i = 0; ; i++) {
-  await new Promise(next => setTimeout(next, i ? 10_000 : 65_000));
-  const ready = await client.simulateContract(register).then(() => true, e => (i < 12 ? false : Promise.reject(e)));
-  if (ready) break;
-}
-await done("Step 2 of 2", await wallet.writeContract(register));
-
-console.log(`\n${parent} belongs to ${owner as Address}. Put these in the vars of wrangler.jsonc:\n`);
-console.log(`"ENS_PARENT": "${parent}", "ENS_RESOLVER": "${resolver}"`);
-console.log("\nThen save ENS_KEY from agents/.env as a secret:\n\nbunx wrangler secret put ENS_KEY");
+await client.simulateContract({ ...eth, functionName: "setSubregistry", args: [id, above], account: owner });
+console.log(`\nSend this from ${owner}, the owner of ${parent}, then run this again to check.\n`);
+console.log(`cast send ${ETH_REGISTRY} "setSubregistry(uint256,address)" ${id} ${above} --rpc-url ${rpc}`);

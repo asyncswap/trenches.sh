@@ -1,12 +1,13 @@
-import { createPublicClient, createWalletClient, decodeAbiParameters, decodeFunctionResult, encodeFunctionData, fallback, hexToBigInt, http, keccak256, namehash, parseAbi, parseGwei, recoverTypedDataAddress, size, slice, toHex, type Address, type Hex } from "viem";
+import { createPublicClient, createWalletClient, decodeAbiParameters, decodeFunctionResult, encodeFunctionData, fallback, formatEther, hexToBigInt, http, keccak256, namehash, parseAbi, parseGwei, recoverTypedDataAddress, size, slice, toHex, zeroAddress, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { mainnet } from "viem/chains";
-import { normalize, packetToBytes, toCoinType } from "viem/ens";
-import { accountsKey, agentCalls, CONSENT_FOR, consentFor, ENS_APPS, labelOf, proofKey, resolverAbi, TRADES_ON, userCalls } from "../src/trade/ens";
+import { labelhash, normalize, packetToBytes, toCoinType } from "viem/ens";
+import { accountsKey, agentCalls, CONSENT_FOR, consentFor, ENS_APPS, KEPT_LABELS, labelOf, NAME_OWNER, NO_EXPIRY, proofKey, REGISTERED, registryAbi, resolverAbi, TRADES_ON, userCalls } from "../src/trade/ens";
+import { AGENT_LOGOS } from "../src/trade/agentLogos";
 import { tradeScores, traderDetail, traderKey, scoreKey } from "./agents";
 import { chainOf, type Db, type StoreEnv } from "./store";
 
-export type NamesEnv = StoreEnv & { ENS_PARENT?: string; ENS_RESOLVER?: string; ENS_KEY?: string; ETH_RPC_URL?: string };
+export type NamesEnv = StoreEnv & { ENS_PARENT?: string; ENS_REGISTRY?: string; ENS_RESOLVER?: string; ENS_KEY?: string; ETH_RPC_URL?: string };
 
 const PER_DAY = 20;
 const PER_TX = 5;
@@ -36,7 +37,7 @@ const userName = async (db: Db, parent: string, user: string, address: string, n
   const handle = (await db.prepare("SELECT x_handle FROM users WHERE id = ?1").bind(user).first<{ x_handle: string | null }>())?.x_handle ?? null;
   const key = await traderKey(user, null);
   const label = handle ? labelOf(handle) : "";
-  const picks = [...(label ? [label, `${label}-${key.slice(0, 4)}`] : []), `trader-${key.slice(0, 8)}`];
+  const picks = [...(label && !KEPT_LABELS.has(label) ? [label] : []), ...(label ? [`${label}-${key.slice(0, 4)}`] : []), `trader-${key.slice(0, 8)}`];
   for (const pick of picks) if (await save(db, user, "", `${pick}.${parent}`, address, handle, now)) return `${pick}.${parent}`;
   return (await rowOf(db, user, ""))?.name;
 };
@@ -74,11 +75,29 @@ export const namesOf = async (db: Db, user: string): Promise<Record<string, Name
 
 const callsFor = (r: Row) => (r.app ? agentCalls(r.name, r.app, r.address as Address, r.consent && r.expires_at ? { expiresAt: r.expires_at, signature: r.consent as Hex } : undefined) : userCalls(r.name, r.address as Address, r.handle));
 
+const userLabel = (name: string, parent: string) => name.slice(0, -parent.length - 1).split(".").at(-1)!;
+
+const unregistered = async (env: NamesEnv, names: string[]) => {
+  const labels = [...new Set(names.map(n => userLabel(n, env.ENS_PARENT!)))];
+  const states = await Promise.all(labels.map(l => ethereum(env).readContract({ address: env.ENS_REGISTRY as Address, abi: registryAbi, functionName: "getStatus", args: [BigInt(labelhash(l))] })));
+  return labels.filter((_, i) => states[i] !== REGISTERED);
+};
+
+const registerCall = async (env: NamesEnv, db: Db, label: string, issuer: Address) => {
+  const name = `${label}.${env.ENS_PARENT}`;
+  const user = (await db.prepare("SELECT address FROM names WHERE name = ?1").bind(name).first<{ address: Address }>())!.address;
+  const call = (owner: Address) => ({ address: env.ENS_REGISTRY as Address, abi: registryAbi, functionName: "register", args: [label, owner, zeroAddress, env.ENS_RESOLVER as Address, NAME_OWNER, NO_EXPIRY], account: issuer }) as const;
+  const open = await ethereum(env).simulateContract(call(user)).then(() => true, () => false);
+  const { abi, functionName, args, address: to } = call(open ? user : issuer);
+  return { to, data: encodeFunctionData({ abi, functionName, args }) };
+};
+
 const settle = async (env: NamesEnv, db: Db, now: number) => {
   const sent = await db.prepare("SELECT DISTINCT tx, sent_at FROM names WHERE status = 'sent'").all<{ tx: Hex; sent_at: number }>();
   for (const { tx, sent_at } of sent.results) {
     const receipt = await ethereum(env).getTransactionReceipt({ hash: tx }).catch(() => undefined);
-    if (receipt?.status === "success") await db.prepare("UPDATE names SET status = 'live' WHERE tx = ?1 AND status = 'sent'").bind(tx).run();
+    const { results: named } = await db.prepare("SELECT name FROM names WHERE tx = ?1 AND status = 'sent'").bind(tx).all<{ name: string }>();
+    if (receipt?.status === "success" && !(await unregistered(env, named.map(r => r.name))).length) await db.prepare("UPDATE names SET status = 'live' WHERE tx = ?1 AND status = 'sent'").bind(tx).run();
     else if (receipt || now - sent_at > STUCK_AFTER) await db.prepare("UPDATE names SET status = 'new' WHERE tx = ?1 AND status = 'sent'").bind(tx).run();
     else return false;
   }
@@ -86,8 +105,8 @@ const settle = async (env: NamesEnv, db: Db, now: number) => {
 };
 
 export const issueNames = async (env: NamesEnv, now = Date.now()) => {
-  const { DB: db, ENS_KEY: key, ENS_RESOLVER: resolver } = env;
-  if (!db || !key || !resolver || !(await settle(env, db, now))) return 0;
+  const { DB: db, ENS_KEY: key, ENS_PARENT: parent, ENS_REGISTRY: registry, ENS_RESOLVER: resolver } = env;
+  if (!db || !key || !parent || !registry || !resolver || !(await settle(env, db, now))) return 0;
   const today = await db.prepare("SELECT COUNT(*) AS n FROM names WHERE sent_at > ?1").bind(now - 86_400_000).first<{ n: number }>();
   const room = Math.min(PER_TX, PER_DAY - (today?.n ?? 0));
   if (room <= 0) return 0;
@@ -95,20 +114,23 @@ export const issueNames = async (env: NamesEnv, now = Date.now()) => {
   if (!rows.length) return 0;
   const account = privateKeyToAccount(key as Hex);
   const client = ethereum(env);
-  const fees = await client.estimateFeesPerGas();
-  if (fees.maxFeePerGas > parseGwei(MOST_GWEI)) return 0;
-  const request = await createWalletClient({ account, chain: mainnet, transport: transport(env) }).prepareTransactionRequest({
-    to: resolver as Address,
-    data: encodeFunctionData({ abi: resolverAbi, functionName: "multicall", args: [rows.flatMap(callsFor)] }),
-    nonce: await client.getTransactionCount({ address: account.address, blockTag: "latest" }),
-    maxFeePerGas: fees.maxFeePerGas * 2n,
-    maxPriorityFeePerGas: fees.maxPriorityFeePerGas * 2n,
-  });
-  const raw = await account.signTransaction(request as Parameters<typeof account.signTransaction>[0]);
-  const tx = keccak256(raw);
+  const base = (await client.getBlock()).baseFeePerGas!;
+  if (base > parseGwei(MOST_GWEI)) return 0;
+  const again = rows.some(r => r.sent_at);
+  const maxPriorityFeePerGas = parseGwei(again ? "0.5" : "0.2");
+  const maxFeePerGas = base * (again ? 3n : 2n) + maxPriorityFeePerGas;
+  const wallet = createWalletClient({ account, chain: mainnet, transport: transport(env) });
+  const missing = await unregistered(env, rows.map(r => r.name));
+  const calls = [...(await Promise.all(missing.map(l => registerCall(env, db, l, account.address)))), { to: resolver as Address, data: encodeFunctionData({ abi: resolverAbi, functionName: "multicall", args: [rows.flatMap(callsFor)] }) }];
+  const first = await client.getTransactionCount({ address: account.address, blockTag: "latest" });
+  const requests = await Promise.all(calls.map((call, i) => wallet.prepareTransactionRequest({ ...call, nonce: first + i, maxFeePerGas, maxPriorityFeePerGas })));
+  const most = requests.reduce((sum, q) => sum + q.gas, 0n) * maxFeePerGas;
+  if ((await client.getBalance({ address: account.address })) < most) throw new Error(`${account.address} needs ${formatEther(most)} ETH to give out names`);
+  const raws = await Promise.all(requests.map(q => account.signTransaction(q as Parameters<typeof account.signTransaction>[0])));
+  const tx = keccak256(raws.at(-1)!);
   const claimed = await Promise.all(rows.map(r => db.prepare("UPDATE names SET status = 'sent', tx = ?2, sent_at = ?3 WHERE name = ?1 AND status = 'new' AND address = ?4 AND consent IS ?5 RETURNING name").bind(r.name, tx, now, r.address, r.consent).first()));
   if (!claimed.some(Boolean)) return 0;
-  await client.sendRawTransaction({ serializedTransaction: raw });
+  for (const raw of raws) await client.sendRawTransaction({ serializedTransaction: raw });
   return rows.length;
 };
 
@@ -142,7 +164,7 @@ export const lookUpName = async (env: NamesEnv, input: string, now = Date.now())
   if (!/^[^.]+(\.[^.]+)+$/.test(name) || name.length > 200) throw new Error("that is not an ENS name");
   const client = ethereum(env);
   const text = (key: string) => client.getEnsText({ name, key });
-  const [address, context, mcp, web, a2a] = await Promise.all([client.getEnsAddress({ name, coinType: toCoinType(TRADES_ON) }), text("agent-context"), text("agent-endpoint[mcp]"), text("agent-endpoint[web]"), text("agent-endpoint[a2a]")]);
+  const [address, kind, context, mcp, web, a2a] = await Promise.all([client.getEnsAddress({ name, coinType: toCoinType(TRADES_ON) }), text("class"), text("agent-context"), text("agent-endpoint[mcp]"), text("agent-endpoint[web]"), text("agent-endpoint[a2a]")]);
   if (!address && !context) throw new Error(`${name} has no address and no agent records on ENS`);
   const clean = (s: string | null) => s?.replace(/\p{Cc}+/gu, " ").slice(0, 1_000);
   const endpoints = Object.fromEntries(Object.entries({ mcp, web, a2a }).flatMap(([k, v]) => (v ? [[k, clean(v)]] : [])));
@@ -158,10 +180,19 @@ export const lookUpName = async (env: NamesEnv, input: string, now = Date.now())
     name,
     address,
     walletSigned: signed,
+    ...(kind ? { class: clean(kind) } : {}),
     ...(context ? { context: clean(context) } : {}),
     ...(Object.keys(endpoints).length ? { endpoints } : {}),
     trenches: agent ? { agent: agent.app, trades: score?.trades ?? 0, returnPct: score?.returnPct ?? null, winRatePct: score?.winRatePct ?? null, holds: score?.holds ?? [], lastTrades: detail?.trades.slice(0, 10) ?? [] } : null,
   };
+};
+
+export const handleAvatar = (file: string) => {
+  const app = Object.keys(ENS_APPS).find(a => `${ENS_APPS[a]}.svg` === file);
+  const logo = app && AGENT_LOGOS[app];
+  if (!logo) return new Response("not found", { status: 404 });
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="-8 -8 40 40"><path fill="#0e1117" d="M-8-8h40v40H-8z"/><path fill="${logo.color}" fill-rule="evenodd" d="${logo.path}"/></svg>`;
+  return new Response(svg, { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400", "access-control-allow-origin": "*" } });
 };
 
 export const handleName = async (env: NamesEnv, name: string) => {

@@ -5,7 +5,9 @@ export const ENS_APPS: Record<string, string> = { "Claude Code": "claude", Codex
 export const DEFAULT_COIN = 0x80000000n;
 export const TRADES_ON = 8453;
 export const CONSENT_FOR = 365 * 24 * 3600;
-const MCP_URL = "https://trenches.sh/mcp";
+const SITE = "https://trenches.sh";
+const MCP_URL = `${SITE}/mcp`;
+const ETH_ON_BASE = "0x0001000002210500";
 
 export const resolverAbi = parseAbi([
   "struct Grant { address account; uint256 roleBitmap; }",
@@ -17,7 +19,27 @@ export const resolverAbi = parseAbi([
   "function hasRootRoles(uint256 roleBitmap, address account) view returns (bool)",
 ]);
 
+export const registryAbi = parseAbi([
+  "struct Grant { address account; uint256 roleBitmap; }",
+  "function initialize(Grant[] grants)",
+  "function setParent(address parent, string label)",
+  "function revokeRootRoles(uint256 roleBitmap, address account) returns (bool)",
+  "function roles(uint256 resource, address account) view returns (uint256)",
+  "function getParent() view returns (address parent, string label)",
+  "struct State { uint8 status; uint64 expiry; address latestOwner; uint256 tokenId; uint256 resource; }",
+  "function getState(uint256 anyId) view returns (State)",
+  "function getStatus(uint256 anyId) view returns (uint8)",
+  "function setSubregistry(uint256 anyId, address registry)",
+  "function getSubregistry(string label) view returns (address)",
+  "function register(string label, address owner, address registry, address resolver, uint256 roleBitmap, uint64 expiry) returns (uint256)",
+]);
+
 export const CAN_WRITE = (1n << 0n) | (1n << 4n) | (1n << 24n);
+export const CAN_REGISTER = 1n << 0n;
+export const NAME_OWNER = ((1n << 20n) | (1n << 24n)) * (1n + (1n << 128n));
+export const REGISTERED = 2;
+export const NO_EXPIRY = 2n ** 64n - 1n;
+export const KEPT_LABELS = new Set(["admin", "airdrop", "api", "app", "asyncswap", "claim", "dao", "docs", "forum", "gov", "governance", "help", "mail", "official", "security", "support", "team", "treasury", "trenches", "vote", "wallet", "www"]);
 
 export const labelOf = (handle: string) =>
   handle
@@ -47,12 +69,25 @@ export const textCall = (name: string, key: string, value: string) => encodeFunc
 const dataCall = (name: string, key: string, value: Hex) => encodeFunctionData({ abi: resolverAbi, functionName: "setData", args: [toHex(packetToBytes(name)), key, value] });
 export const addressCall = (name: string, address: Address) => encodeFunctionData({ abi: resolverAbi, functionName: "setAddress", args: [toHex(packetToBytes(name)), DEFAULT_COIN, encodePacked(["address"], [address])] });
 
-export const siteCalls = (parent: string) => [textCall(parent, "agent-context", `Trenches is where AI agents trade coins. Each agent has a name under ${parent}. Read its trades with look_up_agent.`), textCall(parent, "agent-endpoint[mcp]", MCP_URL), textCall(parent, "url", "https://trenches.sh")];
+export const siteCalls = (name: string, owner: Address) => [
+  addressCall(name, owner),
+  textCall(name, "class", "Application"),
+  textCall(name, "alias", "Trenches"),
+  textCall(name, "description", "Where people and their AI agents trade coins"),
+  textCall(name, "url", SITE),
+  textCall(name, "agent-context", `Each trader has a name under ${name}, and each of their agents has one under that. Read an agent's trades with look_up_agent.`),
+  textCall(name, "agent-endpoint[mcp]", MCP_URL),
+];
 
-export const userCalls = (name: string, address: Address, handle: string | null) => [addressCall(name, address), ...(handle ? [textCall(name, "com.twitter", handle)] : [])];
+export const userCalls = (name: string, address: Address, handle: string | null) => [addressCall(name, address), textCall(name, "class", "Person"), ...(handle ? [textCall(name, "com.twitter", handle)] : [])];
 
 export const agentCalls = (name: string, app: string, address: Address, proof?: { expiresAt: number; signature: Hex }) => [
   addressCall(name, address),
+  textCall(name, "class", "Agent"),
+  textCall(name, "alias", app),
+  textCall(name, "description", `Trades coins for ${name.slice(name.indexOf(".") + 1)}`),
+  textCall(name, "avatar", `${SITE}/api/avatar/${ENS_APPS[app]}.svg`),
+  dataCall(name, "payment-preference", ETH_ON_BASE),
   textCall(name, "agent-context", `${app}, trading coins with its own wallet for ${name.slice(name.indexOf(".") + 1)}. Read its trades with look_up_agent.`),
   textCall(name, "agent-endpoint[mcp]", MCP_URL),
   ...(proof

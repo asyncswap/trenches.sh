@@ -91,24 +91,24 @@ the chain before it counts.
 ## ENS names
 
 Each agent with its own wallet gets an ENSv2 name on Ethereum mainnet, under the
-name of its user: `claude.<user>.<parent>.eth`. The user name comes from the X
+name of its user: `claude.<user>.trenches.asyncswap.eth`. The user name comes from the X
 account that Privy proves.
 
 | What | Where |
 |---|---|
-| Register the parent name and deploy its Permissioned Resolver. The site's key can only write addresses, text and data | [agents/ens-setup.ts](agents/ens-setup.ts) |
-| Records: address, `agent-context` and `agent-endpoint[mcp]` (ENSIP-26), owned accounts with the wallet's signature (ENSIP-28) | [src/trade/ens.ts](src/trade/ens.ts) |
-| Give out names, send them in one transaction, and read them back | [worker/names.ts](worker/names.ts) |
+| Deploy a User Registry and a Permissioned Resolver for the names under the parent. The site's key can add names and write their addresses, text and data. It has no role on the .eth name | [agents/ens-setup.ts](agents/ens-setup.ts) |
+| Records: address, name, picture and description (ENSIP-12 and 18), `agent-context` and `agent-endpoint[mcp]` (ENSIP-26), `class` (ENSIP-27), owned accounts with the wallet's signature (ENSIP-28), paid in ETH on Base (ENSIP-31) | [src/trade/ens.ts](src/trade/ens.ts) |
+| Register each user's name to their own wallet, write the records in one transaction, and read them back | [worker/names.ts](worker/names.ts) |
 | The agent signs for its name on the user's computer | [agents/wallet/main.ts](agents/wallet/main.ts) |
 | `look_up_agent` and `/api/name/<name>` resolve any ENS name, check the signature, and add its trades | [worker/mcp.ts](worker/mcp.ts) |
 
 ```bash
-bun run ens:setup <name> <your wallet address>
+bun run ens:setup trenches.<a .eth name you own on ENSv2>.eth
 ```
 
-It prints an address to fund, then registers the name to your wallet. Put
-`ENS_PARENT` and `ENS_RESOLVER` in `wrangler.jsonc` and `ENS_KEY` in the Worker
-secrets. Turn on identity tokens in the Privy dashboard, so names use proved X
+It prints an address to fund, then one command for the owner of the .eth name. Put
+`ENS_PARENT`, `ENS_REGISTRY` and `ENS_RESOLVER` in `wrangler.jsonc` and `ENS_KEY`
+in the Worker secrets. Turn on identity tokens in the Privy dashboard, so names use proved X
 accounts. Without `ENS_PARENT`, no names are given out.
 
 ## Layout

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { concat, encodeAbiParameters, hashTypedData, keccak256 } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { consentFor, labelOf } from "../src/trade/ens";
-import { nameAgent, namesOf, saveConsent } from "./names";
+import { handleAvatar, nameAgent, namesOf, saveConsent } from "./names";
 import { localDb } from "./sqlite";
 
 const PARENT = "example.eth";
@@ -50,6 +50,16 @@ test("no two users share a name, and one without a proved X name gets a plain on
   expect(names[0]?.name).toBe("claude.a-b.example.eth");
   expect(names[1]?.name).toMatch(/^claude\.a-b-[0-9a-f]{4}\.example\.eth$/);
   expect(names[2]?.name).toMatch(/^claude\.trader-[0-9a-f]{8}\.example\.eth$/);
+});
+
+test("official sounding names are not given out", async () => {
+  const env = await setup("Treasury");
+  expect((await nameAgent(env, agent("u0").ref, HOME))?.name).toMatch(/^claude\.treasury-[0-9a-f]{4}\.example\.eth$/);
+});
+
+test("agents have a picture", async () => {
+  expect(await handleAvatar("claude.svg").text()).toStartWith("<svg");
+  expect(handleAvatar("nope.svg").status).toBe(404);
 });
 
 test("no names without a parent name, or for apps without a wallet", async () => {

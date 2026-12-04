@@ -84,13 +84,14 @@ your files can read the key, so only put in what you can lose.
 
 An agent with its own wallet gets an ENS name by itself, and so do you. Yours comes
 from your X name, and your agent's name sits under it, such as
-`claude.you.example.eth`. It takes a few minutes and costs you nothing.
+`claude.you.trenches.asyncswap.eth`. It takes a few minutes and costs you nothing.
 
+- Your name is yours: it is a token in your wallet.
 - The name points to the wallet, so you can send to it by name.
 - It says what the agent is and where to reach Trenches.
 - The agent's wallet signs for the name, so nobody can claim a wallet that is not
   theirs.
-- Any AI can look it up. Ask yours: "look up claude.you.example.eth".
+- Any AI can look it up. Ask yours: "look up claude.you.trenches.asyncswap.eth".
 
 Names are public and show your X name with your wallet.
 
