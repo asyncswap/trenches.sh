@@ -580,6 +580,7 @@ const FlagIcons = ({ pool }: { pool: Pool }) => {
 
 const MarketsBox = ({
   list,
+  onList,
   act,
   query,
   onQuery,
@@ -606,6 +607,7 @@ const MarketsBox = ({
   error?: string;
   cursor: number;
   onOpen: (p: Pool) => void;
+  onList: (l: List) => void;
 }) => {
   const cols = "grid grid-cols-[1.5rem_minmax(9rem,1.4fr)_6rem_6rem_6rem_6rem_7rem_5.5rem_5rem_4.5rem] items-center gap-3";
   const scroller = useRef<HTMLDivElement>(null);
@@ -619,13 +621,14 @@ const MarketsBox = ({
           <Key k="f" onClick={() => act("f")}>
             Markets
           </Key>
-          <Key k="Tab" onClick={() => act("Tab")}>
+          <span className="flex items-center gap-2 whitespace-nowrap">
+            <span className="text-brand">[Tab]</span>
             {LISTS.map(l => (
-              <span key={l} className={`mr-2 ${l === list ? "text-foreground" : "text-muted-foreground"}`}>
+              <button key={l} type="button" aria-pressed={l === list} onClick={() => onList(l)} className={l === list ? "text-foreground" : "text-muted-foreground hover:text-foreground"}>
                 {l}
-              </span>
+              </button>
             ))}
-          </Key>
+          </span>
         </span>
       }
       className="flex min-h-0 flex-1 flex-col"
@@ -1085,6 +1088,7 @@ export const Trade = () => {
           {finder && !pool ? (
             <MarketsBox
               list={list}
+              onList={setList}
               act={act}
               query={query}
               onQuery={setQuery}
