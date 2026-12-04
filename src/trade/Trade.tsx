@@ -24,7 +24,9 @@ import { costOfEth, fromEthSide, isEthPool, paysEth, tradedCoin } from "./ethPoo
 import { useLive } from "./live";
 import { Pnl } from "./Pnl";
 import { totalUsd, usePortfolio } from "./portfolio";
-import { useTrades, type LedgerTrade } from "./ledger";
+import { loadTrades, useTrades, type LedgerTrade } from "./ledger";
+import { pnlPop } from "./pop";
+import { Pops, showPop } from "./Pops";
 import { ChartBox, priceOf } from "./PriceChart";
 import { ProposalModal, useProposal } from "./Approve";
 import { HederaModal, clearHederaId, hederaIdOf } from "./HederaApprove";
@@ -98,7 +100,7 @@ const trade = async (pool: Pool, side: "buy" | "sell", amount: bigint, account: 
     });
     pushStatus({ tone: "good", text: `${side === "buy" ? "bought" : "sold"} ${name}`, hash });
     const result = { hash, eth: eth ? Number(formatEther(amount)) : out };
-    recordTrade(coin, eth ? "buy" : "sell", account, hash, proposal).catch(e => pushStatus({ tone: "bad", text: `${label} went through, but PnL missed it · ${(e as Error).message.slice(0, 100)}`, hash }));
+    recordTrade(coin, eth ? "buy" : "sell", account, hash, proposal).then(t => isEthPool(pool) || showPop(pnlPop(t, loadTrades())), e => pushStatus({ tone: "bad", text: `${label} went through, but PnL missed it · ${(e as Error).message.slice(0, 100)}`, hash }));
     onDone?.();
     return result;
   } catch (e) {
@@ -811,8 +813,12 @@ export const Trade = () => {
       .then(r => {
         const sold = Number((held * BigInt(pct)) / 100n) / 10 ** p.base.decimals;
         const usd = (Number(r.expected) / 1e8) * (hederaAcct.value?.hbarUsd ?? 0);
-        noteHedera({ hash: r.hash, kind: "sell", usd, baseAmount: sold, priceUsd: sold ? usd / sold : p.priceUsd, from: me, at: new Date().toISOString(), pool: p.address });
+        const sale: Fill = { hash: r.hash, kind: "sell", usd, baseAmount: sold, priceUsd: sold ? usd / sold : p.priceUsd, from: me, at: new Date().toISOString(), pool: p.address };
+        const before = hederaOwn.filter(t => t.pool === p.address && t.hash !== r.hash);
+        const fills = walletFills([sale, ...before], p.base.address, p.base.symbol, p.base.decimals);
+        noteHedera(sale);
         finishHedera(`Sold ${pct}% of ${p.base.symbol}.`, r.hash);
+        showPop(pnlPop(fills[0]!, fills));
       })
       .catch(hederaErr);
   };
@@ -1183,6 +1189,7 @@ export const Trade = () => {
         </Suspense>
       ) : null}
       <ThemeMenu open={themes} onClose={() => setThemes(false)} />
+      <Pops />
     </main>
   );
 };
