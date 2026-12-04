@@ -350,7 +350,7 @@ const Connected = ({ member, wallet, onPending }: { member: boolean; wallet?: st
               {called && WALLET_APPS.includes(a.app) ? (
                 <>
                 <button type="button" onClick={() => setWalletOf(a.id)} className="text-sky-400 hover:text-foreground">
-                  {!a.wallet ? (ens ? "give it a wallet and a name" : "give it a wallet") : a.walletOn ? "its wallet" : "its wallet, paused"}
+                  {!a.wallet ? (ens ? "give it a wallet and a name" : "give it a wallet") : a.walletOn ? "agent wallet" : "agent wallet, paused"}
                 </button>
                 {a.wallet && names[a.app] ? <span className="ml-4"><EnsName {...names[a.app]!} /></span> : null}
                 </>
