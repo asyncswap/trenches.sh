@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { answerHederaTrade, handleRunner, hederaPools, hederaTrade, saveHederaTrade } from "./hedera";
+import { answerHederaTrade, handleRunner, hederaReport, hederaTradesOf, hederaPools, hederaTrade, saveHederaTrade } from "./hedera";
 import { connections } from "./agents";
 import { localDb } from "./sqlite";
 
@@ -39,6 +39,8 @@ test("a Hedera trade runs only after its owner approves it, once", async () => {
 
   await runner(db, "POST", `/hedera/${id}`, { status: "done", txId: "0.0.5@1.2", received: "482", topicSeq: 7 });
   expect(await hederaTrade(db, "alice", id)).toEqual(expect.objectContaining({ answer: "approved", status: "done", txId: "0.0.5@1.2", received: "482", topicSeq: 7 }));
+  expect(hederaReport(await hederaTradesOf(db, "alice"), 60_005)).toMatchObject([{ trade: "buy SAUCE with 10 HBAR", from: "Claude", minutesAgo: 1, result: "bought 482", transaction: "https://hashscan.io/testnet/transaction/0.0.5@1.2" }]);
+  expect(await hederaTradesOf(db, "bob")).toEqual([]);
 });
 
 test("the runner API needs its token", async () => {
