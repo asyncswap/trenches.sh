@@ -8,6 +8,7 @@ import { ago, poolsOfToken, tokenPrices, usd, type Pool } from "./market";
 import { withHedera } from "./hederaTrades";
 import { Mascot } from "./Mascot";
 import { OFF, type Plan } from "./plan";
+import { AgentLogo } from "./TradeCard";
 import { Field, Key, Modal, num, pct, tone, usePoll } from "./ui";
 import { lookingAt } from "./watching";
 
@@ -70,7 +71,8 @@ export const TraderModal = ({ m, title, plan, others = [], onPick, onAgents, onC
       {others.length > 1 ? (
         <div className="mb-3 flex flex-wrap gap-x-4">
           {others.map(a => (
-            <button key={a.id} type="button" onClick={() => onPick?.(a.id)} aria-pressed={a.id === m.id} className={a.id === m.id ? "text-foreground underline underline-offset-4" : "text-muted-foreground hover:text-foreground"}>
+            <button key={a.id} type="button" onClick={() => onPick?.(a.id)} aria-pressed={a.id === m.id} className={`flex items-center gap-1.5 ${a.id === m.id ? "text-foreground underline underline-offset-4" : "text-muted-foreground hover:text-foreground"}`}>
+              <AgentLogo app={a.app} className="size-4" />
               {a.app}
             </button>
           ))}
