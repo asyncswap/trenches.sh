@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import type { HederaTrade } from "../../worker/hedera";
-import { ago } from "./market";
+import { ago, tokenImages } from "./market";
 import { meApi } from "./sync";
 import { TradeCard } from "./TradeCard";
-import { Action, Field, Modal } from "./ui";
+import { Action, Field, Modal, usePoll } from "./ui";
 
 const HASHSCAN = "https://hashscan.io/testnet";
 const ID = "hedera";
@@ -37,6 +37,8 @@ export const HederaModal = ({ id, onClose }: { id: string; onClose: () => void }
   const [trade, setTrade] = useState<HederaTrade>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const token = trade?.tokenId;
+  const image = usePoll(async () => (token ? (await tokenImages([token], "hedera-testnet"))[token] : undefined), [token], 600_000).value;
 
   const load = () =>
     meApi<HederaTrade>(`/hedera/${id}`)
@@ -70,7 +72,7 @@ export const HederaModal = ({ id, onClose }: { id: string; onClose: () => void }
         <div className="grid gap-x-6 gap-y-4 pb-2 sm:grid-cols-[18rem_1fr]">
           <TradeCard
             big
-            card={{ app: trade.app, side: trade.side, symbol: trade.symbol, address: trade.tokenId, amount: trade.side === "buy" ? `${trade.hbar} HBAR` : `${trade.pct}%`, title: "Hedera testnet", reason: trade.reason }}
+            card={{ app: trade.app, side: trade.side, symbol: trade.symbol, address: trade.tokenId, image, amount: trade.side === "buy" ? `${trade.hbar} HBAR` : `${trade.pct}%`, title: "Hedera testnet", reason: trade.reason }}
             stamp={trade.answer === "approved" ? "Approved" : undefined}
             left={`${ago(new Date(trade.at).toISOString())} ago`}
           />

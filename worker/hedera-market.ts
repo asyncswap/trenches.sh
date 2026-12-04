@@ -257,6 +257,10 @@ export const hederaGecko = async (path: string, search: string): Promise<Respons
       if (Number(params.get("page") ?? 1) > 1) return json({ data: [], included: [] });
       return json(list([...markets].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))));
     }
+    if ((match = path.match(/^\/networks\/[^/]+\/tokens\/multi\/([^/]+)$/))) {
+      const ids = match[1]!.split(",");
+      return json({ data: list(markets).included.filter(t => ids.includes(t.attributes.address)) });
+    }
     if ((match = path.match(/^\/networks\/[^/]+\/tokens\/([^/]+)\/pools$/))) return json(list(markets.filter(m => m.base.id === match![1])));
     if ((match = path.match(/^\/networks\/[^/]+\/pools\/([^/]+)\/trades$/))) {
       const m = byId(match[1]!);

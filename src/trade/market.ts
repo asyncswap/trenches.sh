@@ -190,10 +190,10 @@ export const tokenPrices = async (addresses: string[]) => {
   return prices;
 };
 
-export const tokenImages = async (addresses: string[]) => {
+export const tokenImages = async (addresses: string[], network: "base" | "hedera-testnet" = "base") => {
   const images: Record<string, string> = {};
   for (let i = 0; i < addresses.length; i += 30) {
-    const { data } = await api<{ data: Resource[] }>(`/networks/base/tokens/multi/${addresses.slice(i, i + 30).join(",")}`);
+    const { data } = await api<{ data: Resource[] }>(`/networks/${network}/tokens/multi/${addresses.slice(i, i + 30).join(",")}`);
     for (const { attributes: a } of data) if (a.image_url && a.image_url !== "missing.png") images[a.address.toLowerCase()] = a.image_url;
   }
   return images;
