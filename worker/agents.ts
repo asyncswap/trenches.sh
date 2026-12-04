@@ -181,6 +181,14 @@ export const connections = async (db: Db, user: string, now = Date.now()) => {
   return { agents: agents.results, pending: pending.results, wallets: wallets.results.map(w => w.address), decisions: skips.results.map(r => JSON.parse(r.entry)).reverse(), log: log.results.reverse(), hedera };
 };
 
+export const agentTrades = async (db: Db, user: string, chain: number): Promise<LedgerTrade[]> => {
+  const { results } = await db
+    .prepare("SELECT account, side, token, symbol, decimals, tokens, eth, gas, eth_usd, ts, hash FROM trades WHERE user_id = ?1 AND chain = ?2 AND account IN (SELECT wallet FROM agents WHERE user_id = ?1 AND wallet IS NOT NULL) ORDER BY ts DESC, block DESC, rowid DESC LIMIT 20")
+    .bind(user, chain)
+    .all<Row>();
+  return results.reverse().map(({ eth_usd, ...t }) => ({ ...t, ethUsd: eth_usd }));
+};
+
 export const proofMessage = (user: string, address: string, at: number) =>
   ["trenches.sh", "", "Prove this wallet is mine, so its trades count for my account.", "This does not move money or allow any spending.", "", `Wallet: ${address}`, `Account: ${user}`, `Time: ${new Date(at).toISOString()}`].join("\n");
 
@@ -224,7 +232,7 @@ const traders = async (db: Db, chain: number) => {
 };
 
 export type TraderTrade = { side: "buy" | "sell"; symbol: string; token: string; amount: number; usd: number; ts: number; hash: string; profitUsd: number | null; profitPct: number | null };
-export type Trader = { holds: { symbol: string; token: string; amount: number; paidUsd: number }[]; trades: TraderTrade[] };
+export type Trader = { profitUsd: number | null; holds: { symbol: string; token: string; amount: number; paidUsd: number }[]; trades: TraderTrade[] };
 const SHOWN_TRADES = 100;
 
 export const traderDetail = async (db: Db, chain: number, key: string): Promise<Trader> => {
@@ -232,6 +240,7 @@ export const traderDetail = async (db: Db, chain: number, key: string): Promise<
     if ((await traderKey(t.user, t.app)) !== key) continue;
     const fills = new Map(toFills(t.trades).filter(f => f.costKnown).map(f => [f.hash, f]));
     return {
+      profitUsd: fills.size ? [...fills.values()].reduce((s, f) => s + fillUsd(f), 0) : null,
       holds: t.lots.map(l => ({ symbol: l.symbol, token: l.token, amount: l.qty, paidUsd: l.costUsd })),
       trades: t.trades
         .slice(-SHOWN_TRADES)
@@ -253,7 +262,7 @@ export const traderDetail = async (db: Db, chain: number, key: string): Promise<
         }),
     };
   }
-  return { holds: [], trades: [] };
+  return { profitUsd: null, holds: [], trades: [] };
 };
 
 export const tradeScores = async (db: Db, chain: number) =>

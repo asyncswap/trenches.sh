@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { addAgent, agentByKey, answerProposal, checkIn, connections, MAX_AGENTS, proposalFor, removeAgent, saveProposal, scoreKey, touchAgent, tradeScores, type AgentRef, type Trader } from "./agents";
+import { addAgent, agentByKey, agentTrades, answerProposal, checkIn, connections, MAX_AGENTS, proposalFor, removeAgent, saveProposal, scoreKey, touchAgent, tradeScores, type AgentRef, type Trader } from "./agents";
 import { USDC } from "../src/trade/swaps";
 import type { Env } from "./index";
 import { describeCall, handleMcp } from "./mcp";
@@ -235,11 +235,24 @@ test("a leaderboard row opens to its trades and coins, without the user id", asy
     { side: "buy", profitUsd: null },
   ]);
   expect(mine.trades[0]!.profitUsd).toBeCloseTo(200);
+  expect(mine.profitUsd).toBeCloseTo(200);
   expect(mine.trades[0]!.profitPct).toBeCloseTo(20);
   const hand = rows.find(r => !r.agent && r.trades)!;
   expect(hand.holds).toEqual([]);
   expect(await open(hand.key)).toMatchObject({ holds: [], trades: [{ side: "sell", symbol: "ETH", amount: 1, usd: 2000 }] });
-  expect(await open("0".repeat(16))).toEqual({ holds: [], trades: [] });
+  expect(await open("0".repeat(16))).toEqual({ profitUsd: null, holds: [], trades: [] });
   expect((await handleTrader({ DB: db }, "u1")).status).toBe(400);
   expect(JSON.stringify([rows, mine])).not.toContain("u1");
+});
+
+test("only trades from the user's agent wallets are sent while the app is open", async () => {
+  const db = localDb(":memory:");
+  for (const u of ["u1", "u2"]) await db.prepare("INSERT INTO users (id, created_at, seen_at) VALUES (?1, 1, 1)").bind(u).run();
+  const { id } = await addAgent(db, "u1", "Claude Code");
+  await insert(db, "u1", trade(1, "buy", "1000000"));
+  expect(await agentTrades(db, "u1", 8453)).toEqual([]);
+  const { account } = trade(1, "buy", "1000000");
+  await db.prepare("UPDATE agents SET wallet = ?2 WHERE id = ?1").bind(id, account).run();
+  expect(await agentTrades(db, "u1", 8453)).toMatchObject([{ account, side: "buy", ethUsd: 2000 }]);
+  expect(await agentTrades(db, "u2", 8453)).toEqual([]);
 });

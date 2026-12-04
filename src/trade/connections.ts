@@ -2,7 +2,9 @@ import { useSyncExternalStore } from "react";
 import type { HederaTrade } from "../../worker/hedera";
 import type { Entry } from "./board";
 import { mergeChat } from "./chat";
-import { loadTrades } from "./ledger";
+import { loadTrades, mergeTrades, type LedgerTrade } from "./ledger";
+import { pnlPop } from "./pop";
+import { showPop } from "./Pops";
 import { proposalLink, type Proposal } from "./proposal";
 import { meApi, pushTrade } from "./sync";
 import { walletClient } from "./wallet";
@@ -10,15 +12,16 @@ import { walletClient } from "./wallet";
 export type Connected = { id: string; app: string; client: string | null; created: number; seen: number | null; last: string | null; lastAt: number | null; hello: string | null; helloAt: number | null; wallet: string | null; walletOn: number };
 export type Pending = Proposal & { id: string; symbol: string; app: string };
 export type AgentLine = { at: number; app: string; text: string; error: string | null };
-type Me = { agents: Connected[]; pending: Pending[]; wallets: string[]; decisions: Entry[]; log: AgentLine[]; hedera: HederaTrade[]; names: Record<string, { name: string; live: boolean }>; ens: string | null };
+type Me = { agents: Connected[]; pending: Pending[]; wallets: string[]; decisions: Entry[]; log: AgentLine[]; hedera: HederaTrade[]; trades: LedgerTrade[]; names: Record<string, { name: string; live: boolean }>; ens: string | null };
 type State = Me & { ready: boolean; error?: string };
 
 const EVERY = 10_000;
 const EVERY_LIVE = 3_000;
+const NEW_FOR = 5 * 60_000;
 export const ACTIVE_FOR = 10 * 60_000;
 export const isActive = (a: { seen: number | null }, now = Date.now()) => !!a.seen && now - a.seen < ACTIVE_FOR;
 
-const EMPTY: State = { agents: [], pending: [], wallets: [], decisions: [], log: [], hedera: [], names: {}, ens: null, ready: false };
+const EMPTY: State = { agents: [], pending: [], wallets: [], decisions: [], log: [], hedera: [], trades: [], names: {}, ens: null, ready: false };
 let state = EMPTY;
 let turn = 0;
 const listeners = new Set<() => void>();
@@ -42,6 +45,8 @@ export const refreshConnections = async () => {
     const me = await meApi<Me>("/agents");
     if (mine !== turn) return;
     mergeChat(me.decisions, null);
+    const sale = mergeTrades(me.trades ?? []).findLast(t => t.side === "sell" && Date.now() - t.ts < NEW_FOR);
+    if (state.ready && sale) showPop(pnlPop(sale, loadTrades()));
     set({ ...me, ready: true });
   } catch (e) {
     if (mine === turn) set({ ...state, error: (e as Error).message });

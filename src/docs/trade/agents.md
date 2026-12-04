@@ -161,4 +161,8 @@ agent suggests it, with your answer and what happened after.
 
 **Logs** on the `l` tab is each step it took.
 
-Click the agent count at the top of the screen to open your agent's profile.
+Click the agent count at the top of the screen to open your agent's profile: what it
+looks at now, its profit, the coins it holds and why it made each choice.
+
+**PnL** (`L`) counts the agent's wallet and yours together, and new trades show up by
+themselves. Press `w` there to see only yours or only the agent's.
