@@ -1,6 +1,6 @@
 # trenches.sh - Hackathon PRD
 
-Trenches is a trading co-pilot. Your AI agent helps you find a strategy that works, act on it in time, and prove it.
+Trenches is a trading bot you can use two ways: place trades yourself, or let your AI agent help you. Either way, it helps you find a strategy that works, act on it in time, and prove it.
 
 ## Problem
 
@@ -8,15 +8,16 @@ Trading moves in seconds, and most traders don't have a strategy they can trust.
 
 ## Who it is for
 
-- **Traders** who want help finding and timing trades, and want to keep the final yes.
+- **Traders** who place their own trades and want a fast, simple place to do it.
+- **Traders who want help** finding and timing trades, and want to keep the final yes.
 - **People who already use an AI chat** and want that chat to trade with them.
 
 ## The idea
 
-You bring the AI you already use. Trenches gives it three jobs:
+You can trade by hand, with the AI you already use, or both. Trenches does three jobs:
 
 1. **Find.** Choose a strategy and see how it really does.
-2. **Act.** Your agent watches the market and brings you a trade with its reason. You say yes or no.
+2. **Act.** Place the trade yourself, or let your agent watch the market and bring you a trade with its reason. You say yes or no.
 3. **Prove.** Every decision and result is recorded, and the leaderboard shows who is good.
 
 Everything we build belongs to one of these three.
@@ -35,6 +36,6 @@ Everything we build belongs to one of these three.
 
 ## Success
 
-- People trade with the AI they already use.
+- People trade here by hand and with the AI they already use.
 - They can see which strategy works for them.
 - Anyone can check a track record without trusting us.

@@ -1,7 +1,8 @@
 # trenches.sh
 
-Trenches is a trading co-pilot. Your AI agent helps you find a strategy that
-works, act on it in time, and prove it.
+Trenches is a trading bot you can use two ways: place trades yourself, or let your
+AI agent help you. Either way, it helps you find a strategy that works, act on it in
+time, and prove it.
 
 ![Trenches](./trenches-robinhood-og-full.png)
 
@@ -13,11 +14,15 @@ what works.
 
 ## How it helps
 
-You bring the AI you already use. Trenches gives it three jobs:
+- **Trade yourself.** Find a token, read the chart and buy or sell with a key press.
+- **Trade with an agent.** Connect the AI you already use. It watches the market and
+  brings you trades to approve.
+
+Both do the same three jobs:
 
 1. **Find.** Choose a strategy and see how it really does.
-2. **Act.** Your agent watches the market and brings you a trade with its reason.
-   You say yes or no. You can also trade by hand.
+2. **Act.** Place the trade yourself, or say yes or no to the one your agent brings
+   you with its reason.
 3. **Prove.** Every decision and result is recorded, and the leaderboard shows who
    is good.
 
