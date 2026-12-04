@@ -524,18 +524,17 @@ const PanelKeys = ({ panel, act }: { panel: PanelId; act: (k: string) => void })
 );
 
 const TradesBox = ({ pool, trades, me, title, right, empty }: { pool: Pool; trades: Fill[]; me?: string; title?: string; right?: ReactNode; empty?: string }) => {
-  const cols = "grid grid-cols-[3.5rem_6rem_3.5rem_8rem_7rem_6rem_8rem_1fr] gap-3";
+  const cols = "grid grid-cols-[3.5rem_6rem_3.5rem_8rem_6rem_8rem_1fr] gap-3";
   return (
     <Box title={title ?? `Trades (${trades.length}) ⭐ = you`} right={right} className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-auto">
         {empty && trades.length === 0 ? <p className="pt-4 text-center text-muted-foreground italic">{empty}</p> : (
-        <div className="min-w-[980px] tabular-nums">
+        <div className="min-w-[860px] tabular-nums">
           <div className={`${cols} sticky top-0 z-10 bg-background text-sky-400 head-fade`}>
             <span>age</span>
             <span>pool</span>
             <span>action</span>
             <span>amount</span>
-            <span>price</span>
             <span>usd</span>
             <span>trader</span>
             <span>tx</span>
@@ -548,7 +547,6 @@ const TradesBox = ({ pool, trades, me, title, right, empty }: { pool: Pool; trad
                 <span className="fade-x overflow-hidden whitespace-nowrap text-brand">{t.pool ?? ((pool as TokenPool).top?.length > 1 ? poolLabel(pool) : version(pool.dex))}</span>
                 <span className={t.kind === "buy" ? "text-good" : "text-bad"}>{t.kind.toUpperCase()}</span>
                 <span>{num(t.baseAmount)}</span>
-                <span>{priceText(t.priceUsd)}</span>
                 <span className={t.kind === "buy" ? "text-good" : "text-bad"}>{usd(t.usd)}</span>
                 <Trader hash={t.hash} from={t.from} mine={mine} />
                 <a href={explorer("tx", t.hash)} target="_blank" rel="noreferrer" className="fade-x overflow-hidden whitespace-nowrap text-muted-foreground hover:text-foreground">
