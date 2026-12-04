@@ -93,3 +93,14 @@ test("the wallet only signs swaps that go to Uniswap on Base for the amount it a
   expect(() => checkSwap({ ...buy, chainId: 1 }, "buy", 100n)).toThrow("not for Base");
   expect(() => checkSwap({ ...buy, to: "0x02E5be68D46DAc0B524905bfF209cf47EE6dB2a9" }, "sell", 100n)).toThrow("different amount");
 });
+
+test("profits only go home when the user turned it on", async () => {
+  const { db, id, call } = await setup();
+  const { key } = await newWalletKey(db, "u1", id);
+  const save = (plan: unknown) => db.prepare("INSERT INTO plans (user_id, plan, updated_at) VALUES ('u1', ?1, 1) ON CONFLICT (user_id) DO UPDATE SET plan = ?1").bind(JSON.stringify(plan)).run();
+  expect((await call(key)).body.sendProfits).toBe(false);
+  await save({ sendProfits: "yes" });
+  expect((await call(key)).body.sendProfits).toBe(false);
+  await save({ sendProfits: true });
+  expect((await call(key)).body.sendProfits).toBe(true);
+});

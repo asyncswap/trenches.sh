@@ -1,10 +1,12 @@
-import { createWalletClient, encodeFunctionData, erc20Abi, formatUnits, http, type Address, type Hex, type PrivateKeyAccount } from "viem";
+import { createWalletClient, encodeFunctionData, erc20Abi, formatUnits, http, parseUnits, type Address, type Hex, type PrivateKeyAccount } from "viem";
 import { hederaTestnet } from "viem/chains";
 import { MIRROR, buyToken, longZero, rpc, sellToken } from "../../src/trade/saucer";
 import type { HederaPool } from "../../worker/hedera";
+import type { Moved } from "./profits";
 
 const TINYBAR = 10n ** 10n;
 const GAS_HBAR = 2;
+export const MIN_PROFIT = 10n ** 17n;
 
 export const hederaWallet = (account: PrivateKeyAccount, site: string) => {
   const wallet = createWalletClient({ account, chain: hederaTestnet, transport: http() });
@@ -27,6 +29,10 @@ export const hederaWallet = (account: PrivateKeyAccount, site: string) => {
 
   const hbar = async () => Number((await rpc.getBalance({ address: account.address })) / TINYBAR) / 1e8;
   const balanceOf = (tokenId: string) => rpc.readContract({ address: longZero(tokenId), abi: erc20Abi, functionName: "balanceOf", args: [account.address] });
+  const feeOf = async (hash: Hex) => {
+    const receipt = await rpc.getTransactionReceipt({ hash });
+    return receipt.gasUsed * receipt.effectiveGasPrice;
+  };
   const send = async (tx: { to: Address; data?: Hex; value?: bigint }) => {
     const hash = await wallet.sendTransaction(tx);
     if ((await rpc.waitForTransactionReceipt({ hash })).status !== "success") throw new Error(`The transaction failed: ${hash}`);
@@ -41,8 +47,10 @@ export const hederaWallet = (account: PrivateKeyAccount, site: string) => {
       if (held < amount + GAS_HBAR) throw new Error(`This wallet holds ${held} HBAR, which does not cover the buy and ${GAS_HBAR} HBAR for fees. The user can top it up on trenches`);
       const before = (await tokens())?.tokens.find(t => t.tokenId === tokenId)?.balance ?? 0n;
       const { hash } = await buyToken(wallet, tokenId, p.fee, amount, () => {});
-      const received = formatUnits((await balanceOf(tokenId)) - before, p.decimals);
-      return { hash, symbol: p.symbol, received, got: `${received} ${p.symbol}` };
+      const units = (await balanceOf(tokenId)) - before;
+      const received = formatUnits(units, p.decimals);
+      const moved = async (): Promise<Moved> => ({ units, money: parseUnits(String(amount), 18) + (await feeOf(hash)) });
+      return { hash, symbol: p.symbol, received, got: `${received} ${p.symbol}`, moved };
     },
     sell: async (tokenId: string, percent: number) => {
       const p = await pool(tokenId);
@@ -51,7 +59,12 @@ export const hederaWallet = (account: PrivateKeyAccount, site: string) => {
       if (amount <= 0n) throw new Error(`This wallet holds no ${p.symbol}`);
       const { hash, expected } = await sellToken(wallet, tokenId, p.fee, amount, () => {});
       const received = formatUnits(expected, 8);
-      return { hash, symbol: p.symbol, received, got: `about ${received} HBAR` };
+      const moved = async (): Promise<Moved> => ({ units: amount, money: expected * TINYBAR - (await feeOf(hash)) });
+      return { hash, symbol: p.symbol, received, got: `about ${received} HBAR`, moved };
+    },
+    sendProfit: async (to: Address, value: bigint) => {
+      const whole = (value / TINYBAR) * TINYBAR;
+      return { hash: await send({ to, value: whole }), sent: `${formatUnits(whole, 18)} HBAR` };
     },
     sendBack: async (to: Address, tokenId?: string) => {
       if (tokenId) {

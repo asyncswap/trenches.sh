@@ -105,7 +105,7 @@ export const handleAgentWallet = async (request: Request, env: NamesEnv, path: s
     if (request.method === "GET" && path === "") {
       const [owner, plan, file] = await Promise.all([ownerWallet(db, agent.user), planOf(db, agent.user), traderKey(agent.user, agent.app)]);
       const ens = agent.wallet && owner ? await nameAgent(env, { ...agent, wallet: agent.wallet }, owner, now) : undefined;
-      return json({ app: agent.app, file, owner, wallet: agent.wallet, on: agent.on, maxEth: plan.max, maxHbar: HEDERA_MAX_HBAR, ens });
+      return json({ app: agent.app, file, owner, wallet: agent.wallet, on: agent.on, maxEth: plan.max, maxHbar: HEDERA_MAX_HBAR, sendProfits: plan.sendProfits === true, ens });
     }
     if (request.method !== "POST") return json({ error: "not found" }, 404);
     const p = ((await request.json().catch(() => null)) ?? {}) as Input;

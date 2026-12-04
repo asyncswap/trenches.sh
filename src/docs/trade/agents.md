@@ -73,12 +73,23 @@ start your agent again. Its address shows up in the same window.
   most per buy at once. Each trade shows in Decisions, on your cards and on the
   leaderboard.
 - **Pause trading** stops the next trade. You can turn it on again.
+- **Profits** stay in the agent's wallet, or go to yours. Pick **send to my wallet** and
+  the profit of each winning sell, after fees, is sent to you right away. The money it
+  started with stays to trade with. Profits under 0.00001 ETH or 0.1 HBAR are not sent,
+  because the fee is not worth it.
 - **Getting money back.** Ask the agent to sell its coins and send everything back.
   The wallet can only send to your own wallet.
 
 The key is made on your computer, in `~/.trenches/agents`, and trenches never has
 it. Keep that folder, because a lost key cannot be replaced. Anything that can read
 your files can read the key, so only put in what you can lose.
+
+To update the wallet program, run this and start your agent again. The wallet stays
+the same:
+
+```
+curl -fsSL -o ~/.trenches/wallet.mjs https://trenches.sh/wallet.js
+```
 
 ## Its ENS name
 

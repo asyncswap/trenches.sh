@@ -20,7 +20,7 @@ export const typed = (v: unknown, { min, max }: Range) => {
   return /^(\d+(\.\d{0,6})?|\.\d{1,6})$/.test(s) && n >= min && n <= max ? String(n) : undefined;
 };
 
-export type Plan = { on: boolean; strategy: string; candle: CandleSize; max: string; takeProfit: string; stopLoss: string };
+export type Plan = { on: boolean; strategy: string; candle: CandleSize; max: string; takeProfit: string; stopLoss: string; sendProfits?: boolean };
 export const DEFAULT_PLAN: Plan = { on: true, strategy: AI_PICKS, candle: "1m", max: "0.01", takeProfit: OFF, stopLoss: OFF };
 
 export const readPlan = (v: unknown): Plan => {
@@ -32,6 +32,7 @@ export const readPlan = (v: unknown): Plan => {
     max: typed(p.max, MAX_RANGE) ?? DEFAULT_PLAN.max,
     takeProfit: typed(p.takeProfit, PROFIT_RANGE) ?? OFF,
     stopLoss: typed(p.stopLoss, LOSS_RANGE) ?? OFF,
+    sendProfits: p.sendProfits === true,
   };
 };
 

@@ -84,7 +84,8 @@ bun run agents:hedera
 Claude Code and Codex can trade from a wallet of their own. `agents/wallet` is a
 small MCP server that runs on the user's computer. It makes the key there, trades
 on Uniswap on Base and SaucerSwap on Hedera testnet, and sends money only to the
-user's own wallet. [worker/agent-wallet.ts](worker/agent-wallet.ts) links the
+user's own wallet. The user can have the profit of each winning sell sent home by
+itself. [worker/agent-wallet.ts](worker/agent-wallet.ts) links the
 address after a signature, gives it the user's limits, and reads each trade from
 the chain before it counts.
 
