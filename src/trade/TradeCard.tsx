@@ -23,17 +23,21 @@ export const Folder = ({ app, tab, className = "", children }: { app?: string; t
   </div>
 );
 
-export type CardFace = { app: string; side: "buy" | "sell"; symbol: string; address?: string; image?: string; amount: string; candle?: string | null; title: string; reason: string; day?: string };
+export type CardFace = { app: string; side: "buy" | "sell"; symbol: string; address?: string; image?: string; amount: string; candle?: string | null; title: string; reason: string };
 
-export const TradeCard = ({ card: c, chart, big = false, stamp, left, right, className = "" }: { card: CardFace; chart?: ReactNode; big?: boolean; stamp?: string; left?: ReactNode; right?: ReactNode; className?: string }) => (
+export const TradeCard = ({ card: c, chart, big = false, stamp, corner, left, right, className = "" }: { card: CardFace; chart?: ReactNode; big?: boolean; stamp?: string; corner?: string; left?: ReactNode; right?: ReactNode; className?: string }) => (
   <Folder
     app={c.app}
     className={`relative ${className}`}
     tab={
-      <>
-        <AgentLogo app={c.app} className={big ? "size-5" : "size-4"} />
-        {big ? <span>{c.app}</span> : <span className="text-muted-foreground">{left}</span>}
-      </>
+      big ? (
+        <>
+          <AgentLogo app={c.app} />
+          {c.app}
+        </>
+      ) : (
+        <span className="text-muted-foreground">{left}</span>
+      )
     }
   >
     <div className="relative rounded-lg bg-background p-2.5">
@@ -53,14 +57,15 @@ export const TradeCard = ({ card: c, chart, big = false, stamp, left, right, cla
     <div className="flex min-w-0 flex-1 flex-col px-1.5 pt-2">
       <div className="flex gap-2 whitespace-nowrap">
         <span className={`fade-x min-w-0 flex-1 overflow-hidden ${big ? "text-lg" : ""}`}>{c.title}</span>
-        {c.candle ? <span className="text-muted-foreground">{c.candle}</span> : null}
+        {big && c.candle ? <span className="text-muted-foreground">{c.candle}</span> : null}
       </div>
-      <p className={`break-words text-muted-foreground ${big ? "" : "fade-b max-h-[4.5em] overflow-hidden text-[0.85em] leading-normal"}`}>{c.reason}</p>
+      {big ? <p className="break-words text-muted-foreground">{c.reason}</p> : null}
       <div className="mt-auto flex justify-between gap-2 pt-2 whitespace-nowrap">
-        <span className="text-muted-foreground">{big ? left : c.day}</span>
+        <span className="text-muted-foreground">{big ? left : c.candle}</span>
         {right}
       </div>
     </div>
+    {corner ? <span className="absolute top-1 right-2 text-muted-foreground">{corner}</span> : null}
     {stamp ? (
       <span className="card-stamp absolute top-0 right-1 rounded-md border-2 border-good bg-background px-2 py-0.5 leading-5 font-display text-good uppercase">{stamp}</span>
     ) : null}

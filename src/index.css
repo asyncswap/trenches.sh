@@ -670,11 +670,6 @@ html::-webkit-scrollbar {
   mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
 }
 
-.fade-b {
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5em), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5em), transparent);
-}
-
 .fade-l {
   -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 2rem), transparent);
   mask-image: linear-gradient(to left, #000 calc(100% - 2rem), transparent);
@@ -715,19 +710,20 @@ input[type="search"]::-webkit-search-decoration {
   appearance: none;
 }
 
-.card-turn {
-  transform-style: preserve-3d;
-  transition: transform 450ms cubic-bezier(0.2, 0.8, 0.2, 1);
+.card-lift {
+  filter: drop-shadow(-1px 0 0 var(--background)) drop-shadow(-3px 1px 5px rgb(0 0 0 / 0.2));
+  transition: translate 180ms ease-out;
 }
 
-.card-turn > * {
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
+.card-show {
+  animation: card-show 220ms ease-out;
 }
 
-.card-turn[data-turned="true"],
-.card-back {
-  transform: rotateY(180deg);
+@keyframes card-show {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
 }
 
 .card-stamp {
@@ -743,9 +739,10 @@ input[type="search"]::-webkit-search-decoration {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card-turn {
+  .card-lift {
     transition: none;
   }
+  .card-show,
   .card-stamp {
     animation: none;
   }
