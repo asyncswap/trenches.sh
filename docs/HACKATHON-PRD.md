@@ -1,6 +1,6 @@
 # trenches.sh - Hackathon PRD
 
-A trading co-pilot for the trenches, by AsyncSwap. Your own AI chat watches new pairs on Base, decides when to buy and sell, and sends you one clear trade to approve. Every trade goes through Uniswap, every decision is recorded on Hedera, and a leaderboard ranks traders and their agents by verified returns.
+A trading co-pilot. Your own AI chat watches new pairs, decides when to buy and sell, and sends you one clear trade to approve. Every trade goes through Uniswap API, decisions are recorded on Hedera, and a leaderboard ranks traders and their agents by verified returns.
 
 ## Problem
 
