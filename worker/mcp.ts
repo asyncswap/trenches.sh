@@ -17,6 +17,7 @@ import { HEDERA_CANDLE, hederaTokenCandles } from "./hedera-market";
 import { HEDERA_MAX_HBAR, TOKEN_ID, hederaHoldings, hederaPools, hederaReport, hederaTradesOf, saveHederaTrade } from "./hedera";
 import { lookUpName } from "./names";
 import { clientFor } from "./rpc";
+import { checkCoin } from "./safety";
 import { chainOf } from "./store";
 import { VIEW_HTML, VIEW_MIME, VIEW_URI } from "./view";
 
@@ -43,7 +44,8 @@ const pairs = new Map<string, string>();
 const pairOf = (p: Pool) => {
   const pair = `${p.base.symbol}/${p.quote.symbol}`;
   pairs.set(p.address, pair);
-  if (pairs.size > 1000) pairs.delete(pairs.keys().next().value!);
+  pairs.set(p.base.address.toLowerCase(), pair);
+  while (pairs.size > 2000) pairs.delete(pairs.keys().next().value!);
   return pair;
 };
 
@@ -148,7 +150,7 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     { name: "trenches", version: MCP_VERSION },
     {
       instructions:
-        "trenches finds and trades new token pairs on Base through the Uniswap Trading API, with a 0.5% front-end fee. Use discover or find_pools to pick a pool, and get_pool, pool_trades and pool_candles to read it. pool_candles also returns a text chart: when the chat does not draw charts, show it to the user in a code block when they ask for a chart or when you propose a trade. To trade for a person in a chat, call propose_trade and show them the link: they approve it with their own wallet on trenches, and nothing trades until they do. get_wallet shows what they hold afterwards. Use quote_trade and prepare_trade only when you control a wallet yourself: trenches never signs or sends, so that wallet sends the approval first when one is returned, then calls prepare_trade again for the swap. Thin and new pools are risky: check liquidity and the trade tape before trading. On Hedera testnet, use hedera_pools, hedera_candles and propose_hedera_trade, then hedera_trades to see if an approved trade went through." +
+        "trenches finds and trades new token pairs on Base through the Uniswap Trading API, with a 0.5% front-end fee. Use discover or find_pools to pick a pool, and get_pool, pool_trades and pool_candles to read it. pool_candles also returns a text chart: when the chat does not draw charts, show it to the user in a code block when they ask for a chart or when you propose a trade. To trade for a person in a chat, call propose_trade and show them the link: they approve it with their own wallet on trenches, and nothing trades until they do. get_wallet shows what they hold afterwards. Use quote_trade and prepare_trade only when you control a wallet yourself: trenches never signs or sends, so that wallet sends the approval first when one is returned, then calls prepare_trade again for the swap. Thin and new pools are risky: check liquidity and the trade tape before trading, and call check_coin before every buy. On Hedera testnet, use hedera_pools, hedera_candles and propose_hedera_trade, then hedera_trades to see if an approved trade went through." +
         (agent ? " Call check_in first, with a short hello: the user is waiting to see it, and it returns their settings, their wallet, the coins they hold and what they answered to your earlier trades. Call it again before each new look, and read the coins they hold before you look for new ones. When you look at a coin and decide not to trade it, call report_skip with the reason, so the user sees what you passed on." : ""),
     },
   );
@@ -261,6 +263,18 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
         _meta: { "trenches/chart": chart, ...(strategy ? { "trenches/strategy": strategy } : {}) },
       };
     },
+  );
+
+  server.registerTool(
+    "check_coin",
+    {
+      title: "Check a coin for scams",
+      description:
+        "Call it before every buy. Checks one token on Base: if a test sale works, buy and sell tax, how much the biggest holders have, if the liquidity is locked, what the owner can do, and how many wallets sold lately. The verdict is danger (do not buy), careful, not sure (something could not be checked) or no problem found, with the reasons.",
+      inputSchema: { token: address.describe("Token on Base, not the pool") },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ token }) => text(await checkCoin(token)),
   );
 
   server.registerTool(
@@ -510,7 +524,7 @@ type Call = { method?: string; params?: { name?: string; arguments?: Record<stri
 
 export const describeCall = (call: Call) => {
   const a = call.params?.arguments ?? {};
-  const pool = typeof a.pool === "string" ? a.pool.toLowerCase() : "";
+  const pool = String(a.pool ?? a.token ?? "").toLowerCase();
   const coin = oneLine(pairs.get(pool)?.split("/")[0] ?? "a pool");
   const size = `${Number(a.aggregate ?? 5)}${a.timeframe === "second" ? "s" : a.timeframe === "hour" ? "h" : a.timeframe === "day" ? "d" : "m"}`;
   const side = a.side === "sell" ? "sell" : "buy";
@@ -521,6 +535,7 @@ export const describeCall = (call: Call) => {
     get_pool: `read ${coin}`,
     pool_trades: `read ${coin} trades`,
     pool_candles: `read ${coin} on ${size} candles`,
+    check_coin: `checked ${coin === "a pool" ? "a coin" : coin} for scams`,
     get_wallet: "checked your wallet",
     propose_trade: `proposed a ${side} of ${coin}`,
     report_skip: `skipped ${coin}`,

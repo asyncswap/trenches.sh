@@ -55,7 +55,7 @@ export const chatPrompt = ({ strategy, candle, max, takeProfit = OFF, stopLoss =
     takeProfit === OFF ? "" : `When a coin I hold is up ${takeProfit}% or more from what I paid, propose selling all of it, even when the strategy says hold.`,
     stopLoss === OFF ? "" : `When a coin I hold is down ${stopLoss}% or more from what I paid, propose selling all of it, even when the strategy says hold.`,
     takeProfit === OFF && stopLoss === OFF ? "" : "If I say no to that sale, wait an hour before you ask about the same coin again.",
-    "Check liquidity and the latest trades. A buy and a sell cost about 1% in fees together, so skip moves smaller than that.",
+    "Check liquidity and the latest trades, and call check_coin before each buy. Never buy when it says danger. A buy and a sell cost about 1% in fees together, so skip moves smaller than that.",
     own
       ? `You have your own wallet, ${own}. Buy with it, and sell what is in it, with trade on trenches-wallet. Give your reason and why you chose that size. Those trades go through right away, so I do not approve them. For coins in my wallet, give me the propose_trade link instead.`
       : "When you want to buy or sell, give me the propose_trade link with your reason and why you chose that size.",
