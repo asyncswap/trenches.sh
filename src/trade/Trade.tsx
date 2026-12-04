@@ -1020,6 +1020,7 @@ export const Trade = () => {
   const sellAmount = (p: number) => (balances ? (balances.token * BigInt(p)) / 100n : 0n);
   const done = () => setRefresh(r => r + 1);
   const [proposal, clearProposal, startProposal] = useProposal();
+  if (proposal && onHedera) setNetwork("base");
   const review = (p: Pending) => {
     if (view !== "trade") show("trade");
     open(p.pool);
