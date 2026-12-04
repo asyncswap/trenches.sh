@@ -43,7 +43,7 @@ Trades go through the Uniswap Trading API.
 | API proxy: `/quote`, `/check_approval`, `/swap`; v2, v3 and v4 routes; 0.5% front-end fee via `integratorFees` | [worker/index.ts#L23-L53](worker/index.ts#L23-L53) |
 | Quote, with `hooksOptions: "V4_NO_HOOKS"` on retry | [src/trade/swap.ts#L46-L62](src/trade/swap.ts#L46-L62) |
 | Approval, Permit2 signature, swap and receipt check | [src/trade/swap.ts#L63-L124](src/trade/swap.ts#L63-L124) |
-| Buy and sell from the app; if the swap reverts, retry without v4 hook pools | [src/trade/Trade.tsx#L89-L100](src/trade/Trade.tsx#L89-L100) |
+| Buy and sell from the app; if the swap reverts, retry without v4 hook pools | [src/trade/Trade.tsx#L90-L101](src/trade/Trade.tsx#L90-L101) |
 | MCP tools `quote_trade`, `prepare_trade` and `propose_trade` for AI agents | [worker/mcp.ts](worker/mcp.ts) |
 
 Developer feedback: [FEEDBACK.md](FEEDBACK.md).

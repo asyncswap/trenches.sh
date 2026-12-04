@@ -6,6 +6,7 @@ import house from "../src/trade/house-agents.json";
 import { readReceipt } from "../src/trade/receipt";
 import { addAgent, answerProposal, connections, proposalFor, proveWallet, removeAgent, scoreKey, traderDetail, traderKey, tradeScores } from "./agents";
 import { answerHederaTrade, buyOnHedera, hederaTrade, hederaTradesOf, sellOnHedera } from "./hedera";
+import { cardsOf } from "./cards";
 import { pictureUrl, savePicture } from "./pictures";
 import { clientFor } from "./rpc";
 
@@ -134,6 +135,7 @@ export const handleMe = async (request: Request, env: StoreEnv, path: string) =>
       await removeAgent(db, user, path.slice("/agents/".length), now);
       return json({ ok: true });
     }
+    if (request.method === "GET" && path === "/cards") return json(await cardsOf(db, user, chainOf(env)));
     if (request.method === "GET" && path === "/hedera") return json(await hederaTradesOf(db, user));
     if (request.method === "GET" && path.startsWith("/hedera/")) {
       const t = await hederaTrade(db, user, path.slice("/hedera/".length));

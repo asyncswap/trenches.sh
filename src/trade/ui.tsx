@@ -97,8 +97,8 @@ export const Modal = ({ title, wide = false, onClose, children }: { title: strin
   );
 };
 
-export const Action = ({ onClick, disabled, children }: { onClick?: () => void; disabled?: boolean; children: string }) => (
-  <button type={onClick ? "button" : "submit"} onClick={onClick} disabled={disabled} className="border border-brand/70 px-3 py-1 text-brand hover:bg-brand/15 disabled:opacity-40">
+export const Action = ({ onClick, disabled, yes = false, children }: { onClick?: () => void; disabled?: boolean; yes?: boolean; children: string }) => (
+  <button type={onClick ? "button" : "submit"} onClick={onClick} disabled={disabled} className={`border px-3 py-1 disabled:opacity-40 ${yes ? "border-good bg-good text-background hover:opacity-85" : "border-brand/70 text-brand hover:bg-brand/15"}`}>
     {children}
   </button>
 );

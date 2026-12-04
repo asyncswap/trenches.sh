@@ -33,6 +33,7 @@ import { HederaModal, clearHederaId, hederaIdOf } from "./HederaApprove";
 import { HederaWallet, useHederaAccount } from "./Hedera";
 import { buyOnHedera as hederaBuy, sellOnHedera as hederaSell } from "./hederaSwap";
 import { ChainPicker } from "./ChainPicker";
+import { CardCollection } from "./Cards";
 import { MoveModal } from "./MoveModal";
 import { isActive, pendingLink, useConnections, type Pending } from "./connections";
 import { recordTrade } from "./record";
@@ -118,15 +119,15 @@ const login = () => {
   }
 };
 
-const ProfileModal = ({ onClose }: { onClose: () => void }) => {
+const ProfileModal = ({ onAgents, onClose }: { onAgents: () => void; onClose: () => void }) => {
   const { profile, account } = useWallet();
   const leave = (then: () => void) => (onClose(), then());
   return (
-    <Modal title="Profile" onClose={onClose}>
+    <Modal title="Profile" wide onClose={onClose}>
       <div className="flex items-center gap-4 pb-3">
         <Avatar profile={profile} className="size-14 text-xl" />
         <div className="min-w-0">
-          <div className="fade-x overflow-hidden whitespace-nowrap">{profile?.name ?? "No name yet"}</div>
+          <div className="fade-x overflow-hidden pr-8 whitespace-nowrap">{profile?.name ?? "No name yet"}</div>
           {profile?.handle ? (
             <a href={`https://x.com/${profile.handle}`} target="_blank" rel="noreferrer" className="text-sky-400">
               @{profile.handle}
@@ -139,6 +140,7 @@ const ProfileModal = ({ onClose }: { onClose: () => void }) => {
         {profile?.handle ? null : <Action onClick={() => leave(login)}>Add X account</Action>}
         <Action onClick={() => leave(() => void logout().catch(e => pushStatus({ tone: "bad", text: (e as Error).message })))}>Log out</Action>
       </div>
+      <CardCollection onAgents={onAgents} />
     </Modal>
   );
 };
@@ -1018,6 +1020,7 @@ export const Trade = () => {
   const sellAmount = (p: number) => (balances ? (balances.token * BigInt(p)) / 100n : 0n);
   const done = () => setRefresh(r => r + 1);
   const [proposal, clearProposal, startProposal] = useProposal();
+  if (proposal && onHedera) setNetwork("base");
   const review = (p: Pending) => {
     if (view !== "trade") show("trade");
     open(p.pool);
@@ -1174,11 +1177,12 @@ export const Trade = () => {
           onClose={() => setModal(undefined)}
         />
       ) : null}
-      {modal === "profile" ? <ProfileModal onClose={() => setModal(undefined)} /> : null}
+      {modal === "profile" ? <ProfileModal onAgents={() => (setModal(undefined), act("A"))} onClose={() => setModal(undefined)} /> : null}
       {chains ? <ChainPicker current={onHedera ? "hedera" : "base"} onClose={() => setChains(false)} onPick={c => (c !== networkRaw && (open(null), setFinder(true)), setNetwork(c), setChains(false))} /> : null}
-      {hederaId && !modal ? <HederaModal id={hederaId} onClose={() => (clearHederaId(), setHederaId(null))} /> : null}
+      {hederaId && !modal ? <HederaModal key={hederaId} id={hederaId} onClose={() => (clearHederaId(), setHederaId(null))} /> : null}
       {proposal && !modal ? (
         <ProposalModal
+          key={proposal.id ?? proposal.at}
           proposal={proposal}
           pool={pool?.address === proposal.pool ? pool : undefined}
           error={fetched.error}

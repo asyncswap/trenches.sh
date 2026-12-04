@@ -52,8 +52,13 @@ past them in between, so they are not a guarantee.
 ## Saying yes or no
 
 A trade that waits for you shows at the top right and under Connected. Press `r`
-to open it. You see the coin, the size and the reason. Approve it and your wallet
-asks you to confirm, or reject it and the agent is told.
+to open it. You see a card from your agent with the coin, the size, the chart and
+the reason. Approve it and your wallet asks you to confirm, or reject it and the
+agent is told.
+
+Each trade you approve becomes a card in your profile. Open it from your picture
+at the top right. Point at a card to lift it out of the stack, or press it to see
+it large with the reason. Only you can see your cards.
 
 ## What it can do
 
