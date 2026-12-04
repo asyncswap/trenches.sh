@@ -8,7 +8,8 @@ import { Action, tone, usePoll } from "./ui";
 
 const number = (n: number) => String(n).padStart(3, "0");
 const link = (c: Card) => (c.network === "base" ? `https://basescan.org/tx/${c.hash}` : `https://hashscan.io/testnet/transaction/${c.hash}`);
-const rowSize = () => (innerWidth < 640 ? 5 : 8);
+const ROWS = 3;
+const rowSize = () => (innerWidth < 640 ? 4 : 6);
 
 const face = (c: Card, image?: string) => ({ ...c, address: c.token, image, title: c.strategy ?? (c.network === "base" ? "AI picks" : "Hedera") });
 
@@ -37,7 +38,7 @@ const MainCard = ({ card: c, image }: { card: Card; image?: string }) => (
 const Stack = ({ cards, images, picked, onPick }: { cards: Card[]; images?: Record<string, string>; picked: string; onPick: (id: string) => void }) => (
   <div className="flex h-60 pt-3">
     {cards.map(c => (
-      <div key={c.id} className="group relative min-w-0 shrink basis-12 last:w-38 last:shrink-0 last:basis-38 focus-within:z-10 hover:z-20">
+      <div key={c.id} className="group relative min-w-0 shrink basis-15 last:w-38 last:shrink-0 last:basis-38 focus-within:z-10 hover:z-20">
         <div className={`card-lift pointer-events-none absolute inset-y-0 left-0 w-38 group-focus-within:-translate-y-2 group-hover:-translate-y-2 ${c.id === picked ? "-translate-y-2" : ""}`}>
           <TradeCard card={face(c, images?.[c.token])} left={number(c.no)} right={<Outcome card={c} />} className="h-full" />
         </div>
@@ -68,14 +69,14 @@ const Empty = ({ onAgents }: { onAgents: () => void }) => (
 
 export const CardCollection = ({ onAgents }: { onAgents: () => void }) => {
   const { value: cards, error } = usePoll(() => meApi<Card[]>("/cards"), [], 30_000);
-  const [open, setOpen] = useState<string[]>([]);
+  const [all, setAll] = useState(false);
   const [id, setId] = useState<string>();
   const main = useRef<HTMLDivElement>(null);
   const tokens = [...new Set(cards?.filter(c => c.network === "base").map(c => c.token))].sort();
   const images = usePoll(() => (tokens.length ? tokenImages(tokens) : Promise.resolve<Record<string, string>>({})), [tokens.join()], 600_000).value;
   const picked = cards?.find(c => c.id === id) ?? cards?.[0];
   const size = rowSize();
-  const rows = (list: Card[]) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size).reverse());
+  const rows = Array.from({ length: Math.ceil((cards?.length ?? 0) / size) }, (_, i) => cards!.slice(i * size, (i + 1) * size).reverse());
   const pick = (next: string) => {
     setId(next);
     main.current?.scrollIntoView({ block: "nearest" });
@@ -95,24 +96,15 @@ export const CardCollection = ({ onAgents }: { onAgents: () => void }) => {
               <MainCard card={picked} image={images?.[picked.token]} />
             </div>
           </div>
-          <div className="min-w-0 space-y-4">
-            {[...Map.groupBy(cards, c => c.app)].map(([app, list]) => (
-              <div key={app}>
-                <div className="flex items-center gap-2">
-                  <AgentLogo app={app} />
-                  {app}
-                  <span className="text-muted-foreground">{list.length}</span>
-                  {list.length > size ? (
-                    <button type="button" onClick={() => setOpen(open.includes(app) ? open.filter(a => a !== app) : [...open, app])} className="ml-auto text-brand hover:text-foreground">
-                      {open.includes(app) ? "show less" : "show all"}
-                    </button>
-                  ) : null}
-                </div>
-                {rows(open.includes(app) ? list : list.slice(0, size)).map(row => (
-                  <Stack key={row[0]!.id} cards={row} images={images} picked={picked.id} onPick={pick} />
-                ))}
-              </div>
+          <div className="min-w-0 space-y-1">
+            {rows.slice(0, all ? undefined : ROWS).map(row => (
+              <Stack key={row[0]!.id} cards={row} images={images} picked={picked.id} onPick={pick} />
             ))}
+            {rows.length > ROWS ? (
+              <button type="button" onClick={() => setAll(!all)} className="text-brand hover:text-foreground">
+                {all ? "show less" : "show all"}
+              </button>
+            ) : null}
           </div>
         </div>
       ) : (

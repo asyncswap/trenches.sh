@@ -36,7 +36,10 @@ export const TradeCard = ({ card: c, chart, big = false, stamp, corner, left, ri
           {c.app}
         </>
       ) : (
-        <span className="text-muted-foreground">{left}</span>
+        <span className="-mx-1 flex items-center gap-1.5 text-muted-foreground">
+          <AgentLogo app={c.app} className="size-4" />
+          {left}
+        </span>
       )
     }
   >

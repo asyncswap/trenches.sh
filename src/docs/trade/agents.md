@@ -56,9 +56,9 @@ to open it. You see a card from your agent with the coin, the size, the chart an
 the reason. Approve it and your wallet asks you to confirm, or reject it and the
 agent is told.
 
-Each trade you approve becomes a card in your profile, in a stack for each agent.
-Open it from your picture at the top right. Point at a card to lift it out of the
-stack, or press it to see it large with the reason. Only you can see your cards.
+Each trade you approve becomes a card in your profile. Open it from your picture
+at the top right. Point at a card to lift it out of the stack, or press it to see
+it large with the reason. Only you can see your cards.
 
 ## What it can do
 
