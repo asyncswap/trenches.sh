@@ -19,6 +19,14 @@ test("a coin passes only when everything could be checked", () => {
   expect(check({ honeypot: undefined }).verdict).toBe("no problem found");
 });
 
+test("holders come from the backup when GoPlus has none", () => {
+  const pair = `0x${"bb".repeat(20)}`;
+  const backup = { goplus: undefined, pools: [pair], owners: [holder(70, { address: pair }), holder(8)], lpOwners: [holder(100)] };
+  expect(check(backup)).toMatchObject({ verdict: "no problem found", biggestHolderPercent: 8, liquidityLockedPercent: 0 });
+  expect(check({ ...backup, pool: { createdAt: "2026-12-03T20:00:00Z", liquidity: 90_000 } }).verdict).toBe("careful");
+  expect(check({ ...backup, goplus: { sell_tax: "0", holders: [], lp_holders: [] } }).biggestHolderPercent).toBe(8);
+});
+
 test("a coin that cannot be sold is danger", () => {
   expect(check({ honeypot: { ...good.honeypot, honeypotResult: { isHoneypot: true } } }).why).toEqual(["One scanner says some wallets could not sell it, but 20 sold lately"]);
   for (const bad of [
@@ -30,6 +38,7 @@ test("a coin that cannot be sold is danger", () => {
     { goplus: { ...good.goplus, sell_tax: "1" } },
     { goplus: { ...good.goplus, cannot_sell_all: "1" } },
     { trades: trades(25, 0) },
+    { owners: [holder(1e57)] },
   ]) {
     const { verdict, why, next } = check(bad);
     expect([verdict, why.length > 0]).toEqual(["danger", true]);
