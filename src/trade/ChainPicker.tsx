@@ -5,7 +5,7 @@ import { Modal } from "./ui";
 
 export type Chain = "base" | "hedera";
 
-const CHAINS: { id: Chain; name: string; dex: string; logo?: string }[] = [
+const CHAINS: { id: Chain; name: string; dex: string; logo: string }[] = [
   { id: "base", name: "Base", dex: "Uniswap", logo: baseLogo },
   { id: "hedera", name: "Hedera testnet", dex: "SaucerSwap", logo: hederaLogo },
 ];
@@ -46,11 +46,7 @@ export const ChainPicker = ({ current, onPick, onClose }: { current: Chain; onPi
         </div>
         <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-3 border-border border-t py-6 sm:border-t-0 sm:border-l">
           <div className="flex size-24 items-center justify-center">
-            {active.logo ? (
-              <img src={active.logo} alt="" className="max-h-full max-w-full object-contain" />
-            ) : (
-              <span aria-hidden className="flex size-full items-center justify-center rounded-full bg-foreground text-5xl text-background">ℏ</span>
-            )}
+            <img src={active.logo} alt="" className="max-h-full max-w-full object-contain" />
           </div>
           <div className="h-5 w-full truncate text-center">{active.name}</div>
           <div className="text-muted-foreground">{active.dex}</div>
