@@ -17,6 +17,7 @@
     "agents:hedera": "bun --env-file=agents/.env agents/hedera-runner.ts",
     "agents:house:setup": "bun --env-file=agents/.env agents/house/setup.ts",
     "agents:house": "bun --env-file=agents/.env agents/house/run.ts",
+    "ens:setup": "bun agents/ens-setup.ts",
     "agents:fork": "bun --env-file=agents/.env dev/agents-fork.ts",
     "agents:spend-test": "bun --env-file=agents/.env agents/house/spend-test.ts",
     "agents:fork-test": "bun agents/house/fork-test.ts"

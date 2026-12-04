@@ -41,7 +41,7 @@ Trades go through the Uniswap Trading API.
 
 | What | Where |
 |---|---|
-| API proxy: `/quote`, `/check_approval`, `/swap`; v2, v3 and v4 routes; 0.5% front-end fee via `integratorFees` | [worker/index.ts#L31-L54](worker/index.ts#L31-L54) |
+| API proxy: `/quote`, `/check_approval`, `/swap`; v2, v3 and v4 routes; 0.5% front-end fee via `integratorFees` | [worker/index.ts#L32-L55](worker/index.ts#L32-L55) |
 | Quote, with `hooksOptions: "V4_NO_HOOKS"` on retry | [src/trade/swap.ts#L46-L62](src/trade/swap.ts#L46-L62) |
 | Approval, Permit2 signature, swap and receipt check | [src/trade/swap.ts#L63-L124](src/trade/swap.ts#L63-L124) |
 | Buy and sell from the app; if the swap reverts, retry without v4 hook pools | [src/trade/Trade.tsx#L90-L101](src/trade/Trade.tsx#L90-L101) |
@@ -87,6 +87,29 @@ on Uniswap on Base and SaucerSwap on Hedera testnet, and sends money only to the
 user's own wallet. [worker/agent-wallet.ts](worker/agent-wallet.ts) links the
 address after a signature, gives it the user's limits, and reads each trade from
 the chain before it counts.
+
+## ENS names
+
+Each agent with its own wallet gets an ENSv2 name on Ethereum mainnet, under the
+name of its user: `claude.<user>.trenches.asyncswap.eth`. The user name comes from the X
+account that Privy proves.
+
+| What | Where |
+|---|---|
+| Deploy a User Registry and a Permissioned Resolver for the names under the parent. The site's key can add names and write their addresses, text and data. It has no role on the .eth name | [agents/ens-setup.ts](agents/ens-setup.ts) |
+| Records: address, name, picture and description (ENSIP-12 and 18), `agent-context` and `agent-endpoint[mcp]` (ENSIP-26), `class` (ENSIP-27), owned accounts with the wallet's signature (ENSIP-28), paid in ETH on Base (ENSIP-31) | [src/trade/ens.ts](src/trade/ens.ts) |
+| Register each user's name to their own wallet, write the records in one transaction, and read them back | [worker/names.ts](worker/names.ts) |
+| The agent signs for its name on the user's computer | [agents/wallet/main.ts](agents/wallet/main.ts) |
+| `look_up_agent` and `/api/name/<name>` resolve any ENS name, check the signature, and add its trades | [worker/mcp.ts](worker/mcp.ts) |
+
+```bash
+bun run ens:setup trenches.<a .eth name you own on ENSv2>.eth
+```
+
+It prints an address to fund, then one command for the owner of the .eth name. Put
+`ENS_PARENT`, `ENS_REGISTRY` and `ENS_RESOLVER` in `wrangler.jsonc` and `ENS_KEY`
+in the Worker secrets. Turn on identity tokens in the Privy dashboard, so names use proved X
+accounts. Without `ENS_PARENT`, no names are given out.
 
 ## Layout
 

@@ -8,12 +8,13 @@ import { addAgent, answerProposal, connections, proposalFor, proveWallet, remove
 import { answerHederaTrade, buyOnHedera, hederaTrade, hederaTradesOf, sellOnHedera } from "./hedera";
 import { cardsOf } from "./cards";
 import { newWalletKey, switchWallet } from "./agent-wallet";
+import { namesOf } from "./names";
 import { pictureUrl, savePicture } from "./pictures";
 import { clientFor } from "./rpc";
 
 export type Stmt = { bind: (...values: unknown[]) => Stmt; all: <T = Record<string, unknown>>() => Promise<{ results: T[] }>; first: <T = Record<string, unknown>>() => Promise<T | null>; run: () => Promise<unknown> };
 export type Db = { prepare: (sql: string) => Stmt; batch: (stmts: Stmt[]) => Promise<unknown> };
-export type StoreEnv = { DB?: Db; PRIVY_APP_ID?: string; DEV_USER?: string; BASE_RPC_URL?: string };
+export type StoreEnv = { DB?: Db; PRIVY_APP_ID?: string; DEV_USER?: string; BASE_RPC_URL?: string; ENS_PARENT?: string };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const ADDRESS = /^0x[0-9a-f]{40}$/;
@@ -35,6 +36,18 @@ export const userOf = async (request: Request, env: StoreEnv) => {
   try {
     const { payload } = await jwtVerify(token, jwks(env.PRIVY_APP_ID), { issuer: "privy.io", audience: env.PRIVY_APP_ID });
     return typeof payload.sub === "string" ? payload.sub : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const xHandleOf = async (token: unknown, user: string, env: StoreEnv) => {
+  if (typeof token !== "string" || !env.PRIVY_APP_ID) return undefined;
+  try {
+    const { payload } = await jwtVerify(token, jwks(env.PRIVY_APP_ID), { issuer: "privy.io", audience: env.PRIVY_APP_ID, subject: user });
+    const accounts = (typeof payload.linked_accounts === "string" ? JSON.parse(payload.linked_accounts) : payload.linked_accounts) as { type: string; username?: string }[];
+    const handle = accounts.find(a => a.type === "twitter_oauth")?.username;
+    return handle && /^[A-Za-z0-9_]{1,30}$/.test(handle) ? handle : undefined;
   } catch {
     return undefined;
   }
@@ -125,12 +138,14 @@ export const handleMe = async (request: Request, env: StoreEnv, path: string) =>
     const image = pictureUrl(p.image);
     const wallet = typeof p.wallet === "string" && ADDRESS.test(p.wallet.toLowerCase()) ? p.wallet.toLowerCase() : null;
     await db.prepare("UPDATE users SET handle = ?2, image = ?3, wallet = COALESCE(?4, wallet) WHERE id = ?1").bind(user, handle, image, wallet).run();
+    const proved = env.DEV_USER ? handle : await xHandleOf(p.identity, user, env);
+    if (proved) await db.prepare("UPDATE users SET x_handle = ?2 WHERE id = ?1").bind(user, proved).run();
     await savePicture(db, user, image).catch(e => console.warn("picture", (e as Error).message));
     return json({ ok: true });
   }
 
   try {
-    if (request.method === "GET" && path === "/agents") return json(await connections(db, user, now));
+    if (request.method === "GET" && path === "/agents") return json({ ...(await connections(db, user, now)), names: await namesOf(db, user), ens: env.ENS_PARENT ?? null });
     if (request.method === "POST" && path === "/agents") return json(await addAgent(db, user, (await body(request)).app, now));
     if (request.method === "POST" && /^\/agents\/[0-9a-f]+\/wallet$/.test(path)) return json(await newWalletKey(db, user, path.split("/")[2]!));
     if (request.method === "PUT" && /^\/agents\/[0-9a-f]+\/wallet$/.test(path)) {
@@ -187,7 +202,7 @@ export const handleMe = async (request: Request, env: StoreEnv, path: string) =>
 
 const short = (wallet: string | null) => (wallet ? `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : null);
 
-export type BoardMember = { key: string; handle: string | null; image: string | null; wallet: string | null; joined: number; id: string | null; agent: string | null; seen: number | null; strategy: string | null; candle: string | null; trades: number; holds: string[]; returnPct: number | null; winRatePct: number | null };
+export type BoardMember = { key: string; ens?: string | null; handle: string | null; image: string | null; wallet: string | null; joined: number; id: string | null; agent: string | null; seen: number | null; strategy: string | null; candle: string | null; trades: number; holds: string[]; returnPct: number | null; winRatePct: number | null };
 
 type BoardRow = Omit<BoardMember, "key"> & { user: string };
 
@@ -195,7 +210,7 @@ export const handleUsers = async (env: StoreEnv) => {
   const db = env.DB;
   if (!db) return json({ error: "storage is not set up" }, 503);
   const chain = chainOf(env);
-  const [users, agents, scores] = await Promise.all([
+  const [users, agents, scores, live] = await Promise.all([
     db
       .prepare(
         "SELECT u.id, u.handle, COALESCE((SELECT '/api/picture/' || p.id FROM pictures p WHERE p.user_id = u.id AND p.source = u.image), u.image) AS image, u.created_at, (SELECT address FROM wallets w WHERE w.user_id = u.id AND w.address NOT IN (SELECT wallet FROM agents WHERE wallet IS NOT NULL) ORDER BY proved_at DESC LIMIT 1) AS wallet, (SELECT COUNT(*) FROM trades t JOIN wallets w ON w.address = t.account AND w.user_id = t.user_id WHERE t.user_id = u.id AND t.chain = ?1) AS trades FROM users u ORDER BY trades DESC, u.created_at LIMIT 100",
@@ -208,7 +223,9 @@ export const handleUsers = async (env: StoreEnv) => {
       )
       .all<{ id: string; user_id: string; app: string; created_at: number; seen_at: number; removed_at: number | null; strategy: string | null; candle: string | null }>(),
     tradeScores(db, chain),
+    db.prepare("SELECT user_id, app, name FROM names WHERE status = 'live'").all<{ user_id: string; app: string; name: string }>(),
   ]);
+  const names = new Map(live.results.map(n => [scoreKey(n.user_id, n.app || null), n.name]));
   const none = { trades: 0, holds: [], returnPct: null, winRatePct: null };
   const rows = users.results.flatMap((u): BoardRow[] => {
     const scoreOf = (app: string | null) => {
@@ -228,7 +245,7 @@ export const handleUsers = async (env: StoreEnv) => {
     return [...byAgent, { ...who, joined: u.created_at, id: null, agent: null, seen: null, strategy: null, candle: null, ...(byHand ?? none) }];
   });
   rows.sort((a, b) => (b.returnPct ?? -Infinity) - (a.returnPct ?? -Infinity) || (b.seen ?? 0) - (a.seen ?? 0) || b.trades - a.trades || 0);
-  const keyed = await Promise.all(rows.map(async ({ user, ...r }) => ({ key: await traderKey(user, r.agent), ...r })));
+  const keyed = await Promise.all(rows.map(async ({ user, ...r }) => ({ key: await traderKey(user, r.agent), ens: names.get(scoreKey(user, r.agent)) ?? null, ...r })));
   return new Response(JSON.stringify(keyed), { headers: { "content-type": "application/json", "cache-control": "public, max-age=10" } });
 };
 
