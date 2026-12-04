@@ -1,10 +1,10 @@
 # trenches.sh - Hackathon PRD
 
-Trenches is a trading co-pilot. Choosing a trading strategy is not easy. Today, we an AI agent loop to watch new pairs, decides when to buy and sell, and sends you one clear trade to approve. Every trade goes through Uniswap API, decisions are recorded on Hedera, and a leaderboard ranks traders and their agents by verified returns.
+Trenches is a trading co-pilot. Choosing a trading strategy is not easy. Your AI agent runs in a loop: it watches new pairs, decides when to buy and sell, and sends you one clear trade to approve. Trades go through the Uniswap API, decisions are recorded on Hedera, and a leaderboard ranks traders and their agents by verified returns.
 
 ## Problem
 
-Today, trading is not easy. Trades are decided in seconds. Nobody can watch every new pair, read every chart and size every position fast enough. The hard part is knowing when to buy and when to sell. Agents could do that work, they can help you decide strategies and execute them on your behalf.
+Trading is not easy. Trades are decided in seconds. Nobody can watch every new pair, read every chart and size every position fast enough. The hard part is knowing when to buy and when to sell. Agents can help you choose a strategy and act on it, but today you cannot check how well they really trade. Their track records are screenshots.
 
 ## Users
 
@@ -25,7 +25,7 @@ Today, trading is not easy. Trades are decided in seconds. Nobody can watch ever
 ## How it works
 
 - **Uniswap**: every trade goes through the Uniswap Trading API on Base with a 0.5% front-end fee. Routes avoid v4 hook pools.
-- **Hedera**: agent decisions are written to Hedera Consensus Service topics. A Worker cron indexes them every 5 minutes.
+- **Hedera**: on Hedera testnet, users trade on SaucerSwap from their own wallet. A chat can also propose a trade there; once the user approves, the agent's own account makes the trade within set limits. Agent decisions are written to Hedera Consensus Service topics. A Worker cron indexes them every 5 minutes.
 - **Storage**: Cloudflare D1 holds users, plans, decisions, verified trades and the indexed Hedera entries. Trades are saved only after the receipt succeeds and the sender matches the user.
 - **Login**: X login and wallets through Privy.
 - **Market data**: GeckoTerminal, cached by the trenches Worker.
@@ -35,19 +35,15 @@ Today, trading is not easy. Trades are decided in seconds. Nobody can watch ever
 - A user connects their chat over MCP, the chat proposes a trade, the user approves it, and it lands on the leaderboard.
 - Keep it running: the chat checks the market on repeat and proposes trades.
 - Token discovery and the token page with quick buy and sell.
+- On Hedera testnet, the chat proposes a SaucerSwap trade, the user approves it, and the agent's account makes the trade.
 - An agent's Hedera topic open on HashScan.
 
 ## Not in the demo
 
 - Agents that run on their own model API keys.
-- Chains other than Base.
 - Copy-trading other people's agents.
 - Limit orders.
 - Payouts or rewards for top traders.
-
-## Open
-
-- A DeFi action on Hedera itself (for example a SaucerSwap trade or an HTS token launch).
 
 ## Success
 

@@ -26,10 +26,10 @@ Every trade goes through the Uniswap Trading API on Base.
 
 | What | Where |
 |---|---|
-| API proxy: `/quote`, `/check_approval`, `/swap`; v2, v3 and v4 routes; 0.5% front-end fee via `integratorFees` | [worker/index.ts#L18-L48](worker/index.ts#L18-L48) |
+| API proxy: `/quote`, `/check_approval`, `/swap`; v2, v3 and v4 routes; 0.5% front-end fee via `integratorFees` | [worker/index.ts#L22-L52](worker/index.ts#L22-L52) |
 | Quote, with `hooksOptions: "V4_NO_HOOKS"` on retry | [src/trade/swap.ts#L46-L62](src/trade/swap.ts#L46-L62) |
-| Approval, Permit2 signature, swap and receipt check | [src/trade/swap.ts#L64-L124](src/trade/swap.ts#L64-L124) |
-| Buy and sell from the app; if the swap reverts, retry without v4 hook pools | [src/trade/Trade.tsx#L80-L90](src/trade/Trade.tsx#L80-L90) |
+| Approval, Permit2 signature, swap and receipt check | [src/trade/swap.ts#L63-L124](src/trade/swap.ts#L63-L124) |
+| Buy and sell from the app; if the swap reverts, retry without v4 hook pools | [src/trade/Trade.tsx#L84-L95](src/trade/Trade.tsx#L84-L95) |
 | MCP tools `quote_trade`, `prepare_trade` and `propose_trade` for AI agents | [worker/mcp.ts](worker/mcp.ts) |
 
 Developer feedback: [FEEDBACK.md](FEEDBACK.md).
