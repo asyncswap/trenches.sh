@@ -1,28 +1,37 @@
 # trenches.sh
 
-Trenches is a terminal-style trading app for new token pairs on Base. Trades go
-through the Uniswap Trading API with a 0.5% front-end fee. You can trade by hand,
-or connect an AI you already use over MCP. The AI proposes trades, and each one
-waits until you approve it with your own wallet.
+Trenches is a trading co-pilot. Your AI agent helps you find a strategy that
+works, act on it in time, and prove it.
 
 ![Trenches](./trenches-robinhood-og-full.png)
 
+## Problem
+
+Trading moves in seconds, and most traders don't have a strategy they can trust.
+There is too much to watch, too little time to decide, and no clear way to learn
+what works.
+
+## How it helps
+
+You bring the AI you already use. Trenches gives it three jobs:
+
+1. **Find.** Choose a strategy and see how it really does.
+2. **Act.** Your agent watches the market and brings you a trade with its reason.
+   You say yes or no. You can also trade by hand.
+3. **Prove.** Every decision and result is recorded, and the leaderboard shows who
+   is good.
+
+The full idea is in [docs/HACKATHON-PRD.md](docs/HACKATHON-PRD.md).
+
 ## What is in it
 
-- `/trade`: the app. It has Wallet and Pool boxes and the tabs `a` Agents,
-  `t` Trades, `c` Chart, `o` Orders and `l` Logs. `L` opens the PnL calendar,
-  `B` the leaderboard, `D` the docs and `?` the shortcuts.
-- `/mcp`: the MCP server. Its tools are `discover`, `find_pools`, `get_pool`,
-  `pool_trades`, `pool_candles`, `get_wallet`, `quote_trade`, `propose_trade`,
-  `prepare_trade`, `check_in` and `report_skip`. It never signs or sends.
-- `/`: the landing page. `/terms`, `/privacy` and `/license` are the legal pages.
-
-The login is Privy. Users, agents, plans, decisions and verified trades are stored
-in D1 (`DB`), or in `bun:sqlite` under `.data/` in development.
+- `/trade`: the app. Press `D` for the docs and `?` for the shortcuts.
+- `/mcp`: the MCP server your AI connects to. It never signs or sends.
+- `/`: the landing page.
 
 ## Uniswap integration
 
-Every trade goes through the Uniswap Trading API on Base.
+Trades go through the Uniswap Trading API.
 
 | What | Where |
 |---|---|
