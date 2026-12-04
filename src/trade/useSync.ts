@@ -21,7 +21,7 @@ export const useSync = () => {
         if (!live) return;
         setSyncing(true);
         stop = watchConnections();
-        meApi("/profile", { method: "POST", body: JSON.stringify({ handle: profile?.handle, image: profile?.image, wallet: profile?.address }) }).catch(() => {});
+        if (profile) meApi("/profile", { method: "POST", body: JSON.stringify({ handle: profile?.handle, image: profile?.image, wallet: profile?.address }) }).catch(() => {});
         const known = new Set(me.decisions.map(e => `${e.ms}${e.kind}`));
         const mine = chatEntries().filter(e => !known.has(`${e.ms}${e.kind}`));
         mergeChat(me.decisions, me.plan);
