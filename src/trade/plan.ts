@@ -44,7 +44,7 @@ export const targetReached = (plan: Pick<Plan, "takeProfit" | "stopLoss">, chang
 export const CHECK_IN_PROMPT = "Use trenches to trade on Base for me. First call check_in and say hello, so I see on trenches that we are connected. It gives you my settings, so follow them. Call it again before each new look, because I can change them.";
 export const HELLO_PROMPT = "Call check_in on trenches and say hello.";
 
-export const chatPrompt = ({ strategy, candle, max, takeProfit = OFF, stopLoss = OFF, wallet }: { strategy: string; candle: string; max: string; takeProfit?: string; stopLoss?: string; wallet?: string }) =>
+export const chatPrompt = ({ strategy, candle, max, takeProfit = OFF, stopLoss = OFF, wallet, own }: { strategy: string; candle: string; max: string; takeProfit?: string; stopLoss?: string; wallet?: string; own?: string }) =>
   [
     "Use the trenches MCP to trade on Base for me.",
     strategy === AI_PICKS ? `Read all five strategies on ${candle} candles and decide which one to trust.` : `Use the ${strategy} strategy on ${candle} candles.`,
@@ -55,7 +55,10 @@ export const chatPrompt = ({ strategy, candle, max, takeProfit = OFF, stopLoss =
     stopLoss === OFF ? "" : `When a coin I hold is down ${stopLoss}% or more from what I paid, propose selling all of it, even when the strategy says hold.`,
     takeProfit === OFF && stopLoss === OFF ? "" : "If I say no to that sale, wait an hour before you ask about the same coin again.",
     "Check liquidity and the latest trades. A buy and a sell cost about 1% in fees together, so skip moves smaller than that.",
-    "When you want to buy or sell, give me the propose_trade link with your reason and why you chose that size. If nothing looks good, tell me and do not trade.",
+    own
+      ? `You have your own wallet, ${own}. Buy with it, and sell what is in it, with trade on trenches-wallet. Give your reason and why you chose that size. Those trades go through right away, so I do not approve them. For coins in my wallet, give me the propose_trade link instead.`
+      : "When you want to buy or sell, give me the propose_trade link with your reason and why you chose that size.",
+    "If nothing looks good, tell me and do not trade.",
   ]
     .filter(Boolean)
     .join(" ");

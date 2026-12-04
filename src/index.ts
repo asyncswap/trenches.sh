@@ -8,6 +8,7 @@ import { agentsRoute } from "../dev/agents";
 import { permissionRoute } from "../dev/permission";
 import { candles, gecko, uniswap } from "../worker/index";
 import { handleRunner, hederaAccountRoute, hederaPoolsRoute } from "../worker/hedera";
+import { handleAgentWallet } from "../worker/agent-wallet";
 import { handleMcp } from "../worker/mcp";
 import { handlePicture } from "../worker/pictures";
 import { localDb } from "../worker/sqlite";
@@ -40,6 +41,8 @@ const server = serve({
       headers: { "content-type": "text/plain; charset=utf-8" },
     }),
 
+    "/wallet.js": async () => new Response((await Bun.build({ entrypoints: [`${import.meta.dir}/../agents/wallet/main.ts`], target: "node" })).outputs[0], { headers: { "content-type": "text/javascript; charset=utf-8" } }),
+
     // Extensionless legal pages, all served by one document that picks its
     // content from the path.
     // For assistants helping someone install and configure this. Markdown at a
@@ -62,6 +65,8 @@ const server = serve({
     "/api/users": () => handleUsers(store as never),
     "/api/picture/:id": req => handlePicture(store as never, req.params.id),
     "/api/trader": req => handleTrader(store as never, new URL(req.url).searchParams.get("key") ?? ""),
+    "/api/agent": req => handleAgentWallet(req, store as never, ""),
+    "/api/agent/*": req => handleAgentWallet(req, store as never, new URL(req.url).pathname.slice("/api/agent".length)),
     "/mcp": req => handleMcp(req, store as never),
     "/mcp/:key": req => handleMcp(req, store as never, req.params.key),
     "/api/candles": req => candles(req, process.env as never),

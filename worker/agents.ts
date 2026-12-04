@@ -6,6 +6,7 @@ import { tokenPrices } from "../src/trade/market";
 import { chatPrompt, OFF, readPlan, targetReached, type Plan } from "../src/trade/plan";
 import { OLD_AFTER, type Proposal } from "../src/trade/proposal";
 import { USDC } from "../src/trade/swaps";
+import { ownerWallet } from "./agent-wallet";
 import { clientFor } from "./rpc";
 import type { Db, StoreEnv } from "./store";
 
@@ -19,8 +20,8 @@ const PROOF_AGE = 10 * 60_000;
 const KEY = /^k_[0-9a-f]{48}$/;
 
 const hex = (bytes: Uint8Array) => [...bytes].map(b => b.toString(16).padStart(2, "0")).join("");
-const random = (n: number) => hex(crypto.getRandomValues(new Uint8Array(n)));
-const digest = async (key: string) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))));
+export const random = (n: number) => hex(crypto.getRandomValues(new Uint8Array(n)));
+export const digest = async (key: string) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))));
 
 export const addAgent = async (db: Db, user: string, app: unknown, now = Date.now()) => {
   if (!APPS.includes(app as string)) throw new Error(`app must be one of ${APPS.join(", ")}`);
@@ -52,11 +53,11 @@ export const touchAgent = async (db: Db, agent: AgentRef, { last, client, error 
   ]);
 };
 
-export const saveProposal = async (db: Db, agent: AgentRef, p: Proposal, token: string, symbol: string) => {
+export const saveProposal = async (db: Db, agent: AgentRef, p: Proposal, token: string, symbol: string, answer: "approved" | null = null) => {
   const id = random(8);
   await db
-    .prepare("INSERT INTO proposals (id, agent_id, user_id, pool, token, symbol, side, amount, reason, strategy, candle, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)")
-    .bind(id, agent.id, agent.user, p.pool, token.toLowerCase(), symbol, p.side, p.amount, p.reason, p.strategy ?? null, p.candle ?? null, p.at)
+    .prepare("INSERT INTO proposals (id, agent_id, user_id, pool, token, symbol, side, amount, reason, strategy, candle, at, answer) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)")
+    .bind(id, agent.id, agent.user, p.pool, token.toLowerCase(), symbol, p.side, p.amount, p.reason, p.strategy ?? null, p.candle ?? null, p.at, answer)
     .run();
   return id;
 };
@@ -99,6 +100,7 @@ const heldBy = async (db: Db, user: string, chain: number, pricesOf: typeof toke
     return {
       symbol: l.symbol,
       token: l.token,
+      account: l.account,
       pool: poolOf.get(l.token) ?? "use find_pools with the token",
       amount: Number(l.qty.toPrecision(6)),
       averagePriceUsd: Number(paid.toPrecision(6)),
@@ -110,23 +112,20 @@ const heldBy = async (db: Db, user: string, chain: number, pricesOf: typeof toke
 
 type Held = Awaited<ReturnType<typeof heldBy>>[number];
 
-const dueSales = (plan: Plan, holding: Held[], proposals: { side: string; token: string; at: number; answer: string | null; hash: string | null }[], now: number) =>
+const dueSales = (plan: Plan, holding: Held[], own: string | null, proposals: { side: string; token: string; at: number; answer: string | null; hash: string | null }[], now: number) =>
   holding.flatMap(h => {
     const target = h.changePct === undefined ? undefined : targetReached(plan, h.changePct);
     const asked = proposals.some(p => p.side === "sell" && p.token === h.token && !p.hash && now - p.at < (p.answer === "rejected" ? ASK_AGAIN : OLD_AFTER));
-    return target && !asked ? [`${h.symbol} is ${h.changePct! >= 0 ? "up" : "down"} ${Math.abs(h.changePct!)}% and reached their ${target}. Propose selling 100% of it now, even when your strategy says hold.`] : [];
+    return target && !asked ? [`${h.symbol} is ${h.changePct! >= 0 ? "up" : "down"} ${Math.abs(h.changePct!)}% and reached their ${target}. ${h.account === own ? "Sell 100% of it now with trade" : "Propose selling 100% of it now"}, even when your strategy says hold.`] : [];
   });
 
 export const checkIn = async (db: Db, agent: AgentRef, message: string, chain: number, now = Date.now(), pricesOf = tokenPrices) => {
-  const first = await db.prepare("SELECT hello_at FROM agents WHERE id = ?1").bind(agent.id).first<{ hello_at: number | null }>();
+  const first = await db.prepare("SELECT hello_at, wallet, wallet_on FROM agents WHERE id = ?1").bind(agent.id).first<{ hello_at: number | null; wallet: string | null; wallet_on: number }>();
   await db.prepare("UPDATE agents SET hello = ?2, hello_at = ?3 WHERE id = ?1").bind(agent.id, message, now).run();
   if (!first?.hello_at) await saveEntry(db, agent, { action: "hello", reason: message }, now);
   const [plan, wallet, holding, proposals, onHedera] = await Promise.all([
     planOf(db, agent.user),
-    db
-      .prepare("SELECT COALESCE((SELECT address FROM wallets WHERE user_id = ?1 ORDER BY proved_at DESC LIMIT 1), (SELECT wallet FROM users WHERE id = ?1)) AS address")
-      .bind(agent.user)
-      .first<{ address: string | null }>(),
+    ownerWallet(db, agent.user),
     heldBy(db, agent.user, chain, pricesOf),
     db
       .prepare("SELECT p.side, p.amount, p.symbol, p.token, p.pool, p.at, p.answer, t.hash FROM proposals p LEFT JOIN trades t ON t.proposal_id = p.id AND t.chain = ?2 WHERE p.agent_id = ?1 ORDER BY p.at DESC LIMIT 10")
@@ -134,15 +133,17 @@ export const checkIn = async (db: Db, agent: AgentRef, message: string, chain: n
       .all<{ side: string; amount: string; symbol: string; token: string; pool: string; at: number; answer: string | null; hash: string | null }>(),
     hederaTradesOf(db, agent.user),
   ]);
-  const due = dueSales(plan, holding, proposals.results, now);
+  const own = first?.wallet && first.wallet_on ? first.wallet : null;
+  const due = dueSales(plan, holding, own, proposals.results, now);
   const percent = (v: string) => (v === OFF ? OFF : `${v}%`);
   return {
     connected: true,
     settings: { strategy: plan.strategy, candle: plan.candle, maxEthPerBuy: plan.max, takeProfit: percent(plan.takeProfit), stopLoss: percent(plan.stopLoss) },
-    wallet: wallet?.address ?? null,
-    instructions: chatPrompt({ ...plan, wallet: wallet?.address ?? undefined }),
-    holding,
-    ...(holding.length ? { next: `${due.map(d => `${d} `).join("")}They hold ${holding.map(h => h.symbol).join(", ")}. Read each one first, and check the exact balance with get_wallet. If your strategy is out, propose selling it.` } : {}),
+    wallet,
+    ...(first?.wallet ? { yourOwnWallet: first.wallet_on ? { address: first.wallet, use: "Trade from it with the trenches-wallet tools. Those trades need no approval." } : { address: first.wallet, use: "The user paused it. Do not trade from it." } } : {}),
+    instructions: chatPrompt({ ...plan, wallet: wallet ?? undefined, own: own ?? undefined }),
+    holding: holding.map(({ account, ...h }) => ({ ...h, in: account === first?.wallet ? "your own wallet" : "the user's wallet" })),
+    ...(holding.length ? { next: `${due.map(d => `${d} `).join("")}They hold ${holding.map(h => h.symbol).join(", ")}. Read each one first, and check the exact balance with get_wallet. If your strategy is out, ${own ? "sell it, or propose selling it when it is in the user's wallet" : "propose selling it"}.` } : {}),
     yourTrades: proposals.results.map(p => ({
       trade: p.side === "buy" ? `buy ${p.symbol} with ${p.amount} ETH` : `sell ${p.amount}% of their ${p.symbol}`,
       token: p.token,
@@ -157,7 +158,7 @@ export const checkIn = async (db: Db, agent: AgentRef, message: string, chain: n
 
 export const saveSkip = (db: Db, agent: AgentRef, skip: { symbol: string; reason: string; strategy?: string; candle?: string }, now = Date.now()) => saveEntry(db, agent, { action: "skip", ...skip }, now);
 
-const saveEntry = async (db: Db, agent: AgentRef, what: { action: string; reason: string; symbol?: string; strategy?: string; candle?: string }, now: number) => {
+export const saveEntry = async (db: Db, agent: AgentRef, what: { action: string; reason: string; symbol?: string; strategy?: string; candle?: string; detail?: string; link?: { href: string; text: string } }, now: number) => {
   const entry = { kind: "decision", seq: 0, ms: now, agent: agent.app, ...what };
   await db.batch([
     db.prepare("INSERT OR IGNORE INTO decisions (user_id, ms, kind, entry) VALUES (?1, ?2, 'decision', ?3)").bind(agent.user, now, JSON.stringify(entry)),
@@ -167,7 +168,7 @@ const saveEntry = async (db: Db, agent: AgentRef, what: { action: string; reason
 
 export const connections = async (db: Db, user: string, now = Date.now()) => {
   const [agents, pending, wallets, skips, log, hedera] = await Promise.all([
-    db.prepare("SELECT id, app, client, created_at AS created, seen_at AS seen, last, last_at AS lastAt, hello, hello_at AS helloAt FROM agents WHERE user_id = ?1 AND removed_at IS NULL ORDER BY created_at").bind(user).all(),
+    db.prepare("SELECT id, app, client, created_at AS created, seen_at AS seen, last, last_at AS lastAt, hello, hello_at AS helloAt, wallet, wallet_on AS walletOn FROM agents WHERE user_id = ?1 AND removed_at IS NULL ORDER BY created_at").bind(user).all(),
     db
       .prepare("SELECT p.id, p.pool, p.symbol, p.side, p.amount, p.reason, p.strategy, p.candle, p.at, a.app FROM proposals p JOIN agents a ON a.id = p.agent_id WHERE p.user_id = ?1 AND p.answer IS NULL AND p.at > ?2 AND a.removed_at IS NULL ORDER BY p.at DESC LIMIT 10")
       .bind(user, now - OLD_AFTER)

@@ -10,7 +10,7 @@
 const abs = async (file: string) => (await Bun.file(file).text()).replaceAll('="./', '="/');
 
 /** Every path that serves a document rather than an asset. */
-const DOCS = ["/", "/desk/", "/trade/", "/config/", "/support/", "/terms/", "/privacy/", "/license/", "/install", "/llms.txt"];
+const DOCS = ["/", "/desk/", "/trade/", "/config/", "/support/", "/terms/", "/privacy/", "/license/", "/install", "/wallet.js", "/llms.txt"];
 
 const legal = await abs("dist/legal.html");
 await Bun.write("dist/desk/index.html", await abs("dist/desk.html"));
@@ -78,6 +78,9 @@ console.log("  dist/llms.txt");
 // worst case is a message, not a screenful of syntax errors.
 await Bun.write("dist/install", Bun.file("install.sh"));
 console.log("  dist/install");
+
+await Bun.build({ entrypoints: ["agents/wallet/main.ts"], outdir: "dist", naming: "wallet.js", target: "node", minify: true });
+console.log("  dist/wallet.js");
 
 // The card image is referenced by absolute URL from the meta tags, so it has to
 // land at the root of the output with its name intact — not hashed like a

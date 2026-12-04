@@ -10,6 +10,7 @@ const DAY = 24 * HOUR;
 
 const START = "Use the trenches MCP on Base. Call check_in first and say in one line what you are about to do.";
 const LIMITS = "These steps replace the strategy in my settings. Keep my most per buy, take profit and stop loss. If a trade of mine still waits for my answer, do not propose another one.";
+const OWN = "If check_in says you have your own wallet, trade from it with trade on trenches-wallet instead of propose_trade, and do not wait for me. Coins in my wallet still need propose_trade.";
 const SELL_FIRST = "Look at the coins I hold first. If one reached my take profit or stop loss, propose selling all of it and stop there.";
 const ONE = "Propose at most one trade with propose_trade, show me the link, and say why and why that size. If nothing fits, call report_skip for the closest coin with what was missing, and wait for the next look.";
 
@@ -19,6 +20,7 @@ const trader = (strategy: string, candle: CandleSize, steps: string[]) => {
   return [
     START,
     LIMITS,
+    OWN,
     SELL_FIRST,
     `For each coin I hold that you bought in this loop, call pool_candles with ${size}. If ${strategy} is out, propose selling all of it and stop there.`,
     ...steps.map(s => s.replace("CANDLES", `pool_candles with ${size} and strategy ${strategy}`)),
@@ -74,6 +76,7 @@ export const LOOPS: Loop[] = [
     prompt: [
       START,
       LIMITS,
+      OWN,
       SELL_FIRST,
       "For each coin I hold, call pool_candles with timeframe minute, aggregate 15. If four or more of the five strategies are out, propose selling all of it and stop there.",
       "Then call discover with list top. Keep coins with more than $250,000 of liquidity and read the best 8 the same way.",
@@ -92,6 +95,7 @@ export const LOOPS: Loop[] = [
     prompt: [
       START,
       LIMITS,
+      OWN,
       SELL_FIRST,
       "For each coin I hold, call get_pool. If it had more sellers than buyers in the last hour and its price fell in that hour, propose selling all of it and stop there.",
       "Then call discover with list trending. Keep coins older than 24 hours with more than $100,000 of liquidity.",
@@ -111,6 +115,7 @@ export const LOOPS: Loop[] = [
     prompt: [
       START,
       "Never propose a buy in this loop, whatever my settings say. If a trade of mine still waits for my answer, do not propose another one.",
+      OWN,
       "For each coin I hold, call get_pool, pool_trades and pool_candles with timeframe minute, aggregate 5.",
       "Propose selling all of a coin when one of these is true: it reached my take profit or stop loss, its liquidity is under $50,000, or four or more of the five strategies are out and it fell in the last hour.",
       "If more than one coin needs selling, start with the one with the least liquidity. Show me the propose_trade link and the reason.",
@@ -156,7 +161,7 @@ export const LOOPS: Loop[] = [
     prompt: [
       "Use the trenches MCP on Hedera testnet. Call check_in first and say in one line what you are about to do.",
       "Use only the Hedera tools. The coins are test coins, so do not propose anything on Base.",
-      "Call hedera_trades. If a trade still waits for my answer, do not propose another one.",
+      "Call hedera_trades. If a trade still waits for my answer, do not propose another one. If check_in says you have your own wallet, trade with trade_hedera on trenches-wallet instead, and do not wait for me.",
       "Call hedera_pools, then hedera_candles for the 5 deepest tokens. Skip USDC and any token with no signals.",
       "Sell first: if a token I bought here is out on the strategy we used to buy it, propose selling it with propose_hedera_trade.",
       "Otherwise buy a token with 5 HBAR when a strategy went in at most 3 candles ago. Name the strategy in your reason.",

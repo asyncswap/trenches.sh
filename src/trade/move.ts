@@ -1,5 +1,5 @@
 import { encodeFunctionData, erc20Abi, formatUnits, getAddress, isAddress, parseUnits, type Address, type Hex } from "viem";
-import { MIRROR, longZero, rpc as hederaRpc } from "./hederaSwap";
+import { MIRROR, longZero, rpc as hederaRpc } from "./saucer";
 import { FORK, hederaWalletClient, publicClient, walletClient } from "./wallet";
 import { clientFor } from "../../worker/rpc";
 

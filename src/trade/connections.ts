@@ -7,7 +7,7 @@ import { proposalLink, type Proposal } from "./proposal";
 import { meApi, pushTrade } from "./sync";
 import { walletClient } from "./wallet";
 
-export type Connected = { id: string; app: string; client: string | null; created: number; seen: number | null; last: string | null; lastAt: number | null; hello: string | null; helloAt: number | null };
+export type Connected = { id: string; app: string; client: string | null; created: number; seen: number | null; last: string | null; lastAt: number | null; hello: string | null; helloAt: number | null; wallet: string | null; walletOn: number };
 export type Pending = Proposal & { id: string; symbol: string; app: string };
 export type AgentLine = { at: number; app: string; text: string; error: string | null };
 type Me = { agents: Connected[]; pending: Pending[]; wallets: string[]; decisions: Entry[]; log: AgentLine[]; hedera: HederaTrade[] };
@@ -72,6 +72,13 @@ export const addConnection = async (app: string) => {
 
 export const removeConnection = async (id: string) => {
   await meApi(`/agents/${id}`, { method: "DELETE" });
+  await refreshConnections();
+};
+
+export const linkWallet = (id: string) => meApi<{ key: string }>(`/agents/${id}/wallet`, { method: "POST" });
+
+export const pauseWallet = async (id: string, on: boolean) => {
+  await meApi(`/agents/${id}/wallet`, { method: "PUT", body: JSON.stringify({ on }) });
   await refreshConnections();
 };
 

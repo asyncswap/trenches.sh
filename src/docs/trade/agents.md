@@ -1,7 +1,7 @@
 # AGENTS
 
 Connect an AI you already use. It reads the market, picks a trade and asks you.
-It never holds your keys and cannot move your money.
+It cannot move money from your wallet. You can also give it a wallet of its own.
 
 ## 1. Connect it
 
@@ -61,6 +61,27 @@ Each trade you approve becomes a card in your profile. Open it from your picture
 at the top right. Point at a card to lift it out of the stack, or press it to see
 it large with the reason. Only you can see your cards.
 
+## Its own wallet
+
+Claude Code and Codex can have a wallet and trade by themselves. Click **give it a
+wallet** next to the agent under Connected, run the command in your terminal and
+start your agent again. Its address shows up in the same window.
+
+- **Top up** sends it ETH on Base, or HBAR on Hedera testnet, from your wallet. Try
+  Hedera first: it is test money.
+- **It trades right away.** It uses your settings and never spends more than your
+  most per buy at once. Each trade shows in Decisions, on your cards and on the
+  leaderboard.
+- **Pause trading** stops the next trade. You can turn it on again.
+- **Getting money back.** Ask the agent to sell its coins and send everything back.
+  The wallet can only send to your own wallet.
+
+The key is made on your computer, in `~/.trenches/agents`, and trenches never has
+it. Keep that folder, because a lost key cannot be replaced. Anything that can read
+your files can read the key, so only put in what you can lose.
+
+Claude and ChatGPT on the web cannot have a wallet. They ask you for each trade.
+
 ## What it can do
 
 ```
@@ -80,6 +101,15 @@ hedera_pools    list SaucerSwap pools on Hedera testnet
 hedera_candles  read the chart and the strategies on Hedera
 propose_hedera_trade  ask you to approve a buy on Hedera
 hedera_trades   see if a Hedera trade went through
+```
+
+With its own wallet it also has:
+
+```
+wallet          read its address, balances and limits
+trade           buy or sell on Base
+trade_hedera    buy or sell on Hedera testnet
+send_back       send a coin back to your wallet
 ```
 
 ## Trading on Hedera
