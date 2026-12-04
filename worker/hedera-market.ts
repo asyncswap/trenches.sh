@@ -1,3 +1,5 @@
+import { buildCandles } from "../src/trade/candles";
+import type { Candle } from "../src/trade/market";
 import { SAUCERSWAP_API, WHBAR } from "./hedera";
 
 export const HEDERA_NET = "hedera-testnet";
@@ -15,7 +17,7 @@ export const priceInHbar = (sqrtRatioX96: string, baseIsA: boolean, baseDecimals
   return (baseIsA ? r : 1 / r) * 10 ** (baseDecimals - 8);
 };
 
-export type Swap = { hash: string; at: number; buy: boolean; base: number; hbar: number; who: string };
+export type Swap = { hash: string; at: number; buy: boolean; base: number; hbar: number; price: number; who: string };
 
 type Market = {
   id: string;
@@ -62,22 +64,38 @@ export const decodeSwap = (log: { data: string; topics: string[]; timestamp: str
     buy: baseRaw < 0n,
     base: Math.abs(Number(baseRaw)) / 10 ** baseDecimals,
     hbar: Math.abs(Number(hbarRaw)) / 1e8,
+    price: priceInHbar(BigInt(`0x${data.slice(128, 192)}`).toString(), baseIsA, baseDecimals),
     who: `0x${(log.topics[2] ?? "").slice(-40)}`,
   };
 };
 
+const swapsBetween = async (contract: string, baseIsA: boolean, decimals: number, from: number, to: number) => {
+  let url: string | null = `${MIRROR}/contracts/${contract}/results/logs?order=desc&limit=100&topic0=${SWAP}&timestamp=gte:${from}&timestamp=lt:${to}`;
+  const out: Swap[] = [];
+  for (let page = 0; url && page < 5; page++) {
+    const body: { logs: { data: string; topics: string[]; timestamp: string; transaction_hash: string }[]; links?: { next?: string | null } } = await getJson(url);
+    out.push(...body.logs.map(l => decodeSwap(l, baseIsA, decimals)));
+    url = body.links?.next ? `${new URL(MIRROR).origin}${body.links.next}` : null;
+  }
+  return out;
+};
+
 const swapsOf = (contract: string, baseIsA: boolean, decimals: number, ttlMs = 20_000) =>
-  cached(`swaps:${contract}:${ttlMs}`, ttlMs, async () => {
-    const since = (Date.now() / 1000 - FRAMES.h24).toFixed(0);
-    let url: string | null = `${MIRROR}/contracts/${contract}/results/logs?order=desc&limit=100&topic0=${SWAP}&timestamp=gte:${since}&timestamp=lte:${(Date.now() / 1000 + 60).toFixed(0)}`;
-    const out: Swap[] = [];
-    for (let page = 0; url && page < 5; page++) {
-      const body: { logs: { data: string; topics: string[]; timestamp: string; transaction_hash: string }[]; links?: { next?: string | null } } = await getJson(url);
-      out.push(...body.logs.map(l => decodeSwap(l, baseIsA, decimals)));
-      url = body.links?.next ? `${new URL(MIRROR).origin}${body.links.next}` : null;
-    }
-    return out;
+  cached(`swaps:${contract}:${ttlMs}`, ttlMs, () => {
+    const now = Math.floor(Date.now() / 1000);
+    return swapsBetween(contract, baseIsA, decimals, now - FRAMES.h24, now + 60);
   });
+
+const WEEK = 7 * 86_400;
+const WEEKS = 3;
+
+const historyOf = async (m: Market) => {
+  const today = Math.floor(Date.now() / 1000 / FRAMES.h1) * FRAMES.h1 - FRAMES.h24 + FRAMES.h1;
+  const older = await Promise.all(
+    Array.from({ length: WEEKS }, (_, i) => today - i * WEEK).map(to => cached(`week:${m.id}:${to}`, FRAMES.h1 * 1000, () => swapsBetween(m.id, m.baseIsA, m.base.decimals, to - WEEK, to))),
+  );
+  return [...m.swaps.filter(s => s.at >= today * 1000), ...older.flat()].sort((a, b) => a.at - b.at);
+};
 
 const contractCreated = (contract: string) =>
   cached(`created:${contract}`, 86_400_000, async () => {
@@ -182,11 +200,11 @@ const SORTS: Record<string, (m: Market) => number> = {
   h24_volume_usd_desc: m => m.swaps.reduce((n, s) => n + s.hbar, 0),
 };
 
-const candles = (m: Market, seconds: number, limit: number) => {
+const candles = (m: Market, swaps: Swap[], seconds: number, limit: number) => {
   const buckets = new Map<number, number[]>();
-  for (const s of [...m.swaps].reverse()) {
+  for (const s of swaps) {
     const t = Math.floor(s.at / 1000 / seconds) * seconds;
-    const price = (s.hbar / s.base) * m.hbar.priceUsd;
+    const price = s.price * m.hbar.priceUsd;
     if (!Number.isFinite(price) || price <= 0) continue;
     const c = buckets.get(t);
     const usd = s.hbar * m.hbar.priceUsd;
@@ -194,6 +212,22 @@ const candles = (m: Market, seconds: number, limit: number) => {
     else (c[2] = Math.max(c[2]!, price), c[3] = Math.min(c[3]!, price), c[4] = price, c[5]! += usd);
   }
   return [...buckets.values()].sort((a, b) => b[0]! - a[0]!).slice(0, limit);
+};
+
+export const filledCandles = (swaps: Swap[], hbarUsd: number, seconds: number, limit: number, now = Date.now() / 1000): Candle[] =>
+  buildCandles(
+    swaps.filter(s => s.price > 0).map(s => ({ ts: s.at / 1000, price: s.price * hbarUsd, usd: s.hbar * hbarUsd })),
+    seconds,
+    now + seconds,
+    limit,
+  );
+
+export const HEDERA_CANDLE = { size: "1h", seconds: 3600, count: 400 } as const;
+
+export const hederaTokenCandles = async (tokenId: string) => {
+  const m = (await hederaMarkets()).filter(x => x.base.id === tokenId).sort((a, b) => b.hbarDepth - a.hbarDepth)[0];
+  if (!m) throw new Error("No SaucerSwap pool with HBAR for that token. Pick one from hedera_pools");
+  return { pool: m.id, symbol: m.base.symbol.trim(), candles: filledCandles(await historyOf(m), m.hbar.priceUsd, HEDERA_CANDLE.seconds, HEDERA_CANDLE.count) };
 };
 
 const SECONDS = { minute: 60, hour: 3600, day: 86_400 } as const;
@@ -254,7 +288,13 @@ export const hederaGecko = async (path: string, search: string): Promise<Respons
       const m = byId(match[1]!);
       if (!m) return Response.json({ error: "pool not found" }, { status: 404 });
       const seconds = SECONDS[match[2] as keyof typeof SECONDS] * Number(params.get("aggregate") ?? 1);
-      return json({ data: { attributes: { ohlcv_list: candles(m, seconds, Number(params.get("limit") ?? 100)) } } });
+      const limit = Math.min(1000, Number(params.get("limit") ?? 100));
+      const swaps = await historyOf(m);
+      const ohlcv_list =
+        params.get("include_empty_intervals") === "true"
+          ? filledCandles(swaps, m.hbar.priceUsd, seconds, limit).map(c => [c.t, c.o, c.h, c.l, c.c, c.v])
+          : candles(m, swaps, seconds, limit);
+      return json({ data: { attributes: { ohlcv_list } } });
     }
     if ((match = path.match(/^\/networks\/[^/]+\/pools\/([^/]+)$/))) {
       const m = byId(match[1]!);

@@ -23,6 +23,11 @@ prices.
 
 The small triangles are the test's trades. The squares with `B` and `S` are yours.
 
+## On Hedera
+
+The same four rules run on 1 hour candles over the last two weeks, because
+Hedera testnet trades less often. An hour without a trade keeps the last price.
+
 ## What the test leaves out
 
 It takes 0.5% for each buy and each sell. It does not count price impact or gas.

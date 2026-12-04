@@ -12,6 +12,7 @@ import { proposalLink, REASON_LIMIT, validAmount } from "../src/trade/proposal";
 import { agentByKey, checkIn, planOf, saveProposal, saveSkip, touchAgent, type AgentRef } from "./agents";
 import { chartData, oneLine, textChart } from "./chart";
 import { callUniswap, gecko, secondCandles, type Env } from "./index";
+import { HEDERA_CANDLE, hederaTokenCandles } from "./hedera-market";
 import { HEDERA_MAX_HBAR, TOKEN_ID, hederaPools, saveHederaTrade } from "./hedera";
 import { clientFor } from "./rpc";
 import { chainOf } from "./store";
@@ -145,7 +146,7 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     { name: "trenches", version: MCP_VERSION },
     {
       instructions:
-        "trenches finds and trades new token pairs on Base through the Uniswap Trading API, with a 0.5% front-end fee. Use discover or find_pools to pick a pool, and get_pool, pool_trades and pool_candles to read it. pool_candles also returns a text chart: when the chat does not draw charts, show it to the user in a code block when they ask for a chart or when you propose a trade. To trade for a person in a chat, call propose_trade and show them the link: they approve it with their own wallet on trenches, and nothing trades until they do. get_wallet shows what they hold afterwards. Use quote_trade and prepare_trade only when you control a wallet yourself: trenches never signs or sends, so that wallet sends the approval first when one is returned, then calls prepare_trade again for the swap. Thin and new pools are risky: check liquidity and the trade tape before trading." +
+        "trenches finds and trades new token pairs on Base through the Uniswap Trading API, with a 0.5% front-end fee. Use discover or find_pools to pick a pool, and get_pool, pool_trades and pool_candles to read it. pool_candles also returns a text chart: when the chat does not draw charts, show it to the user in a code block when they ask for a chart or when you propose a trade. To trade for a person in a chat, call propose_trade and show them the link: they approve it with their own wallet on trenches, and nothing trades until they do. get_wallet shows what they hold afterwards. Use quote_trade and prepare_trade only when you control a wallet yourself: trenches never signs or sends, so that wallet sends the approval first when one is returned, then calls prepare_trade again for the swap. Thin and new pools are risky: check liquidity and the trade tape before trading. On Hedera testnet, use hedera_pools, hedera_candles and propose_hedera_trade." +
         (agent ? " Call check_in first, with a short hello: the user is waiting to see it, and it returns their settings, their wallet, the coins they hold and what they answered to your earlier trades. Call it again before each new look, and read the coins they hold before you look for new ones. When you look at a coin and decide not to trade it, call report_skip with the reason, so the user sees what you passed on." : ""),
     },
   );
@@ -366,13 +367,32 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     async ({ minHbarDepth }) => text({ network: "hedera testnet", dex: "SaucerSwap v2", pools: (await hederaPools(minHbarDepth)).slice(0, 30) }),
   );
 
+  server.registerTool(
+    "hedera_candles",
+    {
+      title: "Hedera candles and strategies",
+      description: "1 hour USD candles for a token on SaucerSwap, on Hedera testnet, over about 16 days. Hours without a trade keep the last price. Returns indicators and the signals from four strategies (SMA 15/50, SMA 50/100, EMA 50/100, Bollinger 20): in or out now, how many candles ago that changed, and the backtest return after a 0.5% fee each way, next to buy and hold. Also returns a text chart. Call it before propose_hedera_trade and name the strategy in your reason.",
+      inputSchema: {
+        tokenId: z.string().regex(TOKEN_ID, "Hedera token id such as 0.0.1183558"),
+        strategy: z.enum(STRATEGIES.map(s => s.name) as [string, ...string[]]).optional().describe("Strategy to draw on the chart. The one with the best test return when left out"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ tokenId, strategy }) => {
+      const { pool, symbol, candles } = await hederaTokenCandles(tokenId);
+      const drawn = textChart(chartData({ pool, pair: `${oneLine(symbol)}/HBAR`, size: HEDERA_CANDLE.size, link: `${origin}/trade?token=${tokenId}` }, candles), strategy);
+      const read = text({ network: "hedera testnet", pool, indicators: indicators(candles), signals: strategySignals(candles.map(c => c.c)), candles: candles.slice(-30) });
+      return { content: [...read.content, ...(drawn ? [{ type: "text" as const, text: drawn }] : [])] };
+    },
+  );
+
   if (agent && env.DB) {
     const db = env.DB;
     server.registerTool(
       "propose_hedera_trade",
       {
         title: "Propose a trade on Hedera",
-        description: `Propose buying a token with HBAR, or selling a share of what the agent account holds back to HBAR, on SaucerSwap, on Hedera testnet. Show the user the link: they approve or reject it on trenches. Once approved, the trenches agent account makes the trade and records your reason on a Hedera topic. At most ${HEDERA_MAX_HBAR} HBAR a trade. Pick the token with hedera_pools first.`,
+        description: `Propose buying a token with HBAR, or selling a share of what the agent account holds back to HBAR, on SaucerSwap, on Hedera testnet. Show the user the link: they approve or reject it on trenches. Once approved, the trenches agent account makes the trade and records your reason on a Hedera topic. At most ${HEDERA_MAX_HBAR} HBAR a trade. Pick the token with hedera_pools and read its strategies with hedera_candles first.`,
         inputSchema: {
           tokenId: z.string().regex(TOKEN_ID, "Hedera token id such as 0.0.1183558"),
           side: z.enum(["buy", "sell"]).default("buy"),

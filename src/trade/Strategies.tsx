@@ -3,12 +3,14 @@ import { backtest, FEE, HOLD, MIN_CANDLES, STRATEGIES, WARMUP, type Line } from 
 import { CANDLES, candleSeconds, type CandleSize } from "./candles";
 import { fastCandles } from "../../worker/fast";
 import { openLots, type LedgerTrade } from "./fills";
-import { poolCandles, type Candle } from "./market";
+import { onHederaNet, poolCandles, type Candle } from "./market";
 import { candleAt } from "./PriceChart";
 import { Box, Field, num, pct, tone, usePoll } from "./ui";
 
 const WETH = "0x4200000000000000000000000000000000000006";
 const WETH_USDC = "0xd0b53d9277642d899df5c87a3966a349a798f224";
+const SAUCE_HBAR = "0.0.2661057";
+const HOUR = 3600;
 const COLORS = ["var(--brand)", "var(--color-sky-400)"];
 const W = 1000;
 const H = 100;
@@ -69,7 +71,8 @@ const Chart = ({ coin, closes, lines, entries, exits, mine }: { coin: string; cl
 
 export type Coin = { pool: string; symbol: string };
 
-const load = async (coin: Coin | undefined, candle: CandleSize): Promise<Candle[]> => {
+const load = async (coin: Coin | undefined, candle: CandleSize, hedera: boolean): Promise<Candle[]> => {
+  if (hedera) return poolCandles(coin?.pool ?? SAUCE_HBAR, "hour", 1, 400, "base", true);
   const pool = coin?.pool ?? WETH_USDC;
   const seconds = candleSeconds(candle);
   if (seconds >= 60) return poolCandles(pool, "minute", seconds / 60, 400, coin ? "base" : WETH);
@@ -81,7 +84,7 @@ const load = async (coin: Coin | undefined, candle: CandleSize): Promise<Candle[
   return body;
 };
 
-const span = (seconds: number) => (seconds < 7200 ? `${Math.round(seconds / 60)} minutes` : `${Math.round(seconds / 3600)} hours`);
+const span = (seconds: number) => (seconds >= 5 * 86_400 ? `${Math.round(seconds / 86_400)} days` : seconds < 7200 ? `${Math.round(seconds / 60)} minutes` : `${Math.round(seconds / 3600)} hours`);
 
 export const CandlePicker = ({ value, onPick }: { value: CandleSize; onPick: (c: CandleSize) => void }) => (
   <span className="flex flex-wrap gap-x-4">
@@ -100,9 +103,10 @@ export const StrategyBox = ({ coin, initial, candle: given, picker = true, names
   useEffect(() => setPicked(initial), [initial]);
   useEffect(() => given && setOwn(given), [given]);
   const candle = picker ? own : (given ?? own);
-  const seconds = candleSeconds(candle);
+  const hedera = onHederaNet();
+  const seconds = hedera ? HOUR : candleSeconds(candle);
   const picked = Math.max(0, STRATEGIES.findIndex(s => s.name === (shown.some(v => v.name === pickedName) ? pickedName : shown[0]?.name)));
-  const candles = usePoll(() => load(coin, candle), [coin?.pool, candle], Math.min(60_000, Math.max(5_000, seconds * 1000)));
+  const candles = usePoll(() => load(coin, candle, hedera), [coin?.pool, candle, hedera], Math.min(60_000, Math.max(5_000, seconds * 1000)));
   const closes = candles.value?.map(c => c.c);
   const tests = useMemo(() => (closes && closes.length >= MIN_CANDLES ? [...STRATEGIES, HOLD].map(s => backtest(s, closes)) : undefined), [candles.value]);
   const strategy = STRATEGIES[picked]!;
@@ -113,7 +117,7 @@ export const StrategyBox = ({ coin, initial, candle: given, picker = true, names
   });
   const result = tests?.[picked];
   const hold = tests?.[STRATEGIES.length];
-  const symbol = coin?.symbol ?? "ETH";
+  const symbol = coin?.symbol ?? (hedera ? "SAUCE" : "ETH");
   const busy = candles.error?.endsWith("429");
   if (!shown.length)
     return (
@@ -136,7 +140,7 @@ export const StrategyBox = ({ coin, initial, candle: given, picker = true, names
         </span>
       }
     >
-      {picker ? (
+      {picker && !hedera ? (
         <Field label="Candle">
           <CandlePicker value={candle} onPick={setOwn} />
         </Field>
@@ -157,7 +161,7 @@ export const StrategyBox = ({ coin, initial, candle: given, picker = true, names
             <Field label="Drawdown">{result.maxDrawdownPct.toFixed(1)}%</Field>
             <p className="text-muted-foreground">{strategy.rule}</p>
             <p className="text-muted-foreground">
-              {symbol} over {span((closes.length - WARMUP) * seconds)}, {FEE * 100}% fee each way, price impact not counted
+              {symbol} over {span((closes.length - WARMUP) * seconds)}{hedera ? " on 1h candles" : ""}, {FEE * 100}% fee each way, price impact not counted
             </p>
           </div>
           <Chart coin={symbol} closes={closes} lines={strategy.lines(closes)} entries={result.entries} exits={result.exits} mine={marks} />

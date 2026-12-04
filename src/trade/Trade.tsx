@@ -1114,7 +1114,7 @@ export const Trade = () => {
               onOpen={openToken}
             />
           ) : panel === "a" ? (
-            <Agents coin={pool && { pool: pool.address, symbol: pool.base.symbol }} mine={own} logs={logs} wallet={wallet.account} right={tabs} onLogs={() => act("l")} onPending={review} />
+            <Agents coin={pool && { pool: pool.address, symbol: pool.base.symbol }} mine={onHedera ? undefined : own} logs={logs} wallet={wallet.account} right={tabs} onLogs={() => act("l")} onPending={review} />
           ) : panel === "l" ? (
             <LogsBox logs={logs} right={tabs} />
           ) : !pool ? (
