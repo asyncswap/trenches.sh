@@ -9,6 +9,7 @@ import { permissionRoute } from "../dev/permission";
 import { candles, gecko, uniswap } from "../worker/index";
 import { handleRunner, hederaAccountRoute, hederaPoolsRoute } from "../worker/hedera";
 import { handleMcp } from "../worker/mcp";
+import { handlePicture } from "../worker/pictures";
 import { localDb } from "../worker/sqlite";
 import { handleBoard, handleMe, handleTrader, handleUsers, indexTopics } from "../worker/store";
 
@@ -58,6 +59,7 @@ const server = serve({
     "/api/runner/*": req => handleRunner(req, { DB: store.DB as never, RUNNER_TOKEN: process.env.RUNNER_TOKEN }, new URL(req.url).pathname.slice("/api/runner".length)),
     "/api/board": () => handleBoard(store as never),
     "/api/users": () => handleUsers(store as never),
+    "/api/picture/:id": req => handlePicture(store as never, req.params.id),
     "/api/trader": req => handleTrader(store as never, new URL(req.url).searchParams.get("key") ?? ""),
     "/mcp": req => handleMcp(req, store as never),
     "/mcp/:key": req => handleMcp(req, store as never, req.params.key),

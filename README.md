@@ -40,7 +40,7 @@ Trades go through the Uniswap Trading API.
 
 | What | Where |
 |---|---|
-| API proxy: `/quote`, `/check_approval`, `/swap`; v2, v3 and v4 routes; 0.5% front-end fee via `integratorFees` | [worker/index.ts#L22-L52](worker/index.ts#L22-L52) |
+| API proxy: `/quote`, `/check_approval`, `/swap`; v2, v3 and v4 routes; 0.5% front-end fee via `integratorFees` | [worker/index.ts#L23-L53](worker/index.ts#L22-L52) |
 | Quote, with `hooksOptions: "V4_NO_HOOKS"` on retry | [src/trade/swap.ts#L46-L62](src/trade/swap.ts#L46-L62) |
 | Approval, Permit2 signature, swap and receipt check | [src/trade/swap.ts#L63-L124](src/trade/swap.ts#L63-L124) |
 | Buy and sell from the app; if the swap reverts, retry without v4 hook pools | [src/trade/Trade.tsx#L84-L95](src/trade/Trade.tsx#L84-L95) |
