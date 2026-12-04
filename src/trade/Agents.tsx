@@ -8,11 +8,11 @@ import { addConnection, isActive, removeConnection, useConnections, type Pending
 import { Feed } from "./Leaderboard";
 import { StatusRow, type LogLine } from "./Logs";
 import type { LedgerTrade } from "./fills";
-import { AI_PICKS, chatPrompt, CHECK_IN_PROMPT, CHOICES, HELLO_PROMPT, LIMITS, OFF, TARGETS, type Plan } from "./plan";
+import { AI_PICKS, chatPrompt, CHECK_IN_PROMPT, CHOICES, HELLO_PROMPT, LIMITS, LOSS_RANGE, MAX_RANGE, OFF, PROFIT_RANGE, TARGETS, typed, type Plan, type Range } from "./plan";
 import { CandlePicker, StrategyBox, type Coin } from "./Strategies";
 import { withHedera } from "./hederaTrades";
 import { withSaid } from "./watching";
-import { Action, Box, Field, Key, Modal, useKeys } from "./ui";
+import { Action, Box, Field, INPUT, Key, Modal, useKeys } from "./ui";
 import { FORK, openLogin, useWallet } from "./wallet";
 
 type Agent = { id: string; name: string; model: string; needs: string | null; plan: Plan; entries: Entry[] };
@@ -177,17 +177,41 @@ const ConnectModal = ({ member, onClose }: { member: boolean; onClose: () => voi
   );
 };
 
-const TargetPicker = ({ label, value, onPick }: { label: string; value: string; onPick: (v: string) => void }) => (
-  <Field label={label}>
-    <span className="flex flex-wrap gap-x-4">
-      {TARGETS.map(v => (
-        <button key={v} type="button" onClick={() => onPick(v)} aria-pressed={v === value} className={pickStyle(v === value)}>
-          {v === OFF ? v : `${v}%`}
-        </button>
-      ))}
-    </span>
-  </Field>
-);
+const AmountPicker = ({ label, unit, choices, range, value, onPick }: { label: string; unit: string; choices: string[]; range: Range; value: string; onPick: (v: string) => void }) => {
+  const [draft, setDraft] = useState("");
+  const amount = typed(draft, range);
+  const wrong = draft.trim() !== "" && !amount;
+  const save = () => {
+    if (!amount) return;
+    onPick(amount);
+    setDraft("");
+  };
+  return (
+    <div className="group">
+      <Field label={label} className="whitespace-normal!">
+        <span className="flex flex-wrap items-center gap-x-4">
+          {(choices.includes(value) ? choices : [...choices, value]).map(v => (
+            <button key={v} type="button" onClick={() => onPick(v)} aria-pressed={v === value} className={pickStyle(v === value)}>
+              {v === OFF || unit !== "%" ? v : `${v}%`}
+            </button>
+          ))}
+          {unit === "%" ? null : <span className="text-muted-foreground">{unit}</span>}
+          <form
+            onSubmit={e => (e.preventDefault(), save())}
+            className={`flex items-center gap-x-2 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100 ${draft ? "" : "opacity-0"}`}
+          >
+            <input aria-label={`${label}, your own amount in ${unit}`} aria-invalid={wrong} inputMode="decimal" placeholder="your own" value={draft} onChange={e => setDraft(e.target.value)} className={`${INPUT} placeholder:text-muted-foreground`} />
+            <span className="text-muted-foreground">{unit}</span>
+            <button type="submit" disabled={!amount} className="text-brand hover:text-foreground disabled:opacity-40">
+              save
+            </button>
+          </form>
+          {wrong ? <span role="alert" className="text-bad">from {range.min} to {range.max}</span> : null}
+        </span>
+      </Field>
+    </div>
+  );
+};
 
 const PlanModal = ({ linked, onClose }: { linked: boolean; onClose: () => void }) => {
   const plan = useChatPlan();
@@ -195,18 +219,9 @@ const PlanModal = ({ linked, onClose }: { linked: boolean; onClose: () => void }
     <Modal title="How it trades" onClose={onClose}>
       <Picks plan={plan} save={saveChatPlan} />
       <Field label="Size">AI decides each time</Field>
-      <Field label="Most per buy" className="whitespace-normal!">
-        <span className="flex flex-wrap gap-x-4">
-          {LIMITS.map(v => (
-            <button key={v} type="button" onClick={() => saveChatPlan({ max: v })} aria-pressed={v === plan.max} className={pickStyle(v === plan.max)}>
-              {v}
-            </button>
-          ))}
-          <span className="text-muted-foreground">ETH</span>
-        </span>
-      </Field>
-      <TargetPicker label="Take profit" value={plan.takeProfit} onPick={takeProfit => saveChatPlan({ takeProfit })} />
-      <TargetPicker label="Stop loss" value={plan.stopLoss} onPick={stopLoss => saveChatPlan({ stopLoss })} />
+      <AmountPicker label="Most per buy" unit="ETH" choices={LIMITS} range={MAX_RANGE} value={plan.max} onPick={max => saveChatPlan({ max })} />
+      <AmountPicker label="Take profit" unit="%" choices={TARGETS} range={PROFIT_RANGE} value={plan.takeProfit} onPick={takeProfit => saveChatPlan({ takeProfit })} />
+      <AmountPicker label="Stop loss" unit="%" choices={TARGETS} range={LOSS_RANGE} value={plan.stopLoss} onPick={stopLoss => saveChatPlan({ stopLoss })} />
       <p className="mt-3 text-muted-foreground">When a coin is up or down that much from what you paid, your agent asks to sell all of it. You still approve the sale.</p>
       <p className="text-muted-foreground">{linked ? "Changes save right away. Your agent gets them at its next check in." : "Changes save right away. Send your chat the message again after a change."}</p>
     </Modal>

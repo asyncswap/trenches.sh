@@ -23,6 +23,8 @@ Press `e`.
 - **Take profit** asks to sell a coin once it is up that much.
 - **Stop loss** asks to sell a coin once it is down that much.
 
+Pick an amount, or point at the row, type your own and press save.
+
 It gets a change the next time it checks in.
 
 ## 3. Send the message

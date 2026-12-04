@@ -9,6 +9,17 @@ export const LIMITS = ["0.001", "0.005", "0.01", "0.05", "0.1"];
 export const OFF = "off";
 export const TARGETS = [OFF, "5", "10", "20"];
 
+export type Range = { min: number; max: number };
+export const MAX_RANGE: Range = { min: 0.0001, max: 1 };
+export const PROFIT_RANGE: Range = { min: 0.5, max: 1000 };
+export const LOSS_RANGE: Range = { min: 0.5, max: 99 };
+
+export const typed = (v: unknown, { min, max }: Range) => {
+  const s = typeof v === "string" ? v.trim().replace(",", ".") : "";
+  const n = Number(s);
+  return /^(\d+(\.\d{0,6})?|\.\d{1,6})$/.test(s) && n >= min && n <= max ? String(n) : undefined;
+};
+
 export type Plan = { on: boolean; strategy: string; candle: CandleSize; max: string; takeProfit: string; stopLoss: string };
 export const DEFAULT_PLAN: Plan = { on: true, strategy: AI_PICKS, candle: "1m", max: "0.01", takeProfit: OFF, stopLoss: OFF };
 
@@ -18,9 +29,9 @@ export const readPlan = (v: unknown): Plan => {
     on: typeof p.on === "boolean" ? p.on : DEFAULT_PLAN.on,
     strategy: CHOICES.includes(p.strategy as string) ? p.strategy! : DEFAULT_PLAN.strategy,
     candle: isCandle(p.candle) ? p.candle : DEFAULT_PLAN.candle,
-    max: LIMITS.includes(p.max as string) ? p.max! : DEFAULT_PLAN.max,
-    takeProfit: TARGETS.includes(p.takeProfit as string) ? p.takeProfit! : OFF,
-    stopLoss: TARGETS.includes(p.stopLoss as string) ? p.stopLoss! : OFF,
+    max: typed(p.max, MAX_RANGE) ?? DEFAULT_PLAN.max,
+    takeProfit: typed(p.takeProfit, PROFIT_RANGE) ?? OFF,
+    stopLoss: typed(p.stopLoss, LOSS_RANGE) ?? OFF,
   };
 };
 
