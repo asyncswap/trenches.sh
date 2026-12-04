@@ -906,6 +906,7 @@ export const Trade = () => {
     url.searchParams.delete("agent");
     url.searchParams.delete("pnl");
     url.searchParams.delete("docs");
+    url.searchParams.delete("prompt");
     if (id) url.searchParams.set("agent", id);
     else if (next !== "trade") url.searchParams.set(next === "board" ? "leaderboard" : next, "");
     history.pushState(null, "", url);

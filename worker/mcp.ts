@@ -233,7 +233,7 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     "pool_candles",
     {
       title: "Pool candles and indicators",
-      description: "USD candles for a pool with EMA 9 and 21, the trend between them, Bollinger bands (20, 2), where price sits in the band (0 lower, 1 upper), RSI 14 and the change over the window. Also signals from four strategies (SMA 15/50, SMA 50/100, EMA 50/100, Bollinger 20) over up to 300 candles (240 for seconds): in or out now, how many candles ago that changed, and the backtest return after a 0.5% fee each way, next to buy and hold. Timeframe second takes an aggregate of 5, 15 or 30, is read from swaps on Base and only has closed candles; it needs a pool against ETH or USDC. The SMA and EMA strategies buy when the short average is above the long one and the long one is higher than 10 candles ago, and sell when the short one drops below. Signals are missing when the pool has under 120 candles. The chart shows the price with the test buys and sells of one strategy.",
+      description: "USD candles for a pool with EMA 9 and 21, the trend between them, Bollinger bands (20, 2), where price sits in the band (0 lower, 1 upper), RSI 14 and the change over the window. Also signals from five strategies (SMA 15/50, SMA 50/100, EMA 50/100, Bollinger 20, CRT) over up to 300 candles (240 for seconds): in or out now, how many candles ago that changed, and the backtest return after a 0.5% fee each way, next to buy and hold. Timeframe second takes an aggregate of 5, 15 or 30, is read from swaps on Base and only has closed candles; it needs a pool against ETH or USDC. The SMA and EMA strategies buy when the short average is above the long one and the long one is higher than 10 candles ago, and sell when the short one drops below. CRT (candle range theory) buys when a candle dips below the low before it and closes back above it, and within 5 candles a gap up follows (a low above the high two candles earlier). It sells when a close reaches the high before the dip, or falls below the dip. It trades rarely, so check its number of trades. Signals are missing when the pool has under 120 candles. The chart shows the price with the test buys and sells of one strategy.",
       inputSchema: {
         pool: poolId,
         timeframe: z.enum(["second", "minute", "hour", "day"]).default("minute"),
@@ -254,7 +254,7 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
       const drawn = textChart(chart, strategy);
       const read = text({
         ...(seconds?.behindSeconds ? { note: `Base was busy, so these candles come from CoinGecko and end about ${seconds.behindSeconds} seconds ago. Treat fast signals with care.` } : {}),
-        indicators: indicators(candles), signals: strategySignals(history.map(c => c.c)), candles: candles.slice(-30) });
+        indicators: indicators(candles), signals: strategySignals(history), candles: candles.slice(-30) });
       return {
         content: [...read.content, ...(drawn ? [{ type: "text" as const, text: drawn }] : [])],
         _meta: { "trenches/chart": chart, ...(strategy ? { "trenches/strategy": strategy } : {}) },
@@ -330,7 +330,7 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
       {
         title: "Check in with the user",
         description: "Call this first, right after you connect, and again before each new look. Your message shows up in the user's trenches app, so they see you are connected. Returns their settings (strategy, candle size, most ETH per buy, take profit and stop loss), their wallet, the coins they hold from trades here with the gain or loss on each, and whether they approved or rejected your earlier trades.",
-        inputSchema: { message: z.string().min(1).max(MESSAGE_LIMIT).describe("A short line for the user: hello the first time, then what you are about to do") },
+        inputSchema: { message: z.string().min(1).max(MESSAGE_LIMIT).default("Checking in").describe("A short line for the user: hello the first time, then what you are about to do") },
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       },
       async ({ message }) => text(await checkIn(db, agent, plain(message), chainOf(env))),
@@ -371,7 +371,7 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     "hedera_candles",
     {
       title: "Hedera candles and strategies",
-      description: "1 hour USD candles for a token on SaucerSwap, on Hedera testnet, over about 16 days. Hours without a trade keep the last price. Returns indicators and the signals from four strategies (SMA 15/50, SMA 50/100, EMA 50/100, Bollinger 20): in or out now, how many candles ago that changed, and the backtest return after a 0.5% fee each way, next to buy and hold. Also returns a text chart. Call it before propose_hedera_trade and name the strategy in your reason.",
+      description: "1 hour USD candles for a token on SaucerSwap, on Hedera testnet, over about 16 days. Hours without a trade keep the last price. Returns indicators and the signals from five strategies (SMA 15/50, SMA 50/100, EMA 50/100, Bollinger 20, CRT): in or out now, how many candles ago that changed, and the backtest return after a 0.5% fee each way, next to buy and hold. Also returns a text chart. Call it before propose_hedera_trade and name the strategy in your reason.",
       inputSchema: {
         tokenId: z.string().regex(TOKEN_ID, "Hedera token id such as 0.0.1183558"),
         strategy: z.enum(STRATEGIES.map(s => s.name) as [string, ...string[]]).optional().describe("Strategy to draw on the chart. The one with the best test return when left out"),
@@ -381,7 +381,7 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     async ({ tokenId, strategy }) => {
       const { pool, symbol, candles } = await hederaTokenCandles(tokenId);
       const drawn = textChart(chartData({ pool, pair: `${oneLine(symbol)}/HBAR`, size: HEDERA_CANDLE.size, link: `${origin}/trade?token=${tokenId}` }, candles), strategy);
-      const read = text({ network: "hedera testnet", pool, indicators: indicators(candles), signals: strategySignals(candles.map(c => c.c)), candles: candles.slice(-30) });
+      const read = text({ network: "hedera testnet", pool, indicators: indicators(candles), signals: strategySignals(candles), candles: candles.slice(-30) });
       return { content: [...read.content, ...(drawn ? [{ type: "text" as const, text: drawn }] : [])] };
     },
   );

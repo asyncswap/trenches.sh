@@ -8,6 +8,8 @@ import trading from "../docs/trade/trading.md" with { type: "text" };
 import welcome from "../docs/trade/welcome.md" with { type: "text" };
 import { renderMarkdown } from "../markdown";
 import { shortcutsPage } from "./keys";
+import { PromptsPage } from "./PromptsPage";
+import { itemFromUrl, ITEM } from "./CopyRow";
 import { Box, Key, useKeys } from "./ui";
 
 const PAGES = [
@@ -16,6 +18,7 @@ const PAGES = [
   { slug: "trading", title: "Trading", body: trading },
   { slug: "agents", title: "Agents", body: agents },
   { slug: "strategies", title: "Strategies", body: strategies },
+  { slug: "prompts", title: "Prompts", body: "" },
   { slug: "leaderboard", title: "Leaderboard", body: leaderboard },
   { slug: "data", title: "Your data", body: data },
   { slug: "shortcuts", title: "Shortcuts", body: shortcutsPage() },
@@ -34,10 +37,12 @@ export const Docs = ({ act, onBack }: { act: (k: string) => void; onBack: () => 
     setIndex(next);
     const url = new URL(location.href);
     url.searchParams.set("docs", PAGES[next]!.slug);
+    url.searchParams.delete(ITEM);
     history.replaceState(null, "", url);
   };
   useEffect(() => {
     reader.current?.scrollTo(0, 0);
+    reader.current?.querySelector(`#item-${CSS.escape(itemFromUrl() ?? "")}`)?.scrollIntoView({ block: "start" });
     list.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [index]);
   const scroll = (by: number) => reader.current?.scrollBy(0, by);
@@ -78,8 +83,8 @@ export const Docs = ({ act, onBack }: { act: (k: string) => void; onBack: () => 
           </nav>
         </Box>
         <Box title={page.title} className="flex min-h-0 flex-1 flex-col">
-          <div ref={reader} className="min-h-0 flex-1 overflow-y-auto">
-            <article onClick={follow} className="legal docs max-w-[76ch] py-2" dangerouslySetInnerHTML={{ __html: renderMarkdown(page.body) }} />
+          <div ref={reader} onClick={follow} className="min-h-0 flex-1 overflow-y-auto">
+            {page.slug === "prompts" ? <PromptsPage /> : <article className="legal docs max-w-[76ch] py-2" dangerouslySetInnerHTML={{ __html: renderMarkdown(page.body) }} />}
           </div>
         </Box>
       </div>

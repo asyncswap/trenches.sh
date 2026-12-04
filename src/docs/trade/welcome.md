@@ -13,7 +13,8 @@ Use `tab` to move between these pages, `↑` `↓` to scroll and `esc` to go bac
 - [Trading](?docs=trading) covers buying, selling, sizes and what a trade costs.
 - [Agents](?docs=agents) connects Claude Code, Codex, Claude or ChatGPT, and
   keeps it running.
-- [Strategies](?docs=strategies) explains the four rules and their tests.
+- [Strategies](?docs=strategies) explains the five rules and their tests.
+- [Prompts](?docs=prompts) has messages to copy for your agent.
 - [Leaderboard](?docs=leaderboard) says what counts and what others see.
 - [Your data](?docs=data) lists what is saved, and where.
 - [Shortcuts](?docs=shortcuts) has every key.

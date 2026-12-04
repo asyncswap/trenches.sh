@@ -181,7 +181,7 @@ test("an agent checks in, the user sees its message, and it gets their settings 
   expect(log.at(-1)).toMatchObject({ app: "Codex", error: "The user allows up to 0.005 ETH a buy. Propose a smaller one" });
 
   await insert(db, "u1", trade(1, "buy", "1000000000000000", { tokens: "2000000000000000000" }), agent);
-  const again = JSON.parse((await call("check_in", { message: "Hi" })).content[0]!.text);
+  const again = JSON.parse((await call("check_in", {})).content[0]!.text);
   expect(again.holding).toMatchObject([{ symbol: "ABC", token: TOKEN, pool: POOL, amount: 2, averagePriceUsd: 1 }]);
   expect(again.next).toContain("They hold ABC");
   await insert(db, "u1", trade(3, "sell", "1", { tokens: "5000000000000000000", ts: 9000, block: 9 }), agent);
