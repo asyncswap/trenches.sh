@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { backtest, FEE, HOLD, MIN_CANDLES, STRATEGIES, WARMUP, type Line } from "./backtest";
+import { backtest, HOLD, MIN_CANDLES, STRATEGIES, WARMUP, type Line } from "./backtest";
 import { CANDLES, candleSeconds, type CandleSize } from "./candles";
 import { fastCandles } from "../../worker/fast";
 import { openLots, type LedgerTrade } from "./fills";
@@ -84,8 +84,6 @@ const load = async (coin: Coin | undefined, candle: CandleSize, hedera: boolean)
   return body;
 };
 
-const span = (seconds: number) => (seconds >= 5 * 86_400 ? `${Math.round(seconds / 86_400)} days` : seconds < 7200 ? `${Math.round(seconds / 60)} minutes` : `${Math.round(seconds / 3600)} hours`);
-
 export const CandlePicker = ({ value, onPick }: { value: CandleSize; onPick: (c: CandleSize) => void }) => (
   <span className="flex flex-wrap gap-x-4">
     {CANDLES.map(c => (
@@ -133,7 +131,7 @@ export const StrategyBox = ({ coin, initial, candle: given, picker = true, names
         <span className="fade-x flex min-w-0 gap-4 overflow-x-auto whitespace-nowrap pr-6">
           Strategies
           {shown.map(s => (
-            <button key={s.name} type="button" onClick={() => setPicked(s.name)} aria-pressed={s === strategy} className={s === strategy ? "text-foreground" : "text-muted-foreground hover:text-foreground"}>
+            <button key={s.name} type="button" title={s.rule} onClick={() => setPicked(s.name)} aria-pressed={s === strategy} className={s === strategy ? "text-foreground" : "text-muted-foreground hover:text-foreground"}>
               {s.name}
             </button>
           ))}
@@ -159,10 +157,6 @@ export const StrategyBox = ({ coin, initial, candle: given, picker = true, names
             <Field label="Buy and hold" className={tone(hold.returnPct)}>{pct(hold.returnPct)}</Field>
             <Field label="Wins">{result.entries.length ? `${result.wins} of ${result.entries.length}` : "—"}</Field>
             <Field label="Drawdown">{result.maxDrawdownPct.toFixed(1)}%</Field>
-            <p className="text-muted-foreground">{strategy.rule}</p>
-            <p className="text-muted-foreground">
-              {symbol} over {span((closes.length - WARMUP) * seconds)}{hedera ? " on 1h candles" : ""}, {FEE * 100}% fee each way, price impact not counted
-            </p>
           </div>
           <Chart coin={symbol} closes={closes} lines={strategy.lines(closes)} entries={result.entries} exits={result.exits} mine={marks} />
         </div>

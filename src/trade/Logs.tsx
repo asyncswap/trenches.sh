@@ -35,10 +35,10 @@ export const LogsBox = ({ logs, right }: { logs: LogLine[]; right: ReactNode }) 
   </Box>
 );
 
-export const StatusRow = ({ logs, onClick }: { logs: LogLine[]; onClick: () => void }) => {
+export const StatusRow = ({ logs, onClick, className }: { logs: LogLine[]; onClick: () => void; className: string }) => {
   const last = logs.at(-1);
   return (
-    <button type="button" onClick={onClick} title={last?.text ?? "Open the logs"} className="grid w-full grid-cols-[5rem_minmax(0,1fr)_auto] gap-x-4 text-left sm:grid-cols-[8rem_minmax(0,1fr)_auto]">
+    <button type="button" onClick={onClick} title={last?.text ?? "Open the logs"} className={`grid w-full grid-cols-[5rem_minmax(0,1fr)_auto] gap-x-4 text-left ${className}`}>
       <span className="text-brand">Status</span>
       <span role="status" className={`fade-x min-w-0 overflow-hidden whitespace-nowrap ${last ? colorOf(last) : "text-muted-foreground"}`}>
         {last?.text ?? "Ready."}

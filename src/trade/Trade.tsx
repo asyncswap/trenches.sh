@@ -24,7 +24,9 @@ import { costOfEth, fromEthSide, isEthPool, paysEth, tradedCoin } from "./ethPoo
 import { useLive } from "./live";
 import { Pnl } from "./Pnl";
 import { totalUsd, usePortfolio } from "./portfolio";
-import { useTrades, type LedgerTrade } from "./ledger";
+import { loadTrades, useTrades, type LedgerTrade } from "./ledger";
+import { pnlPop } from "./pop";
+import { Pops, showPop } from "./Pops";
 import { ChartBox, priceOf } from "./PriceChart";
 import { ProposalModal, useProposal } from "./Approve";
 import { HederaModal, clearHederaId, hederaIdOf } from "./HederaApprove";
@@ -98,7 +100,7 @@ const trade = async (pool: Pool, side: "buy" | "sell", amount: bigint, account: 
     });
     pushStatus({ tone: "good", text: `${side === "buy" ? "bought" : "sold"} ${name}`, hash });
     const result = { hash, eth: eth ? Number(formatEther(amount)) : out };
-    recordTrade(coin, eth ? "buy" : "sell", account, hash, proposal).catch(e => pushStatus({ tone: "bad", text: `${label} went through, but PnL missed it · ${(e as Error).message.slice(0, 100)}`, hash }));
+    recordTrade(coin, eth ? "buy" : "sell", account, hash, proposal).then(t => isEthPool(pool) || showPop(pnlPop(t, loadTrades())), e => pushStatus({ tone: "bad", text: `${label} went through, but PnL missed it · ${(e as Error).message.slice(0, 100)}`, hash }));
     onDone?.();
     return result;
   } catch (e) {
@@ -255,8 +257,8 @@ const Balance = ({ label, held, worth }: { label: string; held?: number; worth?:
   </Stat>
 );
 
-const StatRow = ({ label, className = "", children }: { label: string; className?: string; children: ReactNode }) => (
-  <div className="col-span-full flex min-w-0 gap-2 whitespace-nowrap">
+const StatRow = ({ label, className = "", row = "", children }: { label: string; className?: string; row?: string; children: ReactNode }) => (
+  <div className={`col-span-full flex min-w-0 gap-2 whitespace-nowrap ${row}`}>
     <span className="w-20 shrink-0 text-brand @xl:w-16 @3xl:w-20">{label}</span>
     <span className={`min-w-0 flex-1 overflow-hidden fade-x ${className}`}>{children}</span>
   </div>
@@ -368,12 +370,13 @@ const Txns = ({ pool, counts }: { pool: Pool; counts: Counts }) => {
   );
 };
 
+const BESIDE_LOGO = "max-sm:col-span-full max-sm:pl-[5.5rem]";
+
 const PoolBox = ({ pool, counts, menu, onMenu, onPick, onAll }: { pool: Pool; counts: Counts; menu: boolean; onMenu: (open: boolean) => void; onPick: (p: Pool) => void; onAll: () => void }) => (
   <Box
     title={
       <span className="relative">
         <button type="button" title="Pools (p)" aria-expanded={menu} onClick={() => onMenu(!menu)} className="inline-flex items-center gap-2 whitespace-nowrap hover:text-foreground">
-          <TokenIcon token={pool.base} />
           {pool.base.symbol} <span className="text-muted-foreground max-sm:hidden">{pool.base.name}</span>
           <ChevronDown className={`size-3.5 text-muted-foreground transition-transform ${menu ? "rotate-180" : ""}`} />
         </button>
@@ -387,32 +390,36 @@ const PoolBox = ({ pool, counts, menu, onMenu, onPick, onAll }: { pool: Pool; co
       </span>
     }
   >
-    <Stats>
-      <StatRow label="Token">
-        <a href={explorer("token", pool.base.address)} target="_blank" rel="noreferrer" title={pool.base.name} className="hover:text-foreground">
-          {pool.base.address}
-        </a>
-      </StatRow>
-      <Stat label="Price">{priceText(pool.priceUsd)}</Stat>
-      <Stat label="Age">{ago(pool.createdAt)}</Stat>
-      <Stat label="Liquidity">
-        {usd(pool.liquidity)}
-        {"poolCount" in pool && (pool as TokenPool).poolCount > 1 ? <span className="text-muted-foreground"> in {(pool as TokenPool).poolCount} pools</span> : null}
-      </Stat>
-      <Txns pool={pool} counts={counts} />
-      <Stat label="Vol 24h">{usd(pool.volume24)}</Stat>
-      <div className="col-span-full flex min-w-0 gap-2 whitespace-nowrap @max-xl:order-1">
-        <span className="hidden w-16 shrink-0 text-brand @xl:inline @3xl:w-20">Change</span>
-        <span className="flex min-w-0 flex-1 justify-between overflow-hidden tabular-nums @xl:justify-start @xl:gap-5">
-          {(["m5", "h1", "h6", "h24"] as const).map(f => (
-            <span key={f}>
-              <span className="text-muted-foreground">{f.slice(1) + f[0]} </span>
-              <span className={tone(pool.change[f])}>{pct(pool.change[f])}</span>
+    <div className="relative flex items-center gap-5">
+      <span className="text-[4rem] leading-none max-sm:absolute max-sm:top-0 max-sm:left-0 max-sm:text-[3rem]">
+        <TokenIcon key={pool.base.address} token={pool.base} className="size-[4.5rem] sm:size-24" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <Stats>
+          <StatRow label="Token" row={BESIDE_LOGO}>
+            <a href={explorer("token", pool.base.address)} target="_blank" rel="noreferrer" title={pool.base.name} className="hover:text-foreground">
+              {pool.base.address}
+            </a>
+          </StatRow>
+          <Stat label="Price" order={BESIDE_LOGO}>{priceText(pool.priceUsd)}</Stat>
+          <Stat label="Age" order={BESIDE_LOGO}>{ago(pool.createdAt)}</Stat>
+          <Stat label="Liquidity">{usd(pool.liquidity)}</Stat>
+          <Txns pool={pool} counts={counts} />
+          <Stat label="Vol 24h">{usd(pool.volume24)}</Stat>
+          <div className="col-span-full flex min-w-0 gap-2 whitespace-nowrap @max-xl:order-1">
+            <span className="hidden w-16 shrink-0 text-brand @xl:inline @3xl:w-20">Change</span>
+            <span className="flex min-w-0 flex-1 justify-between overflow-hidden tabular-nums @xl:justify-start @xl:gap-5">
+              {(["m5", "h1", "h6", "h24"] as const).map(f => (
+                <span key={f}>
+                  <span className="text-muted-foreground">{f.slice(1) + f[0]} </span>
+                  <span className={tone(pool.change[f])}>{pct(pool.change[f])}</span>
+                </span>
+              ))}
             </span>
-          ))}
-        </span>
+          </div>
+        </Stats>
       </div>
-    </Stats>
+    </div>
   </Box>
 );
 
@@ -811,8 +818,12 @@ export const Trade = () => {
       .then(r => {
         const sold = Number((held * BigInt(pct)) / 100n) / 10 ** p.base.decimals;
         const usd = (Number(r.expected) / 1e8) * (hederaAcct.value?.hbarUsd ?? 0);
-        noteHedera({ hash: r.hash, kind: "sell", usd, baseAmount: sold, priceUsd: sold ? usd / sold : p.priceUsd, from: me, at: new Date().toISOString(), pool: p.address });
+        const sale: Fill = { hash: r.hash, kind: "sell", usd, baseAmount: sold, priceUsd: sold ? usd / sold : p.priceUsd, from: me, at: new Date().toISOString(), pool: p.address };
+        const before = hederaOwn.filter(t => t.pool === p.address && t.hash !== r.hash);
+        const fills = walletFills([sale, ...before], p.base.address, p.base.symbol, p.base.decimals);
+        noteHedera(sale);
         finishHedera(`Sold ${pct}% of ${p.base.symbol}.`, r.hash);
+        showPop(pnlPop(fills[0]!, fills));
       })
       .catch(hederaErr);
   };
@@ -1183,6 +1194,7 @@ export const Trade = () => {
         </Suspense>
       ) : null}
       <ThemeMenu open={themes} onClose={() => setThemes(false)} />
+      <Pops />
     </main>
   );
 };

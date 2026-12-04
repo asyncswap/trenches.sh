@@ -8,7 +8,8 @@ s     sell part of what you hold
 x     sell all of it
 ```
 
-Your wallet asks you to confirm each one.
+Your wallet asks you to confirm each one. After a sell, what you made or lost on
+it pops up, after gas.
 
 ## Size
 

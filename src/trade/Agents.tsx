@@ -295,11 +295,6 @@ const ChatSteps = ({ wallet, member }: { wallet?: string; member: boolean }) => 
       <div className={STEP}>
         <h2 className="text-brand">2. Choose how it trades</h2>
         <Key k="e" onClick={() => setModal("plan")}>edit</Key>
-        <span className="text-muted-foreground">
-          {plan.strategy}, {plan.candle} candles, up to {plan.max} ETH a buy
-          {plan.takeProfit === OFF ? "" : `, take profit ${plan.takeProfit}%`}
-          {plan.stopLoss === OFF ? "" : `, stop loss ${plan.stopLoss}%`}
-        </span>
       </div>
       <div className={STEP}>
         <h2 className="text-brand">3. Send it this message</h2>
@@ -323,7 +318,7 @@ const ChatSteps = ({ wallet, member }: { wallet?: string; member: boolean }) => 
 
 const when = (ms: number) => ago(new Date(ms).toISOString());
 
-const Connected = ({ member, wallet, logs, onLogs, onPending }: { logs: LogLine[]; onLogs: () => void; member: boolean; wallet?: string; onPending: (p: Pending) => void }) => {
+const Connected = ({ member, wallet, onPending }: { member: boolean; wallet?: string; onPending: (p: Pending) => void }) => {
   const { agents, pending, ready, error } = useConnections();
   const [removing, setRemoving] = useState<string>();
   const [problem, setProblem] = useState<string>();
@@ -376,7 +371,6 @@ const Connected = ({ member, wallet, logs, onLogs, onPending }: { logs: LogLine[
       {agents.length ? null : (
         <p className={error ? "text-bad" : "text-muted-foreground"}>{error ?? (member ? (ready ? "No agent yet. Connect your MCP in step 1 and it shows up here." : "loading") : "Log in and connect your MCP. You then see here what it is doing.")}</p>
       )}
-      {agents.length || logs.length ? <StatusRow logs={logs} onClick={onLogs} /> : null}
       <ProveWallet wallet={wallet} />
       {problem ? <p role="alert" className="text-bad">{problem}</p> : null}
     </div>
@@ -463,9 +457,10 @@ export const Agents = ({ coin, mine, logs, wallet, right, onLogs, onPending }: {
             {claude ? <Mascot app="Claude Code" className="w-20 shrink-0 sm:w-36" /> : null}
             <div className="grid min-w-0 flex-1 gap-x-10 gap-y-3 lg:grid-cols-2">
               <ChatSteps wallet={wallet} member={member} />
-              <Connected member={member} wallet={wallet} logs={logs} onLogs={onLogs} onPending={onPending} />
+              <Connected member={member} wallet={wallet} onPending={onPending} />
             </div>
           </div>
+          {linked.length || logs.length ? <StatusRow logs={logs} onClick={onLogs} className={`mt-2 ${claude ? "sm:grid-cols-[9.5rem_minmax(0,1fr)_auto]" : ""}`} /> : null}
         </Box>
       )}
       <StrategyBox

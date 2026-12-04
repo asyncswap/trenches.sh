@@ -84,10 +84,8 @@ export const HederaWallet = ({ pool, status, hash, acct, wallet }: { pool?: Held
           <span className="text-muted-foreground italic">loading</span>
         )}
       </Field>
-      <div className="grid gap-x-6 sm:grid-cols-2">
-        <div className="grid grid-cols-[7.5rem_1fr_auto] gap-2"><span className="text-brand">HBAR</span><span className="text-right">{a ? amountText(a.hbar) : "-"}</span><span className="text-muted-foreground">{dollars(hbarUsd)}</span></div>
-        {pool ? <div className="grid grid-cols-[7.5rem_1fr_auto] gap-2"><span className="text-brand">{pool.symbol}</span><span className="text-right">{amountText(amount)}</span><span className="text-muted-foreground">{dollars(tokenUsd)}</span></div> : <span />}
-      </div>
+      <Field label="HBAR">{a ? amountText(a.hbar) : "-"} <span className="text-muted-foreground">{dollars(hbarUsd)}</span></Field>
+      {pool ? <Field label={pool.symbol}>{amountText(amount)} <span className="text-muted-foreground">{dollars(tokenUsd)}</span></Field> : null}
       <div className="grid grid-cols-[7.5rem_1fr] gap-2">
         <span className="text-brand">Status</span>
         <span className="min-w-0">

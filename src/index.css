@@ -656,7 +656,6 @@ html::-webkit-scrollbar {
   font-family: var(--font-display, inherit);
   font-weight: 700;
   font-size: clamp(32px, 3.5vw, 44px);
-  text-shadow: 0 0 16px currentColor;
 }
 
 * {

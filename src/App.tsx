@@ -17,6 +17,7 @@ import flaunch from "./assets/flaunch.png";
 import poolsTrade from "./assets/pools-trade.svg";
 import poolsFun from "./assets/pools-fun.svg";
 import { LedTicker } from "./LedTicker";
+import { POP_MS, Pop } from "./components/Pop";
 import { Keys, KEYS, ShortcutsOverlay, ThemeMenu } from "./components/shell";
 import { applyTheme, byId, clearTheme, DEFAULT_THEME, restoreTheme, saveTheme, savedThemeId, THEMES } from "./themes";
 
@@ -661,7 +662,7 @@ function HeroChart({ venue }: { venue: number }) {
             kind: dollars >= 0 ? "profit" : "loss",
           };
           setPops((ps) => [...ps.slice(-2), pop]);
-          setTimeout(() => setPops((ps) => ps.filter((q) => q.id !== pop.id)), 2100);
+          setTimeout(() => setPops((ps) => ps.filter((q) => q.id !== pop.id)), POP_MS);
           tr.pos = null;
           tr.cool = 999; // one act per showing — the flip brings the next market
           setTimeout(() => window.dispatchEvent(new Event("trenches:cha-done")), 2300);
@@ -688,23 +689,7 @@ function HeroChart({ venue }: { venue: number }) {
   return (
     <div className="relative h-full w-full">
       {pops.map((p) => (
-        <span
-          key={p.id}
-          className="cha absolute"
-          style={{ left: `${p.x}%`, top: `${p.y}%` }}
-        >
-          <span className={`cha-zoom cha-big ${p.kind === "profit" ? "text-good" : "text-bad"}`}>
-            {p.text.split("").map((ch, i, arr) => (
-              <span
-                key={i}
-                className="cha-ch"
-                style={{ animationDelay: `${Math.abs(i - (arr.length - 1) / 2) * 55}ms` }}
-              >
-                {ch}
-              </span>
-            ))}
-          </span>
-        </span>
+        <Pop key={p.id} text={p.text} good={p.kind === "profit"} style={{ left: `${p.x}%`, top: `${p.y}%` }} />
       ))}
       {/* The live price rule, dashes yielding to their label — drawn in
           AFTER the candle sweep lands, so the entrance has an order:
@@ -3116,7 +3101,6 @@ export function App() {
                   className="inline-flex h-[41px] items-center justify-center rounded-sm bg-foreground px-8 text-[15px] font-semibold whitespace-nowrap text-background transition-colors hover:bg-brand hover:text-background"
                 >
                   Log in
-                  <sup className="ml-1 text-[0.62em] font-medium opacity-70">free</sup>
                 </a>
               </Reveal>
               <p className="mt-9 max-w-[56ch] border-l-2 border-brand py-0.5 pl-4 text-[0.95rem] text-muted-foreground">
