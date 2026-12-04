@@ -770,6 +770,8 @@ export const Trade = () => {
   const [hederaStatus, setHederaStatus] = useState<string>();
   const hederaAcct = useHederaAccount(onHedera, wallet.account, hederaStatus);
   const hederaErr = (e: unknown) => setHederaStatus((e as Error).message === "log in first" ? "Log in first." : (e as Error).message);
+  const [hederaOwn, setHederaOwn] = useState<Fill[]>([]);
+  const noteHedera = (f: Fill) => setHederaOwn(list => [f, ...list.filter(t => t.hash !== f.hash)].slice(0, 50));
   const feeOf = (p: Pool) => Math.round(Number(p.name.match(/([\d.]+)%/)?.[1] ?? 0.3) * 10_000);
   const hederaReady = () => {
     if (!wallet.account) return void (setHederaStatus("Log in first."), connect().catch(() => {}));
@@ -781,7 +783,12 @@ export const Trade = () => {
     if (!me) return;
     setHederaStatus(`Buying ${p.base.symbol} with ${hbarSize} HBAR…`);
     hederaBuy(me, p.base.address, feeOf(p), Number(hbarSize), setHederaStatus)
-      .then(r => setHederaStatus(`Bought ${p.base.symbol}. ${r.hash.slice(0, 10)}…`))
+      .then(r => {
+        const got = Number(r.expected) / 10 ** p.base.decimals;
+        const usd = Number(hbarSize) * (hederaAcct.value?.hbarUsd ?? 0);
+        noteHedera({ hash: r.hash, kind: "buy", usd, baseAmount: got, priceUsd: got ? usd / got : p.priceUsd, from: me, at: new Date().toISOString(), pool: p.address });
+        setHederaStatus(`Bought ${p.base.symbol}. ${r.hash.slice(0, 10)}…`);
+      })
       .catch(hederaErr);
   };
   const sellHedera = (p: Pool, pct: number) => {
@@ -791,7 +798,12 @@ export const Trade = () => {
     if (held === 0n) return void setHederaStatus(`You hold no ${p.base.symbol}.`);
     setHederaStatus(`Selling ${pct}% of ${p.base.symbol}…`);
     hederaSell(me, p.base.address, feeOf(p), (held * BigInt(pct)) / 100n, setHederaStatus)
-      .then(r => setHederaStatus(`Sold ${pct}% of ${p.base.symbol}. ${r.hash.slice(0, 10)}…`))
+      .then(r => {
+        const sold = Number((held * BigInt(pct)) / 100n) / 10 ** p.base.decimals;
+        const usd = (Number(r.expected) / 1e8) * (hederaAcct.value?.hbarUsd ?? 0);
+        noteHedera({ hash: r.hash, kind: "sell", usd, baseAmount: sold, priceUsd: sold ? usd / sold : p.priceUsd, from: me, at: new Date().toISOString(), pool: p.address });
+        setHederaStatus(`Sold ${pct}% of ${p.base.symbol}. ${r.hash.slice(0, 10)}…`);
+      })
       .catch(hederaErr);
   };
   const [chains, setChains] = useState(false);
@@ -963,12 +975,13 @@ export const Trade = () => {
     return isEthPool(pool) ? traded.map(fromEthSide) : traded;
   }, [ledger, wallet.account, pool?.address]);
   const trades = useMemo(() => {
-    const seen = new Set(own.map(t => t.hash));
+    const mineHere = onHedera ? hederaOwn.filter(t => t.pool === pool?.address) : [];
+    const seen = new Set([...own.map(t => t.hash), ...mineHere.map(t => t.hash)]);
     const listed = (tape.value ?? []).filter(t => !seen.has(t.hash));
     for (const t of listed) seen.add(t.hash);
     const fresh = live.swaps.filter(s => !seen.has(s.hash)).slice(-SHOWN).reverse().map(s => liveFill(s, live.quoteUsd));
-    return [...own.map(ownFill), ...[...fresh, ...listed].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, SHOWN)].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-  }, [own, tape.value, live]);
+    return [...mineHere.map(t => ({ ...t, pool: undefined })), ...own.map(ownFill), ...[...fresh, ...listed].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, SHOWN)].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  }, [own, tape.value, live, hederaOwn, onHedera, pool?.address]);
   const me = onHedera ? (hederaAcct.value?.evm ?? undefined) : wallet.account;
   const mine = me ? trades.filter(t => t.from.toLowerCase() === me.toLowerCase()) : [];
   const balances = useBalances(onHedera ? undefined : wallet.account, onHedera ? undefined : pool?.base.address, refresh);

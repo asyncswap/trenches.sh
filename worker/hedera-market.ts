@@ -66,8 +66,8 @@ export const decodeSwap = (log: { data: string; topics: string[]; timestamp: str
   };
 };
 
-const swapsOf = (contract: string, baseIsA: boolean, decimals: number) =>
-  cached(`swaps:${contract}`, 20_000, async () => {
+const swapsOf = (contract: string, baseIsA: boolean, decimals: number, ttlMs = 20_000) =>
+  cached(`swaps:${contract}:${ttlMs}`, ttlMs, async () => {
     const since = (Date.now() / 1000 - FRAMES.h24).toFixed(0);
     let url: string | null = `${MIRROR}/contracts/${contract}/results/logs?order=desc&limit=100&topic0=${SWAP}&timestamp=gte:${since}&timestamp=lte:${(Date.now() / 1000 + 60).toFixed(0)}`;
     const out: Swap[] = [];
@@ -227,8 +227,9 @@ export const hederaGecko = async (path: string, search: string): Promise<Respons
     if ((match = path.match(/^\/networks\/[^/]+\/pools\/([^/]+)\/trades$/))) {
       const m = byId(match[1]!);
       if (!m) return Response.json({ error: "pool not found" }, { status: 404 });
-      return json({
-        data: m.swaps.slice(0, 100).map(s => {
+      const swaps = await swapsOf(m.id, m.baseIsA, m.base.decimals, 4_000).catch(() => m.swaps);
+      return Response.json({
+        data: swaps.slice(0, 100).map(s => {
           const price = (s.hbar / s.base) * m.hbar.priceUsd;
           return {
             id: s.hash,
@@ -247,7 +248,7 @@ export const hederaGecko = async (path: string, search: string): Promise<Respons
             },
           };
         }),
-      });
+      }, { headers: { "cache-control": "no-store" } });
     }
     if ((match = path.match(/^\/networks\/[^/]+\/pools\/([^/]+)\/ohlcv\/(minute|hour|day)$/))) {
       const m = byId(match[1]!);

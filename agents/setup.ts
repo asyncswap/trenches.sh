@@ -22,7 +22,9 @@ const createTopic = async (memo: string) => {
 };
 
 const signals = process.env.SIGNALS_TOPIC_ID || (await createTopic("trenches.sh signals"));
+console.log(`SIGNALS_TOPIC_ID=${signals}`);
 const decisions = process.env.DECISIONS_TOPIC_ID || (await createTopic("trenches.sh agent decisions"));
+console.log(`DECISIONS_TOPIC_ID=${decisions}`);
 
 const universe = await loadUniverse();
 const tokens = universe.map(t => TokenId.fromString(t.id));
@@ -39,6 +41,4 @@ for (const token of tokens) {
 }
 await (await approve.execute(client)).getReceipt(client);
 
-console.log(`SIGNALS_TOPIC_ID=${signals}`);
-console.log(`DECISIONS_TOPIC_ID=${decisions}`);
 console.log(`tokens ready: ${universe.map(t => t.symbol).join(", ")}`);
