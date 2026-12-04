@@ -1,4 +1,4 @@
-import { PrivyProvider, useCreateWallet, useLogout, usePrivy, useWallets } from "@privy-io/react-auth";
+import { getIdentityToken, PrivyProvider, useCreateWallet, useLogout, usePrivy, useWallets } from "@privy-io/react-auth";
 import { useEffect, type ReactNode } from "react";
 import type { Address, EIP1193Provider } from "viem";
 import { base, hederaTestnet } from "viem/chains";
@@ -22,7 +22,7 @@ const Bridge = () => {
   useEffect(() => {
     if (missing) createWallet().catch(e => console.error((e as Error).message));
   }, [missing]);
-  useEffect(() => setPrivy({ login, loginSocial: () => (authenticated ? linkTwitter() : login({ loginMethods: ["twitter", "email"] })), logout, token: getAccessToken }), [login, linkTwitter, logout, authenticated, getAccessToken]);
+  useEffect(() => setPrivy({ login, loginSocial: () => (authenticated ? linkTwitter() : login({ loginMethods: ["twitter", "email"] })), logout, token: getAccessToken, identity: getIdentityToken }), [login, linkTwitter, logout, authenticated, getAccessToken]);
   useEffect(() => {
     if (!ready || location.hash !== "#login") return;
     history.replaceState(null, "", location.pathname + location.search);

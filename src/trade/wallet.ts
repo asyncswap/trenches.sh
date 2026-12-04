@@ -75,8 +75,9 @@ const ensureChain = async (provider: EIP1193Provider, chain: Chain, explorer: st
 
 const ensureBase = (provider: EIP1193Provider) => ensureChain(provider, base, "https://basescan.org");
 
-let privy: { login: () => void; loginSocial: () => void; logout: () => Promise<void>; token: () => Promise<string | null> } | undefined;
+let privy: { login: () => void; loginSocial: () => void; logout: () => Promise<void>; token: () => Promise<string | null>; identity: () => Promise<string | null> } | undefined;
 export const accessToken = async () => (FORK ? "fork" : ((await privy?.token()) ?? null));
+export const identity = async () => (FORK ? null : ((await privy?.identity().catch(() => null)) ?? null));
 export const setPrivy = (p: typeof privy) => {
   privy = p;
 };

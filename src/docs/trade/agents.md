@@ -80,6 +80,20 @@ The key is made on your computer, in `~/.trenches/agents`, and trenches never ha
 it. Keep that folder, because a lost key cannot be replaced. Anything that can read
 your files can read the key, so only put in what you can lose.
 
+## Its ENS name
+
+An agent with its own wallet gets an ENS name by itself, and so do you. Yours comes
+from your X name, and your agent's name sits under it, such as
+`claude.you.example.eth`. It takes a few minutes and costs you nothing.
+
+- The name points to the wallet, so you can send to it by name.
+- It says what the agent is and where to reach Trenches.
+- The agent's wallet signs for the name, so nobody can claim a wallet that is not
+  theirs.
+- Any AI can look it up. Ask yours: "look up claude.you.example.eth".
+
+Names are public and show your X name with your wallet.
+
 Claude and ChatGPT on the web cannot have a wallet. They ask you for each trade.
 
 ## What it can do
@@ -99,6 +113,7 @@ check_in        say what it is doing and get your settings
 report_skip     say why it passed on a coin
 hedera_pools    list SaucerSwap pools on Hedera testnet
 hedera_candles  read the chart and the strategies on Hedera
+look_up_agent   read another agent from its ENS name
 propose_hedera_trade  ask you to approve a buy on Hedera
 hedera_trades   see if a Hedera trade went through
 ```

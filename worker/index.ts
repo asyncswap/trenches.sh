@@ -5,10 +5,11 @@ import { HEDERA_NET, hederaGecko } from "./hedera-market";
 import { handleRunner, hederaAccountRoute, hederaPoolsRoute } from "./hedera";
 import { handleAgentWallet } from "./agent-wallet";
 import { handleMcp } from "./mcp";
+import { handleName, issueNames, type NamesEnv } from "./names";
 import { handlePicture } from "./pictures";
-import { handleBoard, handleMe, handleTrader, handleUsers, indexTopics, type StoreEnv } from "./store";
+import { handleBoard, handleMe, handleTrader, handleUsers, indexTopics } from "./store";
 
-export type Env = StoreEnv & {
+export type Env = NamesEnv & {
   HEDERA_AGENT_ID?: string;
   ASSETS: { fetch: (request: Request) => Promise<Response> };
   UNISWAP_API_KEY?: string;
@@ -111,6 +112,8 @@ export const candles = async (request: Request, env: Env) => {
   }
 };
 
+const NAMES_CRON = "* * * * *";
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -127,10 +130,11 @@ export default {
     if (url.pathname === "/api/users") return handleUsers(env);
     if (url.pathname.startsWith("/api/picture/")) return handlePicture(env, url.pathname.slice("/api/picture/".length));
     if (url.pathname === "/api/trader") return handleTrader(env, url.searchParams.get("key") ?? "");
+    if (url.pathname.startsWith("/api/name/")) return handleName(env, url.pathname.slice("/api/name/".length));
     if (url.pathname.startsWith("/api/market/")) return gecko(request, env, url.pathname.slice("/api/market".length), url.search);
     return env.ASSETS.fetch(request);
   },
-  async scheduled(_event: unknown, env: Env, ctx: { waitUntil: (p: Promise<unknown>) => void }) {
-    ctx.waitUntil(indexTopics(env));
+  async scheduled(event: { cron: string }, env: Env, ctx: { waitUntil: (p: Promise<unknown>) => void }) {
+    ctx.waitUntil(event.cron === NAMES_CRON ? issueNames(env) : indexTopics(env));
   },
 };

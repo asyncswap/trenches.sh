@@ -10,6 +10,7 @@ import { candles, gecko, uniswap } from "../worker/index";
 import { handleRunner, hederaAccountRoute, hederaPoolsRoute } from "../worker/hedera";
 import { handleAgentWallet } from "../worker/agent-wallet";
 import { handleMcp } from "../worker/mcp";
+import { handleName, issueNames } from "../worker/names";
 import { handlePicture } from "../worker/pictures";
 import { localDb } from "../worker/sqlite";
 import { handleBoard, handleMe, handleTrader, handleUsers, indexTopics } from "../worker/store";
@@ -24,6 +25,7 @@ const store = {
   BASE_RPC_URL: fork ? FORK_RPC : process.env.BASE_RPC_URL,
 };
 setInterval(() => indexTopics(store).catch(e => console.error("index", (e as Error).message)), 5 * 60_000);
+setInterval(() => issueNames(store).catch(e => console.error("names", (e as Error).message)), 60_000);
 
 const server = serve({
   routes: {
@@ -67,6 +69,7 @@ const server = serve({
     "/api/trader": req => handleTrader(store as never, new URL(req.url).searchParams.get("key") ?? ""),
     "/api/agent": req => handleAgentWallet(req, store as never, ""),
     "/api/agent/*": req => handleAgentWallet(req, store as never, new URL(req.url).pathname.slice("/api/agent".length)),
+    "/api/name/:name": req => handleName(store as never, req.params.name),
     "/mcp": req => handleMcp(req, store as never),
     "/mcp/:key": req => handleMcp(req, store as never, req.params.key),
     "/api/candles": req => candles(req, process.env as never),

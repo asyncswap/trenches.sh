@@ -3,6 +3,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { formatEther, type Address } from "viem";
 import { z } from "zod";
 import { CANDLES } from "../../src/trade/candles";
+import { consentFor } from "../../src/trade/ens";
 import { CHOICES } from "../../src/trade/plan";
 import { REASON_LIMIT } from "../../src/trade/proposal";
 import { baseWallet } from "./base";
@@ -11,7 +12,7 @@ import { openWallet, savedWallet, type AgentWallet, type Report } from "./store"
 
 const [key = "", site = "https://trenches.sh"] = process.argv.slice(2);
 
-type Link = { app: string; file: string; owner: Address | null; wallet: string | null; on: boolean; maxEth: string; maxHbar: number };
+type Link = { app: string; file: string; owner: Address | null; wallet: string | null; on: boolean; maxEth: string; maxHbar: number; ens?: { name: string; live: boolean; signUntil?: number } };
 
 const call = async <T>(path = "", body?: unknown): Promise<T> => {
   const res = await fetch(`${site}/api/agent${path}`, { method: body ? "POST" : "GET", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
@@ -28,13 +29,23 @@ const prove = async ({ account }: AgentWallet) => {
 
 let opened: { wallet: AgentWallet; base: ReturnType<typeof baseWallet>; hedera: ReturnType<typeof hederaWallet> } | undefined;
 const use = (wallet: AgentWallet) => (opened = { wallet, base: baseWallet(wallet.account, site, process.env.BASE_RPC_URL), hedera: hederaWallet(wallet.account, site) });
+const sign = async ({ account }: AgentWallet, ens: Link["ens"]) => {
+  if (!ens?.signUntil) return;
+  const signature = await account.signTypedData(consentFor(ens.name, account.address, ens.signUntil));
+  await call("/name", { expiresAt: ens.signUntil, signature }).catch(e => console.error(brief(e)));
+};
+
 const open = async () => {
-  const link = await call<Link>();
+  let link = await call<Link>();
   if (!opened) {
     if (!link.owner) throw new Error("Log in on trenches first, so this wallet knows who to send money back to");
     use(openWallet(link.file, link.owner, key));
   }
-  if (link.wallet !== opened!.wallet.account.address.toLowerCase()) await prove(opened!.wallet);
+  if (link.wallet !== opened!.wallet.account.address.toLowerCase()) {
+    await prove(opened!.wallet);
+    link = await call<Link>();
+  }
+  await sign(opened!.wallet, link.ens);
   return { link, ...opened! };
 };
 
@@ -105,6 +116,7 @@ server.registerTool(
       const [eth, coins, hbar, account] = await Promise.all([base.eth(), Promise.all(wallet.read().coins.map(c => base.coin(c).catch(() => undefined))), hedera.hbar().catch(() => undefined), hedera.tokens().catch(() => undefined)]);
       return {
         address: wallet.account.address,
+        ...(link.ens ? { ensName: link.ens.live ? link.ens.name : `${link.ens.name}, on its way` } : {}),
         status: link.on ? "ready" : "paused by the user, do not trade",
         base: { eth: formatEther(eth), coins: coins.flatMap(c => (c?.balance ? [{ token: c.token, symbol: c.symbol, amount: c.amount }] : [])), maxEthPerBuy: link.maxEth },
         hederaTestnet: { account: account?.id ?? "opens with the first HBAR", hbar: hbar ?? "could not read", tokens: account?.tokens.map(t => ({ tokenId: t.tokenId, units: t.balance.toString() })) ?? [], maxHbarPerBuy: link.maxHbar },

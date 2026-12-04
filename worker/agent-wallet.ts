@@ -6,6 +6,7 @@ import { readReceipt } from "../src/trade/receipt";
 import { longZero, rpc as hederaRpc } from "../src/trade/saucer";
 import { planOf, proveWallet, random, digest, saveEntry, saveProposal, traderKey, type AgentRef } from "./agents";
 import { HEDERA_MAX_HBAR, TOKEN_ID, hederaPools, saveHederaTrade } from "./hedera";
+import { nameAgent, saveConsent, type NamesEnv } from "./names";
 import { clientFor } from "./rpc";
 import { chainOf, type Db, type StoreEnv } from "./store";
 
@@ -95,7 +96,7 @@ const saveHedera = async (db: Db, agent: Found & { wallet: string }, p: Input) =
   await saveHederaTrade(db, agent, { tokenId, symbol: pool.symbol, fee: pool.fee, hbar: side === "buy" ? amount : 0, pct: side === "sell" ? amount : undefined, reason, side, done: { txId: hash, received } });
 };
 
-export const handleAgentWallet = async (request: Request, env: StoreEnv, path: string, now = Date.now()) => {
+export const handleAgentWallet = async (request: Request, env: NamesEnv, path: string, now = Date.now()) => {
   const db = env.DB;
   if (!db) return json({ error: "storage is not set up" }, 503);
   const agent = await agentByWalletKey(db, request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "");
@@ -103,7 +104,8 @@ export const handleAgentWallet = async (request: Request, env: StoreEnv, path: s
   try {
     if (request.method === "GET" && path === "") {
       const [owner, plan, file] = await Promise.all([ownerWallet(db, agent.user), planOf(db, agent.user), traderKey(agent.user, agent.app)]);
-      return json({ app: agent.app, file, owner, wallet: agent.wallet, on: agent.on, maxEth: plan.max, maxHbar: HEDERA_MAX_HBAR });
+      const ens = agent.wallet && owner ? await nameAgent(env, { ...agent, wallet: agent.wallet }, owner, now) : undefined;
+      return json({ app: agent.app, file, owner, wallet: agent.wallet, on: agent.on, maxEth: plan.max, maxHbar: HEDERA_MAX_HBAR, ens });
     }
     if (request.method !== "POST") return json({ error: "not found" }, 404);
     const p = ((await request.json().catch(() => null)) ?? {}) as Input;
@@ -118,6 +120,7 @@ export const handleAgentWallet = async (request: Request, env: StoreEnv, path: s
     }
     if (!agent.wallet) return json({ error: "link the wallet first" }, 400);
     const linked = { ...agent, wallet: agent.wallet };
+    if (path === "/name") return json((await saveConsent(env, linked, p, now), { ok: true }));
     if (path === "/trade") return json((await saveBase(env, db, linked, p, now), { ok: true }));
     if (path === "/hedera") return json((await saveHedera(db, linked, p), { ok: true }));
     return json({ error: "not found" }, 404);

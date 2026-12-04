@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { formatUnits, type Address } from "viem";
 import { useCopy } from "./Agents";
-import { linkWallet, pauseWallet, type Connected } from "./connections";
+import { linkWallet, pauseWallet, useConnections, type Connected } from "./connections";
 import { landed, review, sendMove, type Asset, type Network } from "./move";
 import { rpc as hederaRpc } from "./saucer";
+import { EnsName } from "./EnsName";
 import { Action, Field, INPUT, Modal, num, usePoll } from "./ui";
 import { FORK, publicClient, useWallet } from "./wallet";
 
@@ -27,11 +28,13 @@ const SetUp = ({ agent }: { agent: Connected }) => {
   const [key, setKey] = useState<string>();
   const [error, setError] = useState<string>();
   const { label, copy } = useCopy();
+  const { ens } = useConnections();
   const command = key && commandFor(agent.app, key);
   return (
     <>
       <p>Give {agent.app} its own wallet and it can trade by itself, without asking you each time. It can only spend what you put in it.</p>
       <p className="mt-3 text-muted-foreground">The key is made on your computer and stays there. Trenches never has it.</p>
+      {ens ? <p className="mt-3 text-muted-foreground">You and {agent.app} also get a name under {ens}. Names are public and show your X name with your wallet.</p> : null}
       {command ? (
         <>
           <code className="my-3 block border border-brand/40 p-3 break-all whitespace-pre-wrap text-sky-400">{command}</code>
@@ -118,8 +121,14 @@ const Ready = ({ agent, address }: { agent: Connected; address: Address }) => {
   const { value } = usePoll(() => balances(address), [address, sent], 10_000);
   const { label, copy } = useCopy("copy address");
   const on = agent.walletOn === 1;
+  const named = useConnections().names[agent.app];
   return (
     <>
+      {named ? (
+        <Field label="name" fade>
+          <EnsName {...named} />
+        </Field>
+      ) : null}
       <Field label="address" fade>{address}</Field>
       <Field label="holds" fade>{value ? `${num(value.base, 4)} ETH, ${value.hedera === undefined ? "no answer from Hedera" : `${num(value.hedera, 4)} test HBAR`}` : "loading"}</Field>
       <Field label="status" className={on ? "text-good" : "text-brand"}>{on ? "trades by itself" : "paused"}</Field>
