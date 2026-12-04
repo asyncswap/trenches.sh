@@ -27,7 +27,7 @@ const Head = ({ cols, names }: { cols: string; names: string[] }) => (
 );
 
 const load = async (key: string): Promise<Trader> => {
-  if (!key) return { holds: [], trades: [] };
+  if (!key) return { profitUsd: null, holds: [], trades: [] };
   const res = await fetch(`/api/trader?key=${key}`);
   const body = await res.json();
   if (!res.ok) throw new Error(body.error);
@@ -59,6 +59,8 @@ export const TraderModal = ({ m, title, plan, others = [], onPick, onAgents, onC
   const { value, error } = usePoll(() => load(m.key), [m.key], 15_000);
   const tokens = [...new Set(value?.holds.map(h => h.token))].sort().join();
   const prices = usePoll(() => (tokens ? tokenPrices(tokens.split(",")) : Promise.resolve({} as Record<string, number>)), [tokens], 30_000).value;
+  const priced = value?.holds.filter(h => prices?.[h.token] && h.paidUsd) ?? [];
+  const open = priced.length ? priced.reduce((s, h) => s + prices![h.token]! * h.amount - h.paidUsd, 0) : undefined;
   const { agents, pending, hedera, log: steps } = useConnections();
   const log = withHedera(useChatLog(), hedera);
   const agent = agents.find(a => a.id === m.id);
@@ -88,6 +90,8 @@ export const TraderModal = ({ m, title, plan, others = [], onPick, onAgents, onC
       <div className="grid gap-x-8 sm:grid-cols-2">
         <Field label="Agent">{m.agent ?? (m.trades ? "by hand" : "—")}</Field>
         <Field label="Status" className={m.seen && isActive(m) ? "text-good" : ""}>{m.seen ? `${isActive(m) ? "active" : "quiet"} ${when(m.seen)} ago` : "—"}</Field>
+        <Field label="Profit" className={value?.profitUsd == null ? "" : tone(value.profitUsd)}>{value?.profitUsd == null ? "—" : signed(value.profitUsd)}</Field>
+        <Field label="Still open" className={open === undefined ? "" : tone(open)}>{open === undefined ? "—" : signed(open)}</Field>
         <Field label="Return" className={m.returnPct === null ? "" : tone(m.returnPct)}>{m.returnPct === null ? "—" : pct(m.returnPct)}</Field>
         <Field label="Wins">{m.winRatePct === null ? "—" : `${m.winRatePct.toFixed(0)}%`}</Field>
         <Field label="Strategy">{m.strategy ?? "—"}</Field>

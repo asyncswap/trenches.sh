@@ -36,7 +36,7 @@ export const saveTrade = (t: LedgerTrade) => {
   if (keep(t)) pushTrade(t);
 };
 
-export const mergeTrades = (list: LedgerTrade[]) => list.filter(keep).length;
+export const mergeTrades = (list: LedgerTrade[]) => list.filter(keep);
 
 export const loadTrades = () =>
   Object.keys(localStorage)

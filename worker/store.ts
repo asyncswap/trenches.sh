@@ -4,7 +4,7 @@ import { mirrorUrl, type HouseAgent } from "../src/trade/board";
 import type { LedgerTrade } from "../src/trade/fills";
 import house from "../src/trade/house-agents.json";
 import { readReceipt } from "../src/trade/receipt";
-import { addAgent, answerProposal, connections, proposalFor, proveWallet, removeAgent, scoreKey, traderDetail, traderKey, tradeScores } from "./agents";
+import { agentTrades, addAgent, answerProposal, connections, proposalFor, proveWallet, removeAgent, scoreKey, traderDetail, traderKey, tradeScores } from "./agents";
 import { answerHederaTrade, buyOnHedera, hederaTrade, hederaTradesOf, sellOnHedera } from "./hedera";
 import { cardsOf } from "./cards";
 import { newWalletKey, switchWallet } from "./agent-wallet";
@@ -145,7 +145,7 @@ export const handleMe = async (request: Request, env: StoreEnv, path: string) =>
   }
 
   try {
-    if (request.method === "GET" && path === "/agents") return json({ ...(await connections(db, user, now)), names: await namesOf(db, user), ens: env.ENS_PARENT ?? null });
+    if (request.method === "GET" && path === "/agents") return json({ ...(await connections(db, user, now)), trades: await agentTrades(db, user, chainOf(env)), names: await namesOf(db, user), ens: env.ENS_PARENT ?? null });
     if (request.method === "POST" && path === "/agents") return json(await addAgent(db, user, (await body(request)).app, now));
     if (request.method === "POST" && /^\/agents\/[0-9a-f]+\/wallet$/.test(path)) return json(await newWalletKey(db, user, path.split("/")[2]!));
     if (request.method === "PUT" && /^\/agents\/[0-9a-f]+\/wallet$/.test(path)) {

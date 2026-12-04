@@ -1,11 +1,13 @@
 import { useMemo, useRef, useState } from "react";
-import { daysInMonth, fillUsd, inMonth, loadTrades, since, summarise, toFills, type Fill } from "./ledger";
+import { daysInMonth, fillUsd, inMonth, since, summarise, toFills, useTrades, type Fill } from "./ledger";
 import { Calendar, money, MONTHS, toneOf } from "./Calendar";
+import { useConnections } from "./connections";
 import { Box, Key, useKeys } from "./ui";
 
 const RANGES: [string, number][] = [["1D", 1], ["7D", 7], ["30D", 30], ["1Y", 365], ["ALL", Infinity]];
 const STEPS: Record<string, number> = { h: -1, l: 1, k: -7, j: 7 };
 const ROW = 24;
+const WHOSE = ["all", "my wallet", "agent wallet"] as const;
 
 const held = (s?: number) =>
   s === undefined ? "—" : s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m${s % 60}s` : s < 86_400 ? `${Math.floor(s / 3600)}h${Math.floor((s % 3600) / 60)}m` : `${Math.floor(s / 86_400)}d`;
@@ -45,7 +47,11 @@ const Pane = ({ title, fills, empty, list }: { title: string; fills: Fill[]; emp
 );
 
 export const Pnl = ({ onBack }: { onBack: () => void }) => {
-  const [fills] = useState(() => toFills(loadTrades()));
+  const trades = useTrades();
+  const { agents } = useConnections();
+  const owned = agents.flatMap(a => a.wallet ?? []).join();
+  const [whose, setWhose] = useState<(typeof WHOSE)[number]>("all");
+  const fills = useMemo(() => toFills(whose === "all" || !owned ? trades : trades.filter(t => owned.includes(t.account.toLowerCase()) === (whose === "agent wallet"))), [trades, owned, whose]);
   const now = new Date();
   const [month, setMonth] = useState({ y: now.getFullYear(), m: now.getMonth() });
   const [day, setDay] = useState<number>();
@@ -92,6 +98,7 @@ export const Pnl = ({ onBack }: { onBack: () => void }) => {
     else if (k in STEPS) step(STEPS[k]!);
     else if (/^[1-5]$/.test(k)) setRange(Number(k) - 1);
     else if (k === "Backspace") pick();
+    else if (k === "w" && owned) setWhose(WHOSE[(WHOSE.indexOf(whose) + 1) % WHOSE.length]!);
     else if (k === "t") {
       setMonth({ y: now.getFullYear(), m: now.getMonth() });
       pick();
@@ -116,6 +123,15 @@ export const Pnl = ({ onBack }: { onBack: () => void }) => {
               <span className="ml-2 text-brand">MONTH</span>
             </span>
           </div>
+          {owned ? (
+            <div className="flex flex-wrap gap-x-4">
+              {WHOSE.map(w => (
+                <button key={w} type="button" aria-pressed={w === whose} onClick={() => setWhose(w)} className={w === whose ? "text-foreground underline underline-offset-4" : "text-muted-foreground hover:text-foreground"}>
+                  {w}
+                </button>
+              ))}
+            </div>
+          ) : null}
         </Box>
         <Box title="Calendar" className="shrink-0">
           <Calendar fills={monthFills} y={y} m={m} day={day} onPick={pick} />
@@ -136,6 +152,7 @@ export const Pnl = ({ onBack }: { onBack: () => void }) => {
               <span className={i === range ? "text-foreground" : "text-muted-foreground"}>{name}</span>
             </Key>
           ))}
+          {owned ? <Key k="w" onClick={() => act("w")}>wallet</Key> : null}
           <Key k="↑ ↓">scroll</Key>
           <Key k="bksp" onClick={() => pick()}>whole month</Key>
           <Key k="t" onClick={() => act("t")}>today</Key>
