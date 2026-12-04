@@ -55,11 +55,8 @@ one key-bearing URL to the list is the single biggest speed upgrade.
 }
 ```
 
-The app is free, and the endpoints are your choice: bring your own RPC —
-Alchemy, Helius, QuickNode and Ankr all work — or use one
-[Trenches RPC](https://rpc.trenches.sh) key, which we highly recommend: free
-at 10 requests a second with a paid plan for uncapped rates, covering every
-chain and the websocket in one URL.
+The app is free, and the endpoints are your choice: bring your own RPC.
+Alchemy, Helius, QuickNode and Ankr all work.
 
 **Solana** wants a websocket too, because providers often serve WS on a
 different host than HTTP. `ws` takes a string or a list, same as `rpc` — the
