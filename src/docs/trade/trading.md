@@ -44,6 +44,19 @@ The first time you sell a coin, your wallet asks you to approve Permit2, the
 contract Uniswap uses to move tokens. That approval has no limit. Each swap then
 needs its own signature for the amount.
 
+## Moving funds
+
+Press `M` to send ETH or a coin to another wallet. Pick the coin, paste the
+address, type the amount and press Review. Check it, press Send, and your wallet
+asks you to confirm.
+
+- It sends on the chain you have open: Base or Hedera testnet.
+- Some ETH or HBAR stays behind to pay network fees.
+- You see a warning if the address is a contract.
+- A transfer cannot be undone.
+
+Your agent cannot use this. Only you can move funds.
+
 ## Before you trade a new coin
 
 Look at the liquidity, and at whether anyone is selling. Many new coins go to

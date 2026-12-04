@@ -2,7 +2,7 @@ import { createPublicClient, encodeFunctionData, encodePacked, erc20Abi, http, p
 import { hederaTestnet } from "viem/chains";
 import { hederaWalletClient } from "./wallet";
 
-const MIRROR = "https://testnet.mirrornode.hedera.com/api/v1";
+export const MIRROR = "https://testnet.mirrornode.hedera.com/api/v1";
 const ROUTER = "0.0.1414040";
 const QUOTER = "0.0.1390002";
 const WHBAR = "0.0.15058";
@@ -21,7 +21,7 @@ const routerAbi = parseAbi([
 const quoterAbi = parseAbi(["function quoteExactInput(bytes path, uint256 amountIn) returns (uint256 amountOut, uint160[] sqrtPriceX96AfterList, uint32[] initializedTicksCrossedList, uint256 gasEstimate)"]);
 const associateAbi = parseAbi(["function associate() returns (uint256 responseCode)"]);
 
-const rpc = createPublicClient({ chain: hederaTestnet, transport: http() });
+export const rpc = createPublicClient({ chain: hederaTestnet, transport: http() });
 
 const path = (tokenIn: string, fee: number, tokenOut: string) => encodePacked(["address", "uint24", "address"], [longZero(tokenIn), fee, longZero(tokenOut)]);
 
