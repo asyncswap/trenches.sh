@@ -9,6 +9,7 @@ import { inMonth, summarise } from "./ledger";
 import { ago, type Pool } from "./market";
 import { ProveWallet } from "./ProveWallet";
 import { StrategyBox } from "./Strategies";
+import { Stream, useFresh } from "./stream";
 import { TraderModal } from "./TraderModal";
 import { Avatar, Box, Field, Key, num, pct, tone, useKeys } from "./ui";
 import { FORK, useWallet } from "./wallet";
@@ -292,45 +293,49 @@ const AgentCalendar = ({ entries, month, day, onMonth, onDay }: { entries: Entry
   );
 };
 
-export const Feed = ({ title, feed, empty, link, right }: { right?: ReactNode; title: string; feed: Entry[]; empty: string; link?: (e: Entry) => string }) => (
-  <Box title={title} right={right} className="flex min-h-72 flex-1 flex-col">
-    <ol className="min-h-0 flex-1 basis-0 overflow-auto tabular-nums">
-      {feed.length === 0 ? <li className="pt-4 text-center text-muted-foreground italic">{empty}</li> : null}
-      {feed.map(e => (
-        <li key={`${e.ms}:${e.seq}:${e.kind}`} className="flex flex-wrap gap-x-3 max-sm:mb-2 sm:flex-nowrap">
-          <span className="w-10 shrink-0 text-muted-foreground">{since(e.ms)}</span>
-          <span className={`w-16 shrink-0 ${labelColor(e)}`}>{label(e)}</span>
-          <span className="min-w-0 break-words max-sm:order-last max-sm:w-full sm:flex-1">
-            {describe(e)}
-            <Signals signals={e.signals} />
-          </span>
-          {e.candle && e.kind === "decision" ? (
-            <span title="Candle size and how long the AI took" className="shrink-0 text-muted-foreground">
-              {e.candle}
-              {typeof e.seconds === "number" ? ` · ${e.seconds}s` : ""}
+const entryKey = (e: Entry) => `${e.ms}:${e.seq}:${e.kind}`;
+
+export const Feed = ({ title, feed, empty, link, right }: { right?: ReactNode; title: string; feed: Entry[]; empty: string; link?: (e: Entry) => string }) => {
+  const fresh = useFresh(feed.map(entryKey));
+  return (
+    <Box title={title} right={right} className="flex min-h-72 flex-1 flex-col">
+      <ol className="min-h-0 flex-1 basis-0 overflow-auto tabular-nums">
+        {feed.length === 0 ? <li className="pt-4 text-center text-muted-foreground italic">{empty}</li> : null}
+        {feed.map(e => (
+          <li key={entryKey(e)} className="flex flex-wrap gap-x-3 max-sm:mb-2 sm:flex-nowrap">
+            <span className="w-10 shrink-0 text-muted-foreground">{since(e.ms)}</span>
+            <span className={`w-16 shrink-0 ${labelColor(e)}`}>{label(e)}</span>
+            <span className="min-w-0 break-words max-sm:order-last max-sm:w-full sm:flex-1">
+              <Stream text={describe(e)} play={fresh.has(entryKey(e))} after={<Signals signals={e.signals} />} />
             </span>
-          ) : null}
-          {e.agent ? <span className="shrink-0 text-muted-foreground">{e.agent}</span> : null}
-          {e.hash ? (
-            <a href={`https://basescan.org/tx/${e.hash}`} target="_blank" rel="noreferrer" className="shrink-0 text-sky-400">
-              basescan
-            </a>
-          ) : null}
-          {e.link ? (
-            <a href={e.link.href} {...(e.link.href.startsWith("/") ? {} : { target: "_blank", rel: "noreferrer" })} className="shrink-0 text-sky-400">
-              {e.link.text}
-            </a>
-          ) : null}
-          {link && e.seq ? (
-            <a href={link(e)} target="_blank" rel="noreferrer" title="Hedera message" className="shrink-0 text-sky-400">
-              #{e.seq}
-            </a>
-          ) : null}
-        </li>
-      ))}
-    </ol>
-  </Box>
-);
+            {e.candle && e.kind === "decision" ? (
+              <span title="Candle size and how long the AI took" className="shrink-0 text-muted-foreground">
+                {e.candle}
+                {typeof e.seconds === "number" ? ` · ${e.seconds}s` : ""}
+              </span>
+            ) : null}
+            {e.agent ? <span className="shrink-0 text-muted-foreground">{e.agent}</span> : null}
+            {e.hash ? (
+              <a href={`https://basescan.org/tx/${e.hash}`} target="_blank" rel="noreferrer" className="shrink-0 text-sky-400">
+                basescan
+              </a>
+            ) : null}
+            {e.link ? (
+              <a href={e.link.href} {...(e.link.href.startsWith("/") ? {} : { target: "_blank", rel: "noreferrer" })} className="shrink-0 text-sky-400">
+                {e.link.text}
+              </a>
+            ) : null}
+            {link && e.seq ? (
+              <a href={link(e)} target="_blank" rel="noreferrer" title="Hedera message" className="shrink-0 text-sky-400">
+                #{e.seq}
+              </a>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+    </Box>
+  );
+};
 
 export const AgentBox = ({ agent, network: net }: { agent?: AgentRow; network: string }) => {
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
