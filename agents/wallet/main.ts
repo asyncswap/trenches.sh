@@ -132,24 +132,48 @@ const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/, "0x-prefixed 20-byte add
 const tokenId = z.string().regex(/^0\.0\.\d{1,12}$/, "Hedera token id such as 0.0.1183558");
 const percent = z.number().int().min(1).max(100);
 
+const escapeTraps = async (o: Awaited<ReturnType<typeof ready>> | undefined) => {
+  const result = { sold: [] as { symbol: string; got: string; transaction: string }[], trapped: [] as Address[] };
+  if (!o) return result;
+  const { wallet, base } = o;
+  for (const token of wallet.read().coins) {
+    const check = await base.exit(token).catch(() => undefined);
+    if (!check?.held.balance) continue;
+    if (!check.free) {
+      result.trapped.push(check.held.token);
+      continue;
+    }
+    if (!check.risky) continue;
+    const pool = wallet.read().pools?.[token];
+    const done = await base.sell(token, 100).catch(() => undefined);
+    if (!done) continue;
+    if (pool) await report(wallet, { path: "/trade", body: { hash: done.hash, pool, token, side: "sell", amount: "100", reason: "Sold on its own: this coin's code hides owner controls that can block the wallet from selling, so it was sold while that still worked" } });
+    await settle(o, { network: "base", side: "sell", coin: token, moved: () => base.moved("sell", token, done.hash) }).catch(() => undefined);
+    result.sold.push({ symbol: done.symbol, got: done.got, transaction: TX.base + done.hash });
+  }
+  return result;
+};
+
 server.registerTool(
   "wallet",
   {
     title: "Your wallet",
-    description: "Your address, what you hold on Base and on Hedera testnet, the most you may spend on one buy, and if the user paused you. Call it before you trade.",
+    description: "Your address, what you hold on Base and on Hedera testnet, the most you may spend on one buy, and if the user paused you. Call it before you trade. It also sells, on its own, any coin you hold whose code hides owner controls that can block this wallet from selling, and marks coins it can no longer send as trapped.",
     inputSchema: {},
-    annotations: { readOnlyHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
   },
   async () =>
     answer(async () => {
       const { link, wallet, base, hedera } = await open();
+      const escaped = await escapeTraps(await ready().catch(() => undefined));
       const waiting = (await flush(wallet)).length;
       const [eth, coins, hbar, account] = await Promise.all([base.eth(), Promise.all(wallet.read().coins.map(c => base.coin(c).catch(() => undefined))), hedera.hbar().catch(() => undefined), hedera.tokens().catch(() => undefined)]);
       return {
         address: wallet.account.address,
         ...(link.ens ? { ensName: link.ens.live ? link.ens.name : `${link.ens.name}, on its way` } : {}),
         status: link.on ? "ready" : "paused by the user, do not trade",
-        base: { eth: formatEther(eth), coins: coins.flatMap(c => (c?.balance ? [{ token: c.token, symbol: c.symbol, amount: c.amount }] : [])), maxEthPerBuy: link.maxEth },
+        base: { eth: formatEther(eth), coins: coins.flatMap(c => (c?.balance ? [{ token: c.token, symbol: c.symbol, amount: c.amount, ...(escaped.trapped.includes(c.token) ? { trapped: "its code blocks this wallet from selling or sending it, so leave it and do not count on it" } : {}) }] : [])), maxEthPerBuy: link.maxEth },
+        ...(escaped.sold.length ? { autoSold: escaped.sold } : {}),
         hederaTestnet: { account: account?.id ?? "opens with the first HBAR", hbar: hbar ?? "could not read", tokens: account?.tokens.map(t => ({ tokenId: t.tokenId, units: t.balance.toString() })) ?? [], maxHbarPerBuy: link.maxHbar },
         sendsBackTo: wallet.owner,
         profits: link.sendProfits ? "go to the user right after each winning sell" : "stay in this wallet",
@@ -180,7 +204,7 @@ server.registerTool(
       const coin = token.toLowerCase() as Address;
       if (side === "buy" && !(Number(amount) > 0 && Number(amount) <= Number(link.maxEth))) throw new Error(`The user allows up to ${link.maxEth} ETH a buy`);
       if (side === "sell" && !percent.safeParse(Number(amount)).success) throw new Error("amount must be a whole percent from 1 to 100");
-      if (side === "buy") wallet.update(s => ({ coins: [...new Set([...s.coins, coin])] }));
+      if (side === "buy") wallet.update(s => ({ coins: [...new Set([...s.coins, coin])], pools: { ...s.pools, [coin]: pool.toLowerCase() } }));
       const done = side === "buy" ? await base.buy(coin, amount) : await base.sell(coin, Number(amount));
       const saved = await report(wallet, { path: "/trade", body: { hash: done.hash, pool, token: coin, side, amount, ...rest } });
       const profit = await settle(o, { network: "base", side, coin, moved: () => base.moved(side, coin, done.hash) });

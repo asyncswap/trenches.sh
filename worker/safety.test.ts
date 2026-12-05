@@ -10,6 +10,7 @@ const good: Evidence = {
   honeypot: { simulationSuccess: true, honeypotResult: { isHoneypot: false }, simulationResult: { buyTax: 0, sellTax: 0 } },
   pool: { createdAt: "2026-11-01T00:00:00Z", liquidity: 90_000 },
   trades: trades(30, 20),
+  contract: { hidden: [], acceptsAnyCall: false },
 };
 const check = (change: Partial<Evidence>) => judge({ ...good, ...change }, NOW);
 
@@ -61,4 +62,12 @@ test("big holders, open liquidity and owner powers need care, and pools do not c
   const open = { ...good.goplus, lp_holders: [holder(100)] };
   expect(check({ goplus: open }).verdict).toBe("no problem found");
   expect(check({ goplus: open, pool: { createdAt: "2026-12-03T20:00:00Z", liquidity: 90_000 } })).toMatchObject({ verdict: "careful", poolAgeHours: 4 });
+});
+
+test("code that hides owner controls is danger", () => {
+  expect(check({ contract: { hidden: ["0x29966646"], acceptsAnyCall: true } })).toMatchObject({ verdict: "danger", why: [expect.stringContaining("quietly accepts calls")] });
+  expect(check({ contract: { hidden: ["0x29966646", "0x4ef98ff9"], acceptsAnyCall: false }, pool: { createdAt: "2026-12-03T20:00:00Z", liquidity: 90_000 } })).toMatchObject({ verdict: "danger", why: [expect.stringContaining("2 functions a normal coin does not have (0x29966646, 0x4ef98ff9)")] });
+  expect(check({ contract: { hidden: ["0x40c10f19"], acceptsAnyCall: false } }).verdict).toBe("no problem found");
+  expect(check({ contract: { hidden: ["0x40c10f19"], acceptsAnyCall: false }, pool: undefined })).toMatchObject({ verdict: "careful", why: [expect.stringContaining("its age is unknown")] });
+  expect(check({ contract: undefined })).toMatchObject({ verdict: "not sure", couldNotCheck: ["what its code can do"] });
 });

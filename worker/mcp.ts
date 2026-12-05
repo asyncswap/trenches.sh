@@ -290,7 +290,7 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     {
       title: "Check a coin for scams",
       description:
-        "Call it before every buy. Checks one token on Base: if Uniswap can trade it, if a test sale works, buy and sell tax, how much the biggest holders have, if the liquidity is locked, what the owner can do, and how many wallets sold lately. The verdict is danger (do not buy), cannot trade (skip it), careful, not sure (something could not be checked) or no problem found, with the reasons.",
+        "Call it before every buy. Checks one token on Base: if Uniswap can trade it, if a test sale works, buy and sell tax, how much the biggest holders have, if the liquidity is locked, what the owner can do, and how many wallets sold lately, and if its code hides owner controls that can stop one wallet from selling. The verdict is danger (do not buy), cannot trade (skip it), careful, not sure (something could not be checked) or no problem found, with the reasons.",
       inputSchema: { token: address.describe("Token on Base, not the pool") },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },

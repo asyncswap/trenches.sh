@@ -1,5 +1,6 @@
 import { createPublicClient, createWalletClient, encodeFunctionData, erc20Abi, formatEther, formatUnits, http, isAddressEqual, parseEther, type Address, type Hex, type PrivateKeyAccount } from "viem";
 import { base } from "viem/chains";
+import { canSendAll, contractRisk } from "../../src/trade/contract";
 import { readReceipt } from "../../src/trade/receipt";
 import type { Moved } from "./profits";
 
@@ -67,10 +68,17 @@ export const baseWallet = (account: PrivateKeyAccount, site: string, rpcUrl?: st
   return {
     coin,
     eth: () => chain.getBalance({ address: account.address }),
+    exit: async (token: Address) => {
+      const held = await coin(token);
+      const [risk, free] = await Promise.all([contractRisk(chain, token), canSendAll(chain, token, account.address, held.balance)]);
+      return { held, risky: risk.acceptsAnyCall, free };
+    },
     buy: async (token: Address, ethAmount: string) => {
       const amount = parseEther(ethAmount);
       const held = await chain.getBalance({ address: account.address });
       if (held < amount + GAS) throw new Error(`This wallet holds ${formatEther(held)} ETH, which does not cover the buy and gas. The user can top it up on trenches`);
+      const risk = await contractRisk(chain, token);
+      if (risk.acceptsAnyCall) throw new Error("This coin's code quietly accepts calls to functions it does not list, a way to hide owner controls such as blocking a wallet from selling. It was not bought");
       const before = await coin(token);
       const { hash } = await swap("buy", token, amount);
       const after = await coin(token);
