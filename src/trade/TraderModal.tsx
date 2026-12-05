@@ -11,9 +11,11 @@ import { Mascot } from "./Mascot";
 import { OFF, type Plan } from "./plan";
 import { AgentLogo } from "./TradeCard";
 import { Field, Key, Modal, num, pct, tone, usePoll } from "./ui";
+import { Live, Stream, useFresh } from "./stream";
 import { lookingAt } from "./watching";
 
 const when = (ms: number) => ago(new Date(ms).toISOString());
+const decisionKey = (e: { ms: number; action?: string }) => `${e.ms}${e.action}`;
 const signed = (n: number) => `${n >= 0 ? "+" : "-"}${usd(Math.abs(n))}`;
 
 const HOLDS = "grid grid-cols-[minmax(4rem,1fr)_6rem_6rem_6rem_5rem] gap-3";
@@ -69,6 +71,7 @@ export const TraderModal = ({ m, title, plan, others = [], onPick, onAgents, onC
   const asked = agent ? hedera.filter(t => t.agent === agent.id && !t.answer) : [];
   const coins = agent ? lookingAt(steps, agent.app) : [];
   const decisions = mine ? log.filter(e => e.kind === "decision" && e.agent === m.agent).slice(-20).reverse() : [];
+  const fresh = useFresh(decisions.map(decisionKey));
   return (
     <Modal wide title={title ?? (m.handle ? `@${m.handle}` : (m.wallet ?? "anon"))} onClose={onClose}>
       {others.length > 1 ? (
@@ -110,13 +113,13 @@ export const TraderModal = ({ m, title, plan, others = [], onPick, onAgents, onC
           </h2>
           {agent.hello ? (
             <Field label="Says" className="whitespace-normal! break-words">
-              {agent.hello} {agent.helloAt ? <span className="text-muted-foreground">{when(agent.helloAt)} ago</span> : null}
+              <Live text={agent.hello} /> {agent.helloAt ? <span className="text-muted-foreground">{when(agent.helloAt)} ago</span> : null}
             </Field>
           ) : null}
-          <Field label="Looking at" fade>{coins.join(", ") || <span className="text-muted-foreground">nothing in the last 10 minutes</span>}</Field>
+          <Field label="Looking at" fade>{coins.length ? <Live text={coins.join(", ")} /> : <span className="text-muted-foreground">nothing in the last 10 minutes</span>}</Field>
           {agent.last ? (
             <Field label="Last step" fade>
-              {agent.last} {agent.lastAt ? <span className="text-muted-foreground">{when(agent.lastAt)} ago</span> : null}
+              <Live text={agent.last} /> {agent.lastAt ? <span className="text-muted-foreground">{when(agent.lastAt)} ago</span> : null}
             </Field>
           ) : null}
           <Field label="Waiting" className="whitespace-normal!">
@@ -196,10 +199,12 @@ export const TraderModal = ({ m, title, plan, others = [], onPick, onAgents, onC
           {decisions.length ? (
             <ol className="max-h-48 overflow-auto">
               {decisions.map(e => (
-                <li key={`${e.ms}${e.action}`} className="flex gap-3">
+                <li key={decisionKey(e)} className="flex gap-3">
                   <span className="w-10 shrink-0 text-muted-foreground">{when(e.ms)}</span>
                   <span className={`w-12 shrink-0 ${e.action === "buy" ? "text-good" : e.action === "sell" ? "text-bad" : "text-muted-foreground"}`}>{(e.action ?? "").toUpperCase()}</span>
-                  <span className="min-w-0 break-words">{[e.blocked, e.symbol, e.detail, e.reason].filter(Boolean).join(" · ")}</span>
+                  <span className="min-w-0 break-words">
+                    <Stream text={[e.blocked, e.symbol, e.detail, e.reason].filter(Boolean).join(" · ")} play={fresh.has(decisionKey(e))} />
+                  </span>
                 </li>
               ))}
             </ol>

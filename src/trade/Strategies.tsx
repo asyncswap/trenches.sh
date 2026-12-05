@@ -61,8 +61,8 @@ const Chart = ({ coin, closes, lines, entries, exits, mine }: { coin: string; cl
             {l.name}
           </span>
         ))}
-        <span className="text-good">▲ test buy</span>
-        <span className="text-bad">▼ test sell</span>
+        <span className="text-good">▲ buy signal</span>
+        <span className="text-bad">▼ sell signal</span>
         {mine.length ? <span><span className="bg-good px-1 font-bold text-background">B</span> <span className="bg-bad px-1 font-bold text-background">S</span> your trades</span> : null}
       </div>
     </div>
