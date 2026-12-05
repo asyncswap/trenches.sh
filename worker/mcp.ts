@@ -23,6 +23,7 @@ import { VIEW_HTML, VIEW_MIME, VIEW_URI } from "./view";
 
 export const MCP_VERSION = "0.1.0";
 const NATIVE = "0x0000000000000000000000000000000000000000";
+const ANYONE = "0x1111111111111111111111111111111111111111";
 const BASE = 8453;
 const THIN_POOL = 50_000;
 
@@ -93,12 +94,29 @@ const tokenDecimals = async (token: string) => {
   return { decimals, symbol };
 };
 
+class NoRoute extends Error {}
+
 const uniswapJson = async (env: Env, path: string, body: Record<string, unknown>, headers: Record<string, string> = {}) => {
   const res = await callUniswap(env, path, body, headers);
   const data = (await res.json()) as Record<string, unknown>;
+  if (path === "/quote" && res.status === 404) throw new NoRoute("Uniswap has no route for this coin");
   if (!res.ok) throw new Error(`Uniswap ${path} ${res.status}: ${String(data.detail ?? data.errorCode ?? data.error ?? "")}`);
   return data;
 };
+
+const canTrade = (env: Env) => (token: string) =>
+  uniswapJson(
+    env,
+    "/quote",
+    { type: "EXACT_INPUT", amount: parseUnits("0.001", 18).toString(), tokenIn: NATIVE, tokenOut: token, tokenInChainId: BASE, tokenOutChainId: BASE, swapper: ANYONE, autoSlippage: "DEFAULT" },
+    { "x-permit2-disabled": "true", "x-erc20eth-enabled": "true" },
+  ).then(
+    () => true,
+    e => {
+      if (e instanceof NoRoute) return false;
+      throw e;
+    },
+  );
 
 const quoteFor = async (env: Env, a: z.output<z.ZodObject<typeof tradeInput>>) => {
   const meta = await tokenDecimals(a.token);
@@ -110,7 +128,9 @@ const quoteFor = async (env: Env, a: z.output<z.ZodObject<typeof tradeInput>>) =
     "/quote",
     { type: "EXACT_INPUT", amount: amount.toString(), tokenIn, tokenOut, tokenInChainId: BASE, tokenOutChainId: BASE, swapper: a.swapper, autoSlippage: "DEFAULT" },
     headers,
-  );
+  ).catch(e => {
+    throw e instanceof NoRoute ? new Error(`Uniswap cannot ${a.side} ${oneLine(meta.symbol)} right now, it has no route for it. ${a.side === "buy" ? "Skip it" : "Try again later"}`) : e;
+  });
   const q = response.quote as { input: { amount: string }; output: { amount: string }; priceImpact?: number; slippage?: number; gasFeeUSD?: string; aggregatedOutputs?: { amount: string; bps?: number; recipient: string }[] };
   const outDecimals = a.side === "buy" ? meta.decimals : 18;
   return {
@@ -270,11 +290,11 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     {
       title: "Check a coin for scams",
       description:
-        "Call it before every buy. Checks one token on Base: if a test sale works, buy and sell tax, how much the biggest holders have, if the liquidity is locked, what the owner can do, and how many wallets sold lately. The verdict is danger (do not buy), careful, not sure (something could not be checked) or no problem found, with the reasons.",
+        "Call it before every buy. Checks one token on Base: if Uniswap can trade it, if a test sale works, buy and sell tax, how much the biggest holders have, if the liquidity is locked, what the owner can do, and how many wallets sold lately. The verdict is danger (do not buy), cannot trade (skip it), careful, not sure (something could not be checked) or no problem found, with the reasons.",
       inputSchema: { token: address.describe("Token on Base, not the pool") },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async ({ token }) => text(await checkCoin(token)),
+    async ({ token }) => text(await checkCoin(token, canTrade(env))),
   );
 
   server.registerTool(
@@ -539,7 +559,7 @@ export const describeCall = (call: Call) => {
     get_wallet: "checked your wallet",
     propose_trade: `proposed a ${side} of ${coin}`,
     report_skip: `skipped ${coin}`,
-    quote_trade: `priced a ${side}`,
+    quote_trade: `priced a ${side} of ${coin === "a pool" ? "a coin" : coin}`,
     prepare_trade: `prepared a ${side}`,
     hedera_pools: "looked for coins on Hedera",
     hedera_candles: "read a chart on Hedera",

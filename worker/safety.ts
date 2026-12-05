@@ -16,7 +16,7 @@ export type Honeypot = {
   simulationResult?: { buyTax?: number; sellTax?: number };
   summary?: { flags?: { description?: string }[] };
 };
-export type Evidence = { goplus?: GoPlus; owners?: Holder[]; lpOwners?: Holder[]; pools?: string[]; honeypot?: Honeypot; pool?: Pick<Pool, "createdAt" | "liquidity">; trades?: Pick<Trade, "kind" | "from">[] };
+export type Evidence = { goplus?: GoPlus; owners?: Holder[]; lpOwners?: Holder[]; pools?: string[]; tradable?: boolean; honeypot?: Honeypot; pool?: Pick<Pool, "createdAt" | "liquidity">; trades?: Pick<Trade, "kind" | "from">[] };
 
 const POWERS: Record<string, string> = {
   is_mintable: "more coins can be made",
@@ -39,7 +39,7 @@ const most = (...list: (number | undefined)[]) => {
   return known.length ? Math.max(...known) : undefined;
 };
 
-export const judge = ({ goplus: g, owners, lpOwners, pools: known = [], honeypot: h, pool, trades }: Evidence, now = Date.now()) => {
+export const judge = ({ goplus: g, owners, lpOwners, pools: known = [], tradable, honeypot: h, pool, trades }: Evidence, now = Date.now()) => {
   const tax = (side: "buy" | "sell") => {
     const read = number(g?.[`${side}_tax`]);
     return round(most(read === undefined ? undefined : read * 100, h?.simulationSuccess ? number(h.simulationResult?.[`${side}Tax`]) : undefined));
@@ -81,15 +81,16 @@ export const judge = ({ goplus: g, owners, lpOwners, pools: known = [], honeypot
     ...Object.entries(POWERS).flatMap(([key, says]) => (yes(g?.[key]) ? [says[0]!.toUpperCase() + says.slice(1)] : [])),
   ];
   const unknown = [
+    ...(tradable === undefined ? ["if Uniswap can trade it"] : []),
     ...(tested || (sellers ?? 0) >= 5 ? [] : ["if it can be sold"]),
     ...(listed ? [] : ["who holds it"]),
     ...(locked === undefined ? ["if the liquidity is locked"] : []),
     ...(g && number(g.sell_tax) !== undefined ? [] : tested ? [] : ["the tax"]),
   ];
-  const verdict = danger.length ? "danger" : careful.length ? "careful" : unknown.length ? "not sure" : "no problem found";
+  const verdict = danger.length ? "danger" : tradable === false ? "cannot trade" : careful.length ? "careful" : unknown.length ? "not sure" : "no problem found";
   return {
     verdict,
-    why: [...danger, ...careful],
+    why: [...(tradable === false ? ["Uniswap has no route for this coin, so it cannot be traded here"] : []), ...danger, ...careful],
     ...(unknown.length ? { couldNotCheck: unknown } : {}),
     testSale: h ? (tested ? "worked" : "failed") : "not possible for this coin",
     ...(buyTax === undefined ? {} : { buyTaxPercent: buyTax }),
@@ -101,9 +102,11 @@ export const judge = ({ goplus: g, owners, lpOwners, pools: known = [], honeypot
     next:
       verdict === "danger"
         ? "Do not buy it. Call report_skip with the reason."
-        : verdict === "no problem found"
-          ? "Nothing bad showed up, but this is not a promise. The price can still crash."
-          : "It can still go wrong. Tell the user what you found. If you buy, keep it small.",
+        : verdict === "cannot trade"
+          ? "Skip it and do not ask for a price. Call report_skip with the reason."
+          : verdict === "no problem found"
+            ? "Nothing bad showed up, but this is not a promise. The price can still crash."
+            : "It can still go wrong. Tell the user what you found. If you buy, keep it small.",
   };
 };
 
@@ -133,7 +136,7 @@ const holdersOf = async (token: string): Promise<Holder[] | undefined> => {
 
 const kept = new Map<string, { at: number; answer: ReturnType<typeof judge> }>();
 
-export const checkCoin = async (address: string, now = Date.now()) => {
+export const checkCoin = async (address: string, canTrade: (token: string) => Promise<boolean>, now = Date.now()) => {
   const token = address.toLowerCase();
   const last = kept.get(token);
   if (last && now - last.at < KEEP) return last.answer;
@@ -141,7 +144,8 @@ export const checkCoin = async (address: string, now = Date.now()) => {
   const pools = poolsOfToken(token).catch(quiet);
   const pool = pools.then(() => tokenPool(token)).then(p => p ?? undefined, quiet);
   const lp = pool.then(p => (p?.address.length === 42 && p.dex.includes("v2") ? holdersOf(p.address) : undefined)).catch(quiet);
-  const [goplus, honeypot, owners, lpOwners, all, p, trades] = await Promise.all([
+  const [tradable, goplus, honeypot, owners, lpOwners, all, p, trades] = await Promise.all([
+    canTrade(token).catch(quiet),
     fromGoPlus(token).catch(quiet), fromHoneypot(token).catch(quiet),
     holdersOf(token).catch(quiet),
     lp,
@@ -150,8 +154,8 @@ export const checkCoin = async (address: string, now = Date.now()) => {
     pool.then(p => (p ? poolTrades(p.address, token) : undefined)).catch(quiet),
   ]);
   if (!goplus && !honeypot && !trades) throw new Error("Could not check that coin right now. Try again in a minute, and do not buy it before that");
-  const answer = judge({ goplus, owners, lpOwners, pools: all?.map(x => x.address.toLowerCase()), honeypot, pool: p, trades }, now);
-  if (goplus || (owners && honeypot)) {
+  const answer = judge({ goplus, owners, lpOwners, pools: all?.map(x => x.address.toLowerCase()), tradable, honeypot, pool: p, trades }, now);
+  if (tradable !== undefined && (goplus || (owners && honeypot))) {
     kept.set(token, { at: now, answer });
     if (kept.size > 500) kept.delete(kept.keys().next().value!);
   }

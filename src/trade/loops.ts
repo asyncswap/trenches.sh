@@ -133,7 +133,7 @@ export const LOOPS: Loop[] = [
       START,
       "Do not propose any trade in this loop.",
       "Call discover with list new and limit 40. Keep coins with more than $50,000 of liquidity that you have not told me about before.",
-      "Call check_coin and pool_trades on the best 5. Drop a coin when check_coin says danger. Count the different wallets that bought and that sold, and look for one wallet behind most of the volume. A coin with no sells may be one you cannot sell.",
+      "Call check_coin and pool_trades on the best 5. Drop a coin when check_coin says danger or cannot trade. Count the different wallets that bought and that sold, and look for one wallet behind most of the volume. A coin with no sells may be one you cannot sell.",
       "Give me at most 3 coins. For each one: its name and token address, age, liquidity, buyers and sellers, one good sign and one bad sign.",
       "For the coins you dropped, call report_skip with the reason. If none is worth it, say so in one line.",
     ].join("\n"),

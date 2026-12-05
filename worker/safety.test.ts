@@ -5,6 +5,7 @@ const NOW = Date.parse("2026-12-04T00:00:00Z");
 const holder = (percent: number, extra = {}) => ({ address: `0x${"aa".repeat(20)}`, percent: String(percent / 100), is_locked: 0, is_contract: 0, ...extra });
 const trades = (buys: number, sells: number) => [...Array(buys)].map((_, i) => ({ kind: "buy" as const, from: `b${i}` })).concat([...Array(sells)].map((_, i) => ({ kind: "sell" as const, from: `s${i}` })) as never[]);
 const good: Evidence = {
+  tradable: true,
   goplus: { sell_tax: "0", buy_tax: "0", is_open_source: "1", holder_count: "900", holders: [holder(4), holder(3)], lp_holders: [holder(100, { is_locked: 1 })] },
   honeypot: { simulationSuccess: true, honeypotResult: { isHoneypot: false }, simulationResult: { buyTax: 0, sellTax: 0 } },
   pool: { createdAt: "2026-11-01T00:00:00Z", liquidity: 90_000 },
@@ -17,6 +18,12 @@ test("a coin passes only when everything could be checked", () => {
   expect(check({ goplus: undefined })).toMatchObject({ verdict: "not sure", couldNotCheck: ["who holds it", "if the liquidity is locked"] });
   expect(check({ honeypot: undefined, trades: trades(3, 1) }).couldNotCheck).toEqual(["if it can be sold"]);
   expect(check({ honeypot: undefined }).verdict).toBe("no problem found");
+});
+
+test("a coin Uniswap has no route for is skipped, and danger still comes first", () => {
+  expect(check({ tradable: false })).toMatchObject({ verdict: "cannot trade", next: expect.stringContaining("Skip it") });
+  expect(check({ tradable: false, trades: trades(25, 0) }).verdict).toBe("danger");
+  expect(check({ tradable: undefined })).toMatchObject({ verdict: "not sure", couldNotCheck: ["if Uniswap can trade it"] });
 });
 
 test("holders come from the backup when GoPlus has none", () => {
