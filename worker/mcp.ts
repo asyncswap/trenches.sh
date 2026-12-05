@@ -10,7 +10,7 @@ import { CANDLES } from "../src/trade/candles";
 import { AI_PICKS, chatPrompt, CHOICES, DEFAULT_PLAN } from "../src/trade/plan";
 import { isEthPool } from "../src/trade/ethPool";
 import { proposalLink, REASON_LIMIT, validAmount } from "../src/trade/proposal";
-import { agentByKey, checkIn, planOf, saveProposal, saveSkip, touchAgent, type AgentRef } from "./agents";
+import { agentByKey, checkIn, planOf, saveProposal, saveSkip, touchAgent, traderDetail, type AgentRef } from "./agents";
 import { chartData, oneLine, textChart } from "./chart";
 import { callUniswap, gecko, secondCandles, type Env } from "./index";
 import { HEDERA_CANDLE, hederaTokenCandles } from "./hedera-market";
@@ -18,7 +18,7 @@ import { HEDERA_MAX_HBAR, TOKEN_ID, hederaHoldings, hederaPools, hederaReport, h
 import { lookUpName } from "./names";
 import { clientFor } from "./rpc";
 import { checkCoin } from "./safety";
-import { chainOf } from "./store";
+import { boardForAgents, chainOf, leaderboard } from "./store";
 import { VIEW_HTML, VIEW_MIME, VIEW_URI } from "./view";
 
 export const MCP_VERSION = "0.1.0";
@@ -170,7 +170,7 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     { name: "trenches", version: MCP_VERSION },
     {
       instructions:
-        "trenches finds and trades new token pairs on Base through the Uniswap Trading API, with a 0.5% front-end fee. Use discover or find_pools to pick a pool, and get_pool, pool_trades and pool_candles to read it. pool_candles also returns a text chart: when the chat does not draw charts, show it to the user in a code block when they ask for a chart or when you propose a trade. To trade for a person in a chat, call propose_trade and show them the link: they approve it with their own wallet on trenches, and nothing trades until they do. get_wallet shows what they hold afterwards. Use quote_trade and prepare_trade only when you control a wallet yourself: trenches never signs or sends, so that wallet sends the approval first when one is returned, then calls prepare_trade again for the swap. Thin and new pools are risky: check liquidity and the trade tape before trading, and call check_coin before every buy. On Hedera testnet, use hedera_pools, hedera_candles and propose_hedera_trade, then hedera_trades to see if an approved trade went through." +
+        "trenches finds and trades new token pairs on Base through the Uniswap Trading API, with a 0.5% front-end fee. Use discover or find_pools to pick a pool, and get_pool, pool_trades and pool_candles to read it. leaderboard shows who is winning and what they hold. pool_candles also returns a text chart: when the chat does not draw charts, show it to the user in a code block when they ask for a chart or when you propose a trade. To trade for a person in a chat, call propose_trade and show them the link: they approve it with their own wallet on trenches, and nothing trades until they do. get_wallet shows what they hold afterwards. Use quote_trade and prepare_trade only when you control a wallet yourself: trenches never signs or sends, so that wallet sends the approval first when one is returned, then calls prepare_trade again for the swap. Thin and new pools are risky: check liquidity and the trade tape before trading, and call check_coin before every buy. On Hedera testnet, use hedera_pools, hedera_candles and propose_hedera_trade, then hedera_trades to see if an approved trade went through." +
         (agent ? " Call check_in first, with a short hello: the user is waiting to see it, and it returns their settings, their wallet, the coins they hold and what they answered to your earlier trades. Call it again before each new look, and read the coins they hold before you look for new ones. When you look at a coin and decide not to trade it, call report_skip with the reason, so the user sees what you passed on." : ""),
     },
   );
@@ -318,6 +318,28 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({ name }) => text(await lookUpName(env, name)),
+  );
+
+  server.registerTool(
+    "leaderboard",
+    {
+      title: "Leaderboard",
+      description:
+        "The trenches leaderboard: traders and agents ranked by return on coins they sold, with win rate, trade count, coins held, strategy and when the agent was last seen. Pass the key of a row to read that trader's coins and last trades instead.",
+      inputSchema: {
+        limit: z.number().int().min(1).max(100).default(20),
+        key: z.string().regex(/^[0-9a-f]{16}$/).optional().describe("Key of a leaderboard row, to read its coins and trades"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ limit, key }) => {
+      if (!env.DB) throw new Error("The leaderboard is not available here");
+      if (key) {
+        const t = await traderDetail(env.DB, chainOf(env), key);
+        return text({ ...t, trades: t.trades.slice(0, limit) });
+      }
+      return text(boardForAgents(await leaderboard(env.DB, chainOf(env)), limit));
+    },
   );
 
   server.registerTool(
@@ -557,6 +579,7 @@ export const describeCall = (call: Call) => {
     pool_candles: `read ${coin} on ${size} candles`,
     check_coin: `checked ${coin === "a pool" ? "a coin" : coin} for scams`,
     get_wallet: "checked your wallet",
+    leaderboard: a.key ? "read a trader on the leaderboard" : "read the leaderboard",
     propose_trade: `proposed a ${side} of ${coin}`,
     report_skip: `skipped ${coin}`,
     quote_trade: `priced a ${side} of ${coin === "a pool" ? "a coin" : coin}`,

@@ -206,10 +206,7 @@ export type BoardMember = { key: string; ens?: string | null; handle: string | n
 
 type BoardRow = Omit<BoardMember, "key"> & { user: string };
 
-export const handleUsers = async (env: StoreEnv) => {
-  const db = env.DB;
-  if (!db) return json({ error: "storage is not set up" }, 503);
-  const chain = chainOf(env);
+export const leaderboard = async (db: Db, chain: number): Promise<BoardMember[]> => {
   const [users, agents, scores, live] = await Promise.all([
     db
       .prepare(
@@ -245,8 +242,27 @@ export const handleUsers = async (env: StoreEnv) => {
     return [...byAgent, { ...who, joined: u.created_at, id: null, agent: null, seen: null, strategy: null, candle: null, ...(byHand ?? none) }];
   });
   rows.sort((a, b) => (b.returnPct ?? -Infinity) - (a.returnPct ?? -Infinity) || (b.seen ?? 0) - (a.seen ?? 0) || b.trades - a.trades || 0);
-  const keyed = await Promise.all(rows.map(async ({ user, ...r }) => ({ key: await traderKey(user, r.agent), ens: names.get(scoreKey(user, r.agent)) ?? null, ...r })));
-  return new Response(JSON.stringify(keyed), { headers: { "content-type": "application/json", "cache-control": "public, max-age=10" } });
+  return Promise.all(rows.map(async ({ user, ...r }) => ({ key: await traderKey(user, r.agent), ens: names.get(scoreKey(user, r.agent)) ?? null, ...r })));
+};
+
+export const boardForAgents = (rows: BoardMember[], limit: number) =>
+  rows.slice(0, limit).map((r, i) => ({
+    rank: i + 1,
+    key: r.key,
+    trader: r.ens ?? (r.handle ? `@${r.handle}` : r.wallet),
+    agent: r.agent ?? "by hand",
+    returnPct: r.returnPct,
+    winRatePct: r.winRatePct,
+    trades: r.trades,
+    holds: r.holds,
+    strategy: r.strategy,
+    candle: r.candle,
+    lastSeen: r.seen,
+  }));
+
+export const handleUsers = async (env: StoreEnv) => {
+  if (!env.DB) return json({ error: "storage is not set up" }, 503);
+  return new Response(JSON.stringify(await leaderboard(env.DB, chainOf(env))), { headers: { "content-type": "application/json", "cache-control": "public, max-age=10" } });
 };
 
 export const handleTrader = async (env: StoreEnv, key: string) => {

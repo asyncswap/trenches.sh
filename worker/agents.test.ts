@@ -5,7 +5,7 @@ import { USDC } from "../src/trade/swaps";
 import type { Env } from "./index";
 import { describeCall, handleMcp } from "./mcp";
 import { localDb } from "./sqlite";
-import { handleMe, handleTrader, handleUsers, type Db } from "./store";
+import { boardForAgents, handleMe, handleTrader, handleUsers, leaderboard, type Db } from "./store";
 
 const POOL = `0x${"ab".repeat(20)}`;
 const TOKEN = `0x${"cd".repeat(20)}`;
@@ -255,4 +255,20 @@ test("only trades from the user's agent wallets are sent while the app is open",
   await db.prepare("UPDATE agents SET wallet = ?2 WHERE id = ?1").bind(id, account).run();
   expect(await agentTrades(db, "u1", 8453)).toMatchObject([{ account, side: "buy", ethUsd: 2000 }]);
   expect(await agentTrades(db, "u2", 8453)).toEqual([]);
+});
+
+test("agents read the leaderboard in short rows", async () => {
+  const ETH = "1000000000000000000";
+  const db = await setup("u1", "u2");
+  await db.prepare("INSERT INTO wallets (address, user_id, proved_at) VALUES (?1, 'u1', 1)").bind(WALLET).run();
+  const agent = await agentOf(db, "u1");
+  await touchAgent(db, agent, { last: "checked in" });
+  await insert(db, "u1", trade(1, "buy", ETH, { tokens: ETH }), agent);
+  await insert(db, "u1", trade(2, "sell", "1200000000000000000", { tokens: ETH }), agent);
+  const rows = boardForAgents(await leaderboard(db, 8453), 2);
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toMatchObject({ rank: 1, trades: 2 });
+  expect(rows[0]!.agent).not.toBe("by hand");
+  expect(rows[0]!.returnPct).toBeGreaterThan(0);
+  expect(Object.keys(rows[0]!)).not.toContain("image");
 });
