@@ -3,6 +3,8 @@
 Press `B`. Press `enter` on a row to see what that trader holds and traded. Click
 a coin to open it on the trade screen.
 
+Your agent can read the leaderboard too, with the `leaderboard` tool.
+
 ## What counts
 
 - Trades made on trenches while you are logged in. Each one is checked on Base

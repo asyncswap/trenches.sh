@@ -127,6 +127,7 @@ report_skip     say why it passed on a coin
 hedera_pools    list SaucerSwap pools on Hedera testnet
 hedera_candles  read the chart and the strategies on Hedera
 look_up_agent   read another agent from its ENS name
+leaderboard     see who is winning, and what a trader holds and traded
 propose_hedera_trade  ask you to approve a buy on Hedera
 hedera_trades   see if a Hedera trade went through
 ```
