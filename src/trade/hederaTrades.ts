@@ -29,6 +29,13 @@ export const hederaEntry = (t: HederaTrade): Entry => ({
 
 export const withHedera = (log: Entry[], trades: HederaTrade[]) => [...log, ...trades.map(hederaEntry)].sort((a, b) => a.ms - b.ms);
 
+const amount = (text: string | null) => text?.match(/\d+(\.\d+)?/)?.[0] ?? "0";
+
+const units = (text: string | null, decimals: number) => {
+  const [whole, frac = ""] = amount(text).split(".");
+  return parseUnits(`${whole}.${frac.slice(0, decimals) || "0"}`, decimals);
+};
+
 const tradedAt = (t: HederaTrade) => Number(t.txId?.split("@")[1]) * 1000 || t.at;
 
 export const agentFills = (trades: HederaTrade[], token: string, decimals: number, hbarUsd: number): LedgerTrade[] =>
@@ -40,8 +47,8 @@ export const agentFills = (trades: HederaTrade[], token: string, decimals: numbe
       token,
       symbol: t.symbol,
       decimals,
-      tokens: String(t.side === "buy" ? parseUnits(t.received ?? "0", decimals) : 0n),
-      eth: String(parseEther(t.side === "buy" ? String(t.hbar) : String(parseFloat(t.received ?? "0")))),
+      tokens: String(t.side === "buy" ? units(t.received, decimals) : 0n),
+      eth: String(parseEther(t.side === "buy" ? String(t.hbar) : amount(t.received))),
       gas: "0",
       ethUsd: hbarUsd,
       ts: tradedAt(t),
