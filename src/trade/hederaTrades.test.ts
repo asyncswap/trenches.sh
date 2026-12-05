@@ -23,3 +23,9 @@ test("a wallet's own Hedera swaps keep their side, size and time", () => {
   const at = "2026-12-04T11:00:00.000Z";
   expect(walletFills([{ hash: "h", kind: "sell", usd: 2, baseAmount: 1.5, priceUsd: 1.33, from: "0xAB", at }], "0.0.1", "SAUCE", 6)).toMatchObject([{ account: "0xab", side: "sell", tokens: "1500000", eth: "2000000000000000000", ethUsd: 1, ts: Date.parse(at) }]);
 });
+
+test("a received amount with the coin name still makes a fill", () => {
+  const done = { ...trade, answer: "approved", status: "done", received: "1159.658045 SAUCE", txId: "0.0.5@20.1" } as HederaTrade;
+  expect(agentFills([done], "0.0.1", 6, 0.1)[0]?.tokens).toBe("1159658045");
+  expect(agentFills([{ ...done, received: "1.1234567 SAUCE" }], "0.0.1", 6, 0.1)[0]?.tokens).toBe("1123456");
+});
