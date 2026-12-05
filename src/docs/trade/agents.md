@@ -141,6 +141,18 @@ trade_hedera    buy or sell on Hedera testnet
 send_back       send a coin back to your wallet
 ```
 
+## Coins that trap a wallet
+
+Some coins let everyone sell except the wallets their owner picks. check_coin
+reads the coin's code and says danger when it hides owner controls: code that
+quietly accepts calls it does not list, or a coin under a week old with
+functions a normal coin does not have.
+
+The agent's own wallet will not buy a coin whose code accepts hidden calls.
+Each time it reads its balances it checks every coin it holds. If a coin hides
+owner controls and can still be sold, it sells all of it on its own and says
+so. If a coin can no longer be sent, the wallet marks it trapped.
+
 ## Trading on Hedera
 
 Your chat can also propose a buy on SaucerSwap, on Hedera testnet, paid in HBAR.

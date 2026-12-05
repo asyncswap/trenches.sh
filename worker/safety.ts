@@ -1,4 +1,6 @@
+import { contractRisk, type ContractRisk } from "../src/trade/contract";
 import { poolsOfToken, poolTrades, tokenPool, type Pool, type Trade } from "../src/trade/market";
+import { clientFor } from "./rpc";
 
 const TIMEOUT = 8_000;
 const KEEP = 2 * 60_000;
@@ -16,7 +18,7 @@ export type Honeypot = {
   simulationResult?: { buyTax?: number; sellTax?: number };
   summary?: { flags?: { description?: string }[] };
 };
-export type Evidence = { goplus?: GoPlus; owners?: Holder[]; lpOwners?: Holder[]; pools?: string[]; tradable?: boolean; honeypot?: Honeypot; pool?: Pick<Pool, "createdAt" | "liquidity">; trades?: Pick<Trade, "kind" | "from">[] };
+export type Evidence = { goplus?: GoPlus; owners?: Holder[]; lpOwners?: Holder[]; pools?: string[]; tradable?: boolean; honeypot?: Honeypot; pool?: Pick<Pool, "createdAt" | "liquidity">; trades?: Pick<Trade, "kind" | "from">[]; contract?: ContractRisk };
 
 const POWERS: Record<string, string> = {
   is_mintable: "more coins can be made",
@@ -39,7 +41,7 @@ const most = (...list: (number | undefined)[]) => {
   return known.length ? Math.max(...known) : undefined;
 };
 
-export const judge = ({ goplus: g, owners, lpOwners, pools: known = [], tradable, honeypot: h, pool, trades }: Evidence, now = Date.now()) => {
+export const judge = ({ goplus: g, owners, lpOwners, pools: known = [], tradable, honeypot: h, pool, trades, contract }: Evidence, now = Date.now()) => {
   const tax = (side: "buy" | "sell") => {
     const read = number(g?.[`${side}_tax`]);
     return round(most(read === undefined ? undefined : read * 100, h?.simulationSuccess ? number(h.simulationResult?.[`${side}Tax`]) : undefined));
@@ -60,6 +62,7 @@ export const judge = ({ goplus: g, owners, lpOwners, pools: known = [], tradable
 
   const flagged = h?.honeypotResult?.isHoneypot === true;
   const sells = tested && (sellers ?? 0) >= 20 && age !== undefined && age >= YOUNG;
+  const young = age !== undefined && age < YOUNG;
 
   const danger = [
     ...(faked ? ["One wallet holds more coins than exist, so the owner can make coins and sell them"] : []),
@@ -69,9 +72,12 @@ export const judge = ({ goplus: g, owners, lpOwners, pools: known = [], tradable
     ...(yes(g?.cannot_buy) ? ["It cannot be bought"] : []),
     ...((sellTax ?? 0) >= 20 ? [`Selling costs ${sellTax}% tax`] : []),
     ...(sellers === 0 && (buyers ?? 0) >= 20 ? [`${buyers} wallets bought lately and none sold`] : []),
+    ...(contract?.acceptsAnyCall ? ["Its code quietly accepts calls to functions it does not list, a way to hide owner controls such as blocking one wallet from selling"] : []),
+    ...(young && contract?.hidden.length ? [`It is under a week old and its code has ${contract.hidden.length} functions a normal coin does not have (${contract.hidden.slice(0, 5).join(", ")}), which can block wallets from selling`] : []),
   ];
   const careful = [
     ...(flagged && sells ? [`One scanner says some wallets could not sell it, but ${sellers} sold lately`] : []),
+    ...(age === undefined && contract?.hidden.length ? [`Its code has ${contract.hidden.length} functions a normal coin does not have, and its age is unknown`] : []),
     ...((buyTax ?? 0) > 5 ? [`Buying costs ${buyTax}% tax`] : []),
     ...((sellTax ?? 0) > 5 && (sellTax ?? 0) < 20 ? [`Selling costs ${sellTax}% tax`] : []),
     ...((top ?? 0) > 10 ? [`One wallet or contract holds ${top}% of it`] : []),
@@ -84,6 +90,7 @@ export const judge = ({ goplus: g, owners, lpOwners, pools: known = [], tradable
     ...(tradable === undefined ? ["if Uniswap can trade it"] : []),
     ...(tested || (sellers ?? 0) >= 5 ? [] : ["if it can be sold"]),
     ...(listed ? [] : ["who holds it"]),
+    ...(contract ? [] : ["what its code can do"]),
     ...(locked === undefined ? ["if the liquidity is locked"] : []),
     ...(g && number(g.sell_tax) !== undefined ? [] : tested ? [] : ["the tax"]),
   ];
@@ -144,7 +151,7 @@ export const checkCoin = async (address: string, canTrade: (token: string) => Pr
   const pools = poolsOfToken(token).catch(quiet);
   const pool = pools.then(() => tokenPool(token)).then(p => p ?? undefined, quiet);
   const lp = pool.then(p => (p?.address.length === 42 && p.dex.includes("v2") ? holdersOf(p.address) : undefined)).catch(quiet);
-  const [tradable, goplus, honeypot, owners, lpOwners, all, p, trades] = await Promise.all([
+  const [tradable, goplus, honeypot, owners, lpOwners, all, p, trades, contract] = await Promise.all([
     canTrade(token).catch(quiet),
     fromGoPlus(token).catch(quiet), fromHoneypot(token).catch(quiet),
     holdersOf(token).catch(quiet),
@@ -152,9 +159,10 @@ export const checkCoin = async (address: string, canTrade: (token: string) => Pr
     pools,
     pool,
     pool.then(p => (p ? poolTrades(p.address, token) : undefined)).catch(quiet),
+    contractRisk(clientFor(), token as `0x${string}`).catch(quiet),
   ]);
   if (!goplus && !honeypot && !trades) throw new Error("Could not check that coin right now. Try again in a minute, and do not buy it before that");
-  const answer = judge({ goplus, owners, lpOwners, pools: all?.map(x => x.address.toLowerCase()), tradable, honeypot, pool: p, trades }, now);
+  const answer = judge({ goplus, owners, lpOwners, pools: all?.map(x => x.address.toLowerCase()), tradable, honeypot, pool: p, trades, contract }, now);
   if (tradable !== undefined && (goplus || (owners && honeypot))) {
     kept.set(token, { at: now, answer });
     if (kept.size > 500) kept.delete(kept.keys().next().value!);
