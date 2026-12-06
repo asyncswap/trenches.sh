@@ -112,6 +112,11 @@ const trade = async (pool: Pool, side: "buy" | "sell", amount: bigint, account: 
   }
 };
 
+export const tradeOn = trade;
+export const onTradeStatus = (f: (s: Status) => void) => {
+  pushStatus = f;
+};
+
 const login = () => {
   try {
     openLogin();

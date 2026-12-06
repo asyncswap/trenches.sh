@@ -3,6 +3,7 @@ import index from "./index.html";
 import legal from "./legal.html";
 import desk from "./desk.html";
 import trade from "./trade.html";
+import alt from "./alt.html";
 import { FORK_RPC } from "../dev/anvil";
 import { agentsRoute } from "../dev/agents";
 import { permissionRoute } from "../dev/permission";
@@ -55,6 +56,8 @@ const server = serve({
 
     "/desk": desk,
     "/trade": trade,
+    "/alt": alt,
+    "/alt/*": alt,
     "/api/dev/agents": agentsRoute,
     "/api/dev/permission": permissionRoute,
     "/api/uniswap/*": req => uniswap(req, process.env as never, new URL(req.url).pathname.slice("/api/uniswap".length)),

@@ -10,9 +10,9 @@ import { Action, Field, INPUT, Modal, num, usePoll } from "./ui";
 import { FORK, publicClient, useWallet } from "./wallet";
 
 export const WALLET_APPS = ["Claude Code", "Codex"];
-const COINS: Record<Network, { symbol: string; name: string; note: string; picks: string[] }> = { base: { symbol: "ETH", name: "Base", note: "Real money. Only put in what you can lose.", picks: ["0.002", "0.005", "0.01"] }, hedera: { symbol: "HBAR", name: "Hedera testnet", note: "Test money, good for a first try.", picks: ["20", "50", "100"] } };
+export const COINS: Record<Network, { symbol: string; name: string; note: string; picks: string[] }> = { base: { symbol: "ETH", name: "Base", note: "Real money. Only put in what you can lose.", picks: ["0.002", "0.005", "0.01"] }, hedera: { symbol: "HBAR", name: "Hedera testnet", note: "Test money, good for a first try.", picks: ["20", "50", "100"] } };
 
-const commandFor = (app: string, key: string) => {
+export const walletCommand = (app: string, key: string) => {
   const site = location.origin === "https://trenches.sh" ? "" : ` ${location.origin}`;
   const env = FORK ? `${app === "Codex" ? "--env" : "-e"} BASE_RPC_URL=http://127.0.0.1:8545 ` : "";
   const cli = app === "Codex" ? "codex" : "claude";
@@ -32,7 +32,7 @@ const SetUp = ({ agent }: { agent: Connected }) => {
   const [error, setError] = useState<string>();
   const { label, copy } = useCopy();
   const { ens } = useConnections();
-  const command = key && commandFor(agent.app, key);
+  const command = key && walletCommand(agent.app, key);
   return (
     <>
       <p>Give {agent.app} its own wallet and it can trade by itself, without asking you each time. It can only spend what you put in it.</p>
