@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -18,7 +18,13 @@ import {
   type Line,
 } from "../trade/backtest";
 import type { CandleSize } from "../trade/candles";
-import { searchPools, tokenPool, topPools } from "../trade/market";
+import {
+  searchPools,
+  tokenPool,
+  topPools,
+  usd,
+  type Pool,
+} from "../trade/market";
 import { saveChatPlan, useChatPlan } from "../trade/chat";
 import { X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -309,9 +315,48 @@ const TradeCoins = ({ onShow }: { onShow: (pool: string) => void }) => {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [hints, setHints] = useState<Pool[]>([]);
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState(0);
+  useEffect(() => {
+    const q = text.trim();
+    if (q.length < 2 || ADDRESS.test(q)) return setHints([]);
+    let live = true;
+    const id = setTimeout(async () => {
+      const found = await searchPools(q).catch(() => []);
+      const seen = new Set<string>();
+      if (live)
+        setHints(
+          found
+            .filter(
+              (p) => !seen.has(p.base.address) && seen.add(p.base.address),
+            )
+            .slice(0, 6),
+        );
+      setAt(0);
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(id);
+    };
+  }, [text]);
+  const pick = (found: Pool) => {
+    const next = {
+      token: found.base.address.toLowerCase(),
+      symbol: found.base.symbol,
+      pool: found.address.toLowerCase(),
+    };
+    if (!coins.some((c) => c.token === next.token))
+      saveChatPlan({ coins: [...coins, next].slice(0, 10) });
+    onShow(next.pool);
+    setText("");
+    setHints([]);
+    setOpen(false);
+  };
   const add = async () => {
     const q = text.trim();
     if (!q || busy) return;
+    if (open && hints[at]) return pick(hints[at]!);
     setBusy(true);
     setError(undefined);
     try {
@@ -319,15 +364,7 @@ const TradeCoins = ({ onShow }: { onShow: (pool: string) => void }) => {
         ? await tokenPool(q)
         : (await searchPools(q))[0];
       if (!found) throw new Error("No pool found for that token.");
-      const next = {
-        token: found.base.address.toLowerCase(),
-        symbol: found.base.symbol,
-        pool: found.address.toLowerCase(),
-      };
-      if (!coins.some((c) => c.token === next.token))
-        saveChatPlan({ coins: [...coins, next].slice(0, 10) });
-      onShow(next.pool);
-      setText("");
+      pick(found);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -342,13 +379,61 @@ const TradeCoins = ({ onShow }: { onShow: (pool: string) => void }) => {
           void add();
         }}
       >
-        <Input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Token address or symbol for your agent to trade"
-          aria-label="Token to trade"
-          className="h-9"
-        />
+        <div className="relative flex-1">
+          <Input
+            value={text}
+            onChange={(e) => (setText(e.target.value), setOpen(true))}
+            onFocus={() => setOpen(true)}
+            onBlur={() => setTimeout(() => setOpen(false), 150)}
+            onKeyDown={(e) => {
+              if (!open || !hints.length) return;
+              if (e.key === "ArrowDown")
+                (e.preventDefault(), setAt((i) => (i + 1) % hints.length));
+              else if (e.key === "ArrowUp")
+                (e.preventDefault(),
+                  setAt((i) => (i + hints.length - 1) % hints.length));
+              else if (e.key === "Escape") setOpen(false);
+            }}
+            role="combobox"
+            aria-expanded={open && hints.length > 0}
+            aria-autocomplete="list"
+            autoComplete="off"
+            placeholder="Token address or symbol for your agent to trade"
+            aria-label="Token to trade"
+            className="h-9"
+          />
+          {open && hints.length ? (
+            <div
+              role="listbox"
+              className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+            >
+              {hints.map((p, i) => (
+                <button
+                  key={p.base.address}
+                  type="button"
+                  role="option"
+                  aria-selected={i === at}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseEnter={() => setAt(i)}
+                  onClick={() => pick(p)}
+                  className={cn(
+                    "flex w-full min-w-0 items-center gap-2.5 rounded-sm px-2 py-1.5 text-left text-sm",
+                    i === at && "bg-accent",
+                  )}
+                >
+                  <TokenIcon token={p.base} className="size-5" />
+                  <span className="font-medium">{p.base.symbol}</span>
+                  <span className="fade-x min-w-0 flex-1 overflow-hidden whitespace-nowrap text-muted-foreground">
+                    {p.base.name}
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                    {usd(p.liquidity)} liq
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
         <Button type="submit" variant="outline" disabled={busy || !text.trim()}>
           {busy ? "Finding" : "Add"}
         </Button>
