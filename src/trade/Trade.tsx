@@ -41,7 +41,7 @@ import { recordTrade } from "./record";
 import { countSince, isEth, type Swap } from "./swaps";
 import { Trader } from "./Trader";
 import { TokenIcon, Action, Avatar, Box, Field, INPUT, Key, Modal, num, pct, short, tone, useKeys, usePoll, useStored } from "./ui";
-import { FORK, connect, disconnect, openLogin, logout, publicClient, useBalances, useWallet } from "./wallet";
+import { FORK, LOGIN_BLOCKED, connect, disconnect, openLogin, logout, publicClient, useBalances, useWallet } from "./wallet";
 
 const SpendModal = process.env.NODE_ENV === "production" ? undefined : lazy(() => import("./Spend"));
 
@@ -888,6 +888,10 @@ export const Trade = () => {
   const setStatus = (s: Status) => (setStatusRaw(s), setLogs(l => [...l.slice(-199), { ...s, at: Date.now() }]));
   const [refresh, setRefresh] = useState(0);
   pushStatus = setStatus;
+  const blocked = useWallet().loginBlocked;
+  useEffect(() => {
+    if (blocked) setStatus({ tone: "bad", text: LOGIN_BLOCKED });
+  }, [blocked]);
 
   useEffect(() => {
     const id = setTimeout(() => setSearch(query.trim()), 350);
