@@ -130,7 +130,15 @@ export const StrategyDemo = ({
   );
   const strategy = preview ? own : given;
   const [token, setToken] = useState(UNI);
-  const found = usePoll(() => tokenPool(token), [token], 300_000);
+  const found = usePoll(
+    async () => {
+      const pool = await tokenPool(token);
+      if (!pool) throw new Error("No pool found for this coin.");
+      return pool;
+    },
+    [token],
+    300_000,
+  );
   const shown = found.value;
   const coin = shown
     ? { pool: shown.address, symbol: shown.base.symbol }
@@ -248,7 +256,8 @@ export const StrategyDemo = ({
           </>
         ) : (
           <p className="py-10 text-center text-sm text-muted-foreground">
-            {candles.error ??
+            {found.error ??
+              candles.error ??
               (bars
                 ? "Not enough trades at this candle size."
                 : "Running the strategy")}
@@ -270,6 +279,7 @@ const TradeCoins = ({ onShow }: { onShow: (pool: string) => void }) => {
   const [hints, setHints] = useState<Pool[]>([]);
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
+  const [hintsFor, setHintsFor] = useState("");
   useEffect(() => {
     const q = text.trim();
     if (q.length < 2 || ADDRESS.test(q)) return setHints([]);
@@ -277,14 +287,13 @@ const TradeCoins = ({ onShow }: { onShow: (pool: string) => void }) => {
     const id = setTimeout(async () => {
       const found = await searchPools(q).catch(() => []);
       const seen = new Set<string>();
-      if (live)
-        setHints(
-          found
-            .filter(
-              (p) => !seen.has(p.base.address) && seen.add(p.base.address),
-            )
-            .slice(0, 6),
-        );
+      if (!live) return;
+      setHintsFor(q);
+      setHints(
+        found
+          .filter((p) => !seen.has(p.base.address) && seen.add(p.base.address))
+          .slice(0, 6),
+      );
       setAt(0);
     }, 250);
     return () => {
@@ -308,7 +317,7 @@ const TradeCoins = ({ onShow }: { onShow: (pool: string) => void }) => {
   const add = async () => {
     const q = text.trim();
     if (!q || busy) return;
-    if (open && hints[at]) return pick(hints[at]!);
+    if (open && hintsFor === q && hints[at]) return pick(hints[at]!);
     setBusy(true);
     setError(undefined);
     try {
