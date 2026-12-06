@@ -1,0 +1,286 @@
+@import "../../styles/globals.css";
+
+
+html:root {
+  --radius: 0.875rem;
+  scrollbar-gutter: stable;
+}
+
+@supports (corner-shape: squircle) {
+  .alt-root *,
+  [data-slot],
+  [data-sonner-toast] {
+    corner-shape: squircle;
+  }
+}
+
+html:not(.dark) {
+  color-scheme: light;
+  --background: oklch(0.994 0.0013 106.4);
+  --foreground: oklch(0.205 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.205 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.205 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.96 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.965 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.96 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --border: oklch(0 0 0 / 7%);
+  --input: oklch(0 0 0 / 10%);
+  --ring: oklch(0.708 0 0);
+  --brand: oklch(0.205 0 0);
+  --good: oklch(0.205 0 0);
+  --bad: oklch(0.556 0 0);
+  --chart-1: oklch(0.205 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --sidebar: oklch(0.994 0.0013 106.4);
+  --sidebar-foreground: oklch(0.205 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.955 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0 0 0 / 7%);
+  --sidebar-ring: oklch(0.708 0 0);
+}
+
+html.dark {
+  color-scheme: dark;
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.185 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.985 0 0);
+  --primary-foreground: oklch(0.145 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.64 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --border: oklch(1 0 0 / 8%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --brand: oklch(0.985 0 0);
+  --good: oklch(0.985 0 0);
+  --bad: oklch(0.62 0 0);
+  --chart-1: oklch(0.985 0 0);
+  --chart-2: oklch(0.708 0 0);
+  --sidebar: oklch(0.145 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.985 0 0);
+  --sidebar-primary-foreground: oklch(0.145 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.alt-root {
+  font-size: 15px;
+}
+
+.alt-link {
+  font-variation-settings: "wght" 450;
+  transition:
+    color 150ms ease,
+    font-variation-settings 200ms ease;
+}
+
+.alt-link:hover,
+.alt-link[aria-current="page"] {
+  font-variation-settings: "wght" 550;
+}
+
+[data-slot="card"] {
+  box-shadow: none;
+}
+
+.alt-page {
+  view-transition-name: alt-page;
+}
+
+.alt-side {
+  view-transition-name: alt-side;
+}
+
+.alt-dock {
+  view-transition-name: alt-dock;
+}
+
+.alt-tab {
+  view-transition-name: alt-tab;
+}
+
+.fade-x {
+  padding-right: 2rem;
+  mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent);
+}
+
+::view-transition-group(*) {
+  animation-duration: 360ms;
+  animation-timing-function: cubic-bezier(0.19, 1, 0.22, 1);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+::view-transition-old(alt-page) {
+  animation: 120ms cubic-bezier(0.25, 0.46, 0.45, 0.94) both alt-leave;
+}
+
+::view-transition-new(alt-page) {
+  animation: 160ms cubic-bezier(0.25, 0.46, 0.45, 0.94) 40ms both alt-enter;
+}
+
+html[data-nav="back"]::view-transition-new(alt-page) {
+  animation-name: alt-enter-back;
+}
+
+@keyframes alt-leave {
+  to {
+    opacity: 0;
+    filter: blur(2px);
+  }
+}
+
+@keyframes alt-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+    filter: blur(2px);
+  }
+}
+
+@keyframes alt-enter-back {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+    filter: blur(2px);
+  }
+}
+
+[data-slot="dropdown-menu-content"][data-state="open"],
+[data-slot="tooltip-content"][data-state="delayed-open"] {
+  animation: alt-enter 160ms cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+}
+
+.alt-prose {
+  font-size: 15px;
+  line-height: 1.65;
+  color: color-mix(in oklab, var(--foreground) 85%, transparent);
+}
+
+.alt-prose h1 {
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+  margin-bottom: 1rem;
+}
+
+.alt-prose h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 550;
+  color: color-mix(in oklab, var(--foreground) 80%, transparent);
+  margin: 2.5rem 0 1rem;
+}
+
+.alt-prose h2::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.alt-prose h3 {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  margin: 1.5rem 0 0.5rem;
+}
+
+.alt-prose p,
+.alt-prose ul,
+.alt-prose ol,
+.alt-prose pre,
+.alt-prose blockquote {
+  margin: 0.75rem 0;
+}
+
+.alt-prose ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+
+.alt-prose ol {
+  list-style: decimal;
+  padding-left: 1.25rem;
+}
+
+.alt-prose li {
+  margin: 0.25rem 0;
+}
+
+.alt-prose li::marker {
+  color: var(--muted-foreground);
+  opacity: 0.7;
+}
+
+.alt-prose strong {
+  font-weight: 550;
+  color: var(--foreground);
+}
+
+.alt-prose a {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 3px;
+}
+
+.alt-prose blockquote {
+  border-left: 2px solid var(--border);
+  padding: 0.25rem 0 0.25rem 1.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.alt-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.8em;
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  border-radius: 0.3rem;
+  padding: 0.1rem 0.3rem;
+}
+
+.alt-prose pre {
+  background: color-mix(in oklab, var(--foreground) 3%, transparent);
+  border-radius: 0.625rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.alt-prose pre code {
+  background: none;
+  padding: 0;
+}

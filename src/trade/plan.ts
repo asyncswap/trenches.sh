@@ -20,8 +20,16 @@ export const typed = (v: unknown, { min, max }: Range) => {
   return /^(\d+(\.\d{0,6})?|\.\d{1,6})$/.test(s) && n >= min && n <= max ? String(n) : undefined;
 };
 
-export type Plan = { on: boolean; strategy: string; candle: CandleSize; max: string; takeProfit: string; stopLoss: string; sendProfits?: boolean };
+export type PlanCoin = { token: string; symbol: string; pool: string };
+export type Plan = { on: boolean; strategy: string; candle: CandleSize; max: string; takeProfit: string; stopLoss: string; sendProfits?: boolean; coins?: PlanCoin[] };
 export const DEFAULT_PLAN: Plan = { on: true, strategy: AI_PICKS, candle: "1m", max: "0.01", takeProfit: OFF, stopLoss: OFF };
+
+const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
+const readCoins = (v: unknown): PlanCoin[] =>
+  (Array.isArray(v) ? v : [])
+    .filter((c): c is PlanCoin => !!c && ADDRESS.test(c.token) && ADDRESS.test(c.pool) && typeof c.symbol === "string")
+    .slice(0, 10)
+    .map(c => ({ token: c.token.toLowerCase(), symbol: c.symbol.slice(0, 20), pool: c.pool.toLowerCase() }));
 
 export const readPlan = (v: unknown): Plan => {
   const p = (v ?? {}) as Partial<Plan>;
@@ -33,6 +41,7 @@ export const readPlan = (v: unknown): Plan => {
     takeProfit: typed(p.takeProfit, PROFIT_RANGE) ?? OFF,
     stopLoss: typed(p.stopLoss, LOSS_RANGE) ?? OFF,
     sendProfits: p.sendProfits === true,
+    coins: readCoins(p.coins),
   };
 };
 
@@ -45,9 +54,10 @@ export const targetReached = (plan: Pick<Plan, "takeProfit" | "stopLoss">, chang
 export const CHECK_IN_PROMPT = "Use trenches to trade on Base for me. First call check_in and say hello, so I see on trenches that we are connected. It gives you my settings, so follow them. Call it again before each new look, because I can change them.";
 export const HELLO_PROMPT = "Call check_in on trenches and say hello.";
 
-export const chatPrompt = ({ strategy, candle, max, takeProfit = OFF, stopLoss = OFF, wallet, own }: { strategy: string; candle: string; max: string; takeProfit?: string; stopLoss?: string; wallet?: string; own?: string }) =>
+export const chatPrompt = ({ strategy, candle, max, takeProfit = OFF, stopLoss = OFF, wallet, own, coins = [] }: { strategy: string; candle: string; max: string; takeProfit?: string; stopLoss?: string; wallet?: string; own?: string; coins?: PlanCoin[] }) =>
   [
     "Use the trenches MCP to trade on Base for me.",
+    coins.length ? `Only buy these coins: ${coins.map(c => `${c.symbol} (${c.token}, pool ${c.pool})`).join(", ")}.` : "",
     strategy === AI_PICKS ? `Read all five strategies on ${candle} candles and decide which one to trust.` : `Use the ${strategy} strategy on ${candle} candles.`,
     `You decide how much to trade each time, from how sure you are, the pool's liquidity and what I already hold. Never spend more than ${max} ETH on one buy.`,
     wallet ? `My wallet is ${wallet}, so check what I hold with get_wallet first.` : "",

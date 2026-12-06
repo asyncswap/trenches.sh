@@ -138,7 +138,7 @@ export const checkIn = async (db: Db, agent: AgentRef, message: string, chain: n
   const percent = (v: string) => (v === OFF ? OFF : `${v}%`);
   return {
     connected: true,
-    settings: { strategy: plan.strategy, candle: plan.candle, maxEthPerBuy: plan.max, takeProfit: percent(plan.takeProfit), stopLoss: percent(plan.stopLoss) },
+    settings: { strategy: plan.strategy, candle: plan.candle, maxEthPerBuy: plan.max, takeProfit: percent(plan.takeProfit), stopLoss: percent(plan.stopLoss), ...(plan.coins?.length ? { onlyBuy: plan.coins } : {}) },
     wallet,
     ...(first?.wallet ? { yourOwnWallet: first.wallet_on ? { address: first.wallet, use: "Trade from it with the trenches-wallet tools. Those trades need no approval." } : { address: first.wallet, use: "The user paused it. Do not trade from it." } } : {}),
     instructions: chatPrompt({ ...plan, wallet: wallet ?? undefined, own: own ?? undefined }),

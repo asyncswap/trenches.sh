@@ -4,12 +4,13 @@ import { delayedCandles, fastCandles } from "./fast";
 import { HEDERA_NET, hederaGecko } from "./hedera-market";
 import { handleRunner, hederaAccountRoute, hederaPoolsRoute } from "./hedera";
 import { handleAgentWallet } from "./agent-wallet";
+import { handlePro, type BillingEnv } from "./billing";
 import { handleMcp } from "./mcp";
 import { handleAvatar, handleName, issueNames, type NamesEnv } from "./names";
 import { handlePicture } from "./pictures";
 import { handleBoard, handleMe, handleTrader, handleUsers, indexTopics } from "./store";
 
-export type Env = NamesEnv & {
+export type Env = NamesEnv & BillingEnv & {
   HEDERA_AGENT_ID?: string;
   ASSETS: { fetch: (request: Request) => Promise<Response> };
   UNISWAP_API_KEY?: string;
@@ -124,6 +125,9 @@ export default {
     if (url.pathname.startsWith("/api/runner/")) return handleRunner(request, env, url.pathname.slice("/api/runner".length));
     if (url.pathname === "/api/agent" || url.pathname.startsWith("/api/agent/")) return handleAgentWallet(request, env, url.pathname.slice("/api/agent".length));
     if (url.pathname === "/mcp") return handleMcp(request, env);
+    if (url.pathname === "/api/pro" || url.pathname.startsWith("/api/pro/")) return handlePro(request, env, url.pathname.slice("/api/pro".length));
+    if (url.hostname.startsWith("pro.") && url.pathname === "/") return Response.redirect(`${url.origin}/alt`, 302);
+    if (url.pathname === "/alt" || url.pathname.startsWith("/alt/")) return env.ASSETS.fetch(new Request(`${url.origin}/alt/`, request));
     if (url.pathname.startsWith("/mcp/")) return handleMcp(request, env, url.pathname.slice("/mcp/".length));
     if (url.pathname === "/api/me" || url.pathname.startsWith("/api/me/")) return handleMe(request, env, url.pathname.slice("/api/me".length));
     if (url.pathname === "/api/board") return handleBoard(env);
