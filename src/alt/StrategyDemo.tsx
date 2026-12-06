@@ -1,13 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import {
   backtest,
@@ -18,22 +11,16 @@ import {
   type Line,
 } from "../trade/backtest";
 import type { CandleSize } from "../trade/candles";
-import {
-  searchPools,
-  tokenPool,
-  topPools,
-  usd,
-  type Pool,
-} from "../trade/market";
+import { searchPools, tokenPool, usd, type Pool } from "../trade/market";
 import { saveChatPlan, useChatPlan } from "../trade/chat";
 import { X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { loadCandles, type Coin } from "../trade/Strategies";
+import { loadCandles } from "../trade/Strategies";
 import { TokenIcon, usePoll } from "../trade/ui";
 import { Change } from "./bits";
 
-const ETH: Coin & { image?: string } = { pool: "", symbol: "ETH" };
+const UNI = "0xc3de830ea07524a0761646a6a4e4be0e114a3c83";
 const W = 1000;
 const H = 100;
 export const LINE_COLORS = ["#5b6cff", "#d97757"];
@@ -142,36 +129,15 @@ export const StrategyDemo = ({
     STRATEGIES.some((s) => s.name === given) ? given : STRATEGIES[0]!.name,
   );
   const strategy = preview ? own : given;
-  const pools = usePoll(topPools, [], 120_000).value;
-  const coins = useMemo(() => {
-    const seen = new Set<string>();
-    return [
-      ETH,
-      ...(pools ?? [])
-        .filter((p) => !seen.has(p.base.symbol) && seen.add(p.base.symbol))
-        .map((p) => ({
-          pool: p.address,
-          symbol: p.base.symbol,
-          image: p.base.image,
-        })),
-    ];
-  }, [pools]);
-  const plan = useChatPlan();
-  const list = [
-    ...(plan.coins ?? [])
-      .filter((c) => !coins.some((x) => x.pool === c.pool))
-      .map((c) => ({
-        pool: c.pool,
-        symbol: c.symbol,
-        image: undefined as string | undefined,
-      })),
-    ...coins,
-  ];
-  const [pool, setPool] = useState("");
-  const coin = list.find((c) => c.pool === pool) ?? ETH;
+  const [token, setToken] = useState(UNI);
+  const found = usePoll(() => tokenPool(token), [token], 300_000);
+  const shown = found.value;
+  const coin = shown
+    ? { pool: shown.address, symbol: shown.base.symbol }
+    : undefined;
   const candles = usePoll(
-    () => loadCandles(coin.pool ? coin : undefined, candle, false),
-    [coin.pool, candle],
+    async () => (coin ? loadCandles(coin, candle, false) : undefined),
+    [coin?.pool, candle],
     60_000,
   );
   const bars = candles.value;
@@ -189,33 +155,19 @@ export const StrategyDemo = ({
 
   return (
     <div className="grid gap-3">
-      <TradeCoins onShow={setPool} />
+      <TradeCoins onShow={setToken} />
       <Card className="gap-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Select
-            value={coin.pool || "eth"}
-            onValueChange={(v) => setPool(v === "eth" ? "" : v)}
-          >
-            <SelectTrigger size="sm" className="w-44">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {list.map((c) => (
-                <SelectItem key={c.pool || "eth"} value={c.pool || "eth"}>
-                  <TokenIcon
-                    token={{
-                      symbol: c.symbol,
-                      image: c.pool
-                        ? c.image
-                        : "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/data/ETH/logo.svg",
-                    }}
-                    className="size-4"
-                  />
-                  {c.symbol}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <TokenIcon
+              token={shown?.base ?? { symbol: "UNI" }}
+              className="size-6"
+            />
+            <span className="font-medium">{shown?.base.symbol ?? ""}</span>
+            <span className="fade-x min-w-0 overflow-hidden text-sm whitespace-nowrap text-muted-foreground">
+              {shown?.base.name ?? ""}
+            </span>
+          </div>
           {preview ? (
             <div className="flex flex-wrap gap-1">
               {STRATEGIES.map((s) => (
@@ -253,7 +205,7 @@ export const StrategyDemo = ({
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
               <span className="flex items-center gap-1.5">
                 <span className="h-px w-3 bg-foreground" />
-                {coin.symbol}
+                {coin?.symbol}
               </span>
               {picked.lines(bars).map((l, i) => (
                 <span key={l.name} className="flex items-center gap-1.5">
@@ -348,7 +300,7 @@ const TradeCoins = ({ onShow }: { onShow: (pool: string) => void }) => {
     };
     if (!coins.some((c) => c.token === next.token))
       saveChatPlan({ coins: [...coins, next].slice(0, 10) });
-    onShow(next.pool);
+    onShow(next.token);
     setText("");
     setHints([]);
     setOpen(false);
@@ -447,7 +399,7 @@ const TradeCoins = ({ onShow }: { onShow: (pool: string) => void }) => {
             <Badge key={c.token} variant="secondary" className="gap-1 pr-1">
               <button
                 type="button"
-                onClick={() => onShow(c.pool)}
+                onClick={() => onShow(c.token)}
                 className="hover:underline"
               >
                 {c.symbol}
