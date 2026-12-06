@@ -498,32 +498,54 @@ const MobileNav = ({ tab }: { tab: Tab }) => {
   );
 };
 
-const Dock = ({ tab }: { tab: Tab }) => (
-  <nav
-    aria-label="Quick"
-    className="alt-dock fixed left-1/2 -translate-x-1/2 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 flex items-center gap-1 rounded-full bg-black p-1.5 text-white shadow-[0_2px_8px_rgba(0,0,0,0.2),0_4px_16px_rgba(0,0,0,0.1)] lg:hidden"
-  >
-    {DOCK.map((d) => (
-      <button
-        key={d.tab}
-        type="button"
-        onClick={() => go(d.path)}
-        aria-label={d.label}
-        aria-current={tab === d.tab ? "page" : undefined}
-        className={cn(
-          "flex size-9 items-center justify-center rounded-full transition-colors",
-          tab === d.tab
-            ? "bg-white/15 text-white"
-            : "text-white/60 hover:bg-white/10 hover:text-white",
-        )}
-      >
-        <d.icon
-          className={cn("size-[18px]", tab === d.tab && "fill-current/50")}
-        />
-      </button>
-    ))}
-  </nav>
-);
+const Dock = ({ tab }: { tab: Tab }) => {
+  const main = DOCK.find((d) => d.tab === "agents")!;
+  const rest = DOCK.filter((d) => d !== main);
+  const half = Math.floor(rest.length / 2);
+  const order = [...rest.slice(0, half), main, ...rest.slice(half)];
+  return (
+    <nav
+      aria-label="Quick"
+      className="alt-dock fixed left-1/2 -translate-x-1/2 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 flex items-center gap-1 rounded-full bg-black p-1.5 text-white shadow-[0_2px_8px_rgba(0,0,0,0.2),0_4px_16px_rgba(0,0,0,0.1)] lg:hidden"
+    >
+      {order.map((d) => {
+        const here = tab === d.tab;
+        const big = d === main;
+        return (
+          <button
+            key={d.tab}
+            type="button"
+            onClick={() => go(d.path)}
+            aria-label={d.label}
+            aria-current={here ? "page" : undefined}
+            className={cn(
+              "flex items-center justify-center rounded-full transition-colors",
+              big
+                ? cn(
+                    "mx-1 size-11 bg-white text-black hover:bg-white/90",
+                    here &&
+                      "ring-2 ring-white/40 ring-offset-2 ring-offset-black",
+                  )
+                : cn(
+                    "size-9",
+                    here
+                      ? "bg-white/15 text-white"
+                      : "text-white/60 hover:bg-white/10 hover:text-white",
+                  ),
+            )}
+          >
+            <d.icon
+              className={cn(
+                big ? "size-5" : "size-[18px]",
+                here && !big && "fill-current/50",
+              )}
+            />
+          </button>
+        );
+      })}
+    </nav>
+  );
+};
 
 const Page = () => {
   const r = useRoute();
