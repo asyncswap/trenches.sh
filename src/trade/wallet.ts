@@ -32,7 +32,7 @@ const connectFork = async () => {
 };
 
 export type Profile = { name?: string; handle?: string; image?: string; address?: Address };
-type State = { wallets: Announced[]; active?: Announced; account?: Address; profile?: Profile };
+type State = { wallets: Announced[]; active?: Announced; account?: Address; profile?: Profile; loginBlocked?: boolean };
 
 let state: State = { wallets: [] };
 const listeners = new Set<() => void>();
@@ -75,11 +75,17 @@ const ensureChain = async (provider: EIP1193Provider, chain: Chain, explorer: st
 
 const ensureBase = (provider: EIP1193Provider) => ensureChain(provider, base, "https://basescan.org");
 
-let privy: { login: () => void; loginSocial: () => void; logout: () => Promise<void>; token: () => Promise<string | null>; identity: () => Promise<string | null> } | undefined;
+let privy: { ready: boolean; login: () => void; loginSocial: () => void; logout: () => Promise<void>; token: () => Promise<string | null>; identity: () => Promise<string | null> } | undefined;
 export const accessToken = async () => (FORK ? "fork" : ((await privy?.token()) ?? null));
 export const identity = async () => (FORK ? null : ((await privy?.identity().catch(() => null)) ?? null));
 export const setPrivy = (p: typeof privy) => {
   privy = p;
+};
+
+export const LOGIN_BLOCKED = "Log in cannot reach Privy. A VPN often causes this: turn it off or pick another server, then reload.";
+export const setLoginBlocked = (loginBlocked: boolean) => state.loginBlocked !== loginBlocked && set({ loginBlocked });
+const loginReady = () => {
+  if (privy && !privy.ready) throw new Error(state.loginBlocked ? LOGIN_BLOCKED : "Log in is still loading. Try again in a moment.");
 };
 
 export const setWallet = (active: Announced | undefined, account?: Address) => set({ active, account });
@@ -94,6 +100,7 @@ export const setProfile = (profile?: Profile) => {
 
 export const openLogin = () => {
   if (!privy) throw new Error("Login is not set up here. Add the Privy app ID");
+  loginReady();
   privy.loginSocial();
 };
 
@@ -101,7 +108,7 @@ export const logout = async () => privy?.logout();
 
 export const connect = async (wallet?: Announced) => {
   if (FORK) return connectFork();
-  if (privy && !wallet) return privy.login();
+  if (privy && !wallet) return (loginReady(), privy.login());
   const chosen = wallet ?? state.wallets[0];
   const provider = chosen?.provider ?? ((window as { ethereum?: EIP1193Provider }).ethereum as EIP1193Provider | undefined);
   if (!provider) throw new Error("No browser wallet found");

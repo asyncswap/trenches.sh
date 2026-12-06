@@ -2,7 +2,7 @@ import { getIdentityToken, PrivyProvider, useCreateWallet, useLogout, usePrivy, 
 import { useEffect, type ReactNode } from "react";
 import type { Address, EIP1193Provider } from "viem";
 import { base, hederaTestnet } from "viem/chains";
-import { FORK, setPrivy, setProfile, setWallet } from "./wallet";
+import { FORK, setLoginBlocked, setPrivy, setProfile, setWallet } from "./wallet";
 
 const APP_ID = (() => {
   try {
@@ -11,6 +11,8 @@ const APP_ID = (() => {
     return "";
   }
 })();
+
+const STUCK_MS = 10_000;
 
 const Bridge = () => {
   const { ready, authenticated, user, login, linkTwitter, getAccessToken } = usePrivy();
@@ -22,7 +24,12 @@ const Bridge = () => {
   useEffect(() => {
     if (missing) createWallet().catch(e => console.error((e as Error).message));
   }, [missing]);
-  useEffect(() => setPrivy({ login, loginSocial: () => (authenticated ? linkTwitter() : login({ loginMethods: ["twitter", "email"] })), logout, token: getAccessToken, identity: getIdentityToken }), [login, linkTwitter, logout, authenticated, getAccessToken]);
+  useEffect(() => {
+    if (ready) return void setLoginBlocked(false);
+    const id = setTimeout(() => setLoginBlocked(true), STUCK_MS);
+    return () => clearTimeout(id);
+  }, [ready]);
+  useEffect(() => setPrivy({ ready, login, loginSocial: () => (authenticated ? linkTwitter() : login({ loginMethods: ["twitter", "email"] })), logout, token: getAccessToken, identity: getIdentityToken }), [ready, login, linkTwitter, logout, authenticated, getAccessToken]);
   useEffect(() => {
     if (!ready || location.hash !== "#login") return;
     history.replaceState(null, "", location.pathname + location.search);
