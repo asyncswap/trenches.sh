@@ -130,6 +130,7 @@ const result = await Bun.build({
   minify: true,
   target: "browser",
   sourcemap: "linked",
+  publicPath: "/",
   define: {
     "process.env.NODE_ENV": JSON.stringify("production"),
     "process.env.BUN_PUBLIC_PRIVY_APP_ID": JSON.stringify(process.env.BUN_PUBLIC_PRIVY_APP_ID || wrangler.vars.PRIVY_APP_ID),
