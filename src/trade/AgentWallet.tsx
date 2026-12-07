@@ -14,10 +14,11 @@ export const COINS: Record<Network, { symbol: string; name: string; note: string
 
 export const walletCommand = (app: string, key: string) => {
   const site = location.origin === "https://trenches.sh" ? "" : ` ${location.origin}`;
-  const env = FORK ? `${app === "Codex" ? "--env" : "-e"} BASE_RPC_URL=http://127.0.0.1:8545 ` : "";
+  const flag = app === "Codex" ? "--env" : "-e";
+  const env = FORK ? `${flag} BASE_RPC_URL=http://127.0.0.1:8545 ` : "";
   const cli = app === "Codex" ? "codex" : "claude";
-  const run = `node ~/.trenches/wallet.mjs ${key}${site}`;
-  return `curl -fsSL --create-dirs -o ~/.trenches/wallet.mjs ${location.origin}/wallet.js && ${run} setup && { ${cli} mcp remove trenches-wallet >/dev/null 2>&1; ${cli} mcp add trenches-wallet ${env}-- ${run}; }`;
+  const run = `node ~/.trenches/wallet.mjs${site}`;
+  return `curl -fsSL --create-dirs -o ~/.trenches/wallet.mjs ${location.origin}/wallet.js && TRENCHES_WALLET_KEY=${key} ${run} setup && { ${cli} mcp remove trenches-wallet >/dev/null 2>&1; ${cli} mcp add trenches-wallet ${flag} TRENCHES_WALLET_KEY=${key} ${env}-- ${run}; }`;
 };
 
 const balances = async (address: Address) => {
@@ -152,8 +153,32 @@ const Ready = ({ agent, address }: { agent: Connected; address: Address }) => {
       {error ? <p role="alert" className="mt-3 text-bad">{error}</p> : null}
       <TopUp to={address} onSent={() => setSent(n => n + 1)} />
       <p className="mt-4 text-muted-foreground">It spends up to your most per buy each time. To get money back, ask {agent.app} to sell its coins and send everything back. It can only send to your own wallet.</p>
-      <p className="text-muted-foreground">The key is in ~/.trenches/agents on your computer. If you lose it, the money in this wallet is gone.</p>
+      <p className="text-muted-foreground">The key is on your computer, in ~/.trenches/agents or in olive. If you lose it, the money in this wallet is gone.</p>
+      <Reconnect agent={agent} />
     </>
+  );
+};
+
+const Reconnect = ({ agent }: { agent: Connected }) => {
+  const [key, setKey] = useState<string>();
+  const [error, setError] = useState<string>();
+  const { label, copy } = useCopy();
+  const command = key && walletCommand(agent.app, key);
+  return (
+    <div className="mt-4">
+      <p className="text-muted-foreground">If {agent.app} lost its wallet, get a new wallet key and run the command. The wallet stays the same.</p>
+      {command ? (
+        <>
+          <code className="my-3 block border border-brand/40 p-3 break-all whitespace-pre-wrap text-sky-400">{command}</code>
+          <Action onClick={() => copy(command)}>{label}</Action>
+        </>
+      ) : (
+        <div className="mt-3">
+          <Action onClick={() => void linkWallet(agent.id).then(r => setKey(r.key), e => setError(problem(e)))}>New wallet key</Action>
+        </div>
+      )}
+      {error ? <p role="alert" className="mt-3 text-bad">{error}</p> : null}
+    </div>
   );
 };
 

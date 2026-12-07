@@ -1,4 +1,4 @@
-import { createPublicClient, createWalletClient, encodeFunctionData, erc20Abi, formatEther, formatUnits, http, isAddressEqual, parseEther, type Address, type Hex, type PrivateKeyAccount } from "viem";
+import { createPublicClient, createWalletClient, encodeFunctionData, erc20Abi, formatEther, formatUnits, http, isAddressEqual, parseEther, type Address, type Hex, type LocalAccount } from "viem";
 import { base } from "viem/chains";
 import { canSendAll, contractRisk } from "../../src/trade/contract";
 import { readReceipt } from "../../src/trade/receipt";
@@ -20,7 +20,7 @@ export const checkSwap = (swap: Swap, side: "buy" | "sell", amount: bigint) => {
   if (BigInt(swap.value || "0") !== (side === "buy" ? amount : 0n)) throw new Error("That swap spends a different amount, so it was not sent");
 };
 
-export const baseWallet = (account: PrivateKeyAccount, site: string, rpcUrl?: string) => {
+export const baseWallet = (account: LocalAccount, site: string, rpcUrl?: string) => {
   const transport = http(rpcUrl || "https://mainnet.base.org", { timeout: 20_000, retryCount: 3 });
   const chain = createPublicClient({ chain: base, transport });
   const wallet = createWalletClient({ account, chain: base, transport });

@@ -1,3 +1,4 @@
+import { claudeCodeAdd } from "../../trade/mcpCommand";
 import { useState } from "react";
 import { Check, Copy, Inbox, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -38,7 +39,7 @@ const since = (ms: number | null) => {
 
 const commandFor = (client: ClientName, url: string) =>
   client === "Claude Code"
-    ? `claude mcp add --transport http trenches ${url}`
+    ? claudeCodeAdd(url)
     : client === "Codex"
       ? `codex mcp add trenches --url ${url}`
       : url;

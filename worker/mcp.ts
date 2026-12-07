@@ -558,7 +558,7 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET,POST,DELETE,OPTIONS",
-  "access-control-allow-headers": "content-type, mcp-session-id, mcp-protocol-version, accept",
+  "access-control-allow-headers": "content-type, mcp-session-id, mcp-protocol-version, accept, authorization",
   "access-control-expose-headers": "mcp-session-id, mcp-protocol-version",
 };
 
@@ -600,8 +600,9 @@ const activity = (body: unknown) => {
   return { last: calls.map(describeCall).findLast(Boolean), client: typeof info?.name === "string" ? oneLine(`${info.name} ${typeof info.version === "string" ? info.version : ""}`.trim()) : undefined };
 };
 
-export const handleMcp = async (request: Request, env: Env, key?: string) => {
+export const handleMcp = async (request: Request, env: Env, inPath?: string) => {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  const key = inPath ?? request.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1];
   const agent = key === undefined ? undefined : await agentByKey(env.DB, key);
   if (key !== undefined && !agent) {
     const asked = request.method === "POST" ? ((await request.clone().json().catch(() => undefined)) as { id?: unknown } | undefined) : undefined;
