@@ -4,7 +4,7 @@ import { CHOICES } from "../src/trade/plan";
 import { REASON_LIMIT, validAmount } from "../src/trade/proposal";
 import { readReceipt } from "../src/trade/receipt";
 import { longZero, rpc as hederaRpc } from "../src/trade/saucer";
-import { planOf, proveWallet, random, digest, saveEntry, saveProposal, traderKey, type AgentRef } from "./agents";
+import { addKey, planOf, proveWallet, random, digest, saveEntry, saveProposal, traderKey, type AgentRef } from "./agents";
 import { HEDERA_MAX_HBAR, TOKEN_ID, hederaPools, saveHederaTrade } from "./hedera";
 import { nameAgent, saveConsent, type NamesEnv } from "./names";
 import { clientFor } from "./rpc";
@@ -22,10 +22,11 @@ const oneOf = <T extends string>(list: readonly T[], v: unknown) => (list.includ
 
 export const newWalletKey = async (db: Db, user: string, id: string) => {
   const key = `w_${random(24)}`;
-  const agent = await db.prepare("SELECT app FROM agents WHERE id = ?1 AND user_id = ?2 AND removed_at IS NULL").bind(id, user).first<{ app: string }>();
+  const agent = await db.prepare("SELECT app, wallet_key FROM agents WHERE id = ?1 AND user_id = ?2 AND removed_at IS NULL").bind(id, user).first<{ app: string; wallet_key: string | null }>();
   if (!agent) throw new Error("that agent was removed");
   if (!WALLET_APPS.includes(agent.app)) throw new Error(`only ${WALLET_APPS.join(" and ")} can have a wallet`);
-  await db.prepare("UPDATE agents SET wallet_key = ?3 WHERE id = ?1 AND user_id = ?2").bind(id, user, await digest(key)).run();
+  if (agent.wallet_key) await addKey(db, id, "wallet", await digest(key));
+  else await db.prepare("UPDATE agents SET wallet_key = ?3 WHERE id = ?1 AND user_id = ?2").bind(id, user, await digest(key)).run();
   return { key };
 };
 
@@ -43,7 +44,7 @@ type Found = AgentRef & { wallet: string | null; on: boolean };
 
 const agentByWalletKey = async (db: Db, key: string): Promise<Found | undefined> => {
   if (!WALLET_KEY.test(key)) return undefined;
-  const row = await db.prepare("SELECT id, user_id, app, wallet, wallet_on FROM agents WHERE wallet_key = ?1 AND removed_at IS NULL").bind(await digest(key)).first<{ id: string; user_id: string; app: string; wallet: string | null; wallet_on: number }>();
+  const row = await db.prepare("SELECT id, user_id, app, wallet, wallet_on FROM agents WHERE removed_at IS NULL AND (wallet_key = ?1 OR id = (SELECT agent_id FROM agent_keys WHERE key_hash = ?1 AND kind = 'wallet'))").bind(await digest(key)).first<{ id: string; user_id: string; app: string; wallet: string | null; wallet_on: number }>();
   return row ? { id: row.id, user: row.user_id, app: row.app, wallet: row.wallet, on: row.wallet_on === 1 } : undefined;
 };
 

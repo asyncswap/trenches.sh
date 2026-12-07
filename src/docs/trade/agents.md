@@ -10,8 +10,10 @@ Open the `a` tab and press `+`. Pick your app and make your link.
 - **Claude Code** and **Codex** give you a command to run in the terminal.
 - **Claude** and **ChatGPT** give you an address to add as a connector.
 
-The link is yours alone and you see it once. If you lose it, remove the agent and
-make a new one.
+The link is yours alone and you see it once. If you lose it, make a new one for
+the same app: it joins the agent you have, with the same wallet and name, and
+chats on the old link keep working. Remove the agent only to stop every link it
+has.
 
 ## 2. Choose how it trades
 

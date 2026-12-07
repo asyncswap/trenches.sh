@@ -23,11 +23,25 @@ const hex = (bytes: Uint8Array) => [...bytes].map(b => b.toString(16).padStart(2
 export const random = (n: number) => hex(crypto.getRandomValues(new Uint8Array(n)));
 export const digest = async (key: string) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))));
 
+export const KEEP_KEYS = 10;
+
+export const addKey = async (db: Db, agent: string, kind: "link" | "wallet", hash: string, now = Date.now()) =>
+  db.batch([
+    db.prepare("INSERT INTO agent_keys (key_hash, agent_id, kind, created_at) VALUES (?1, ?2, ?3, ?4)").bind(hash, agent, kind, now),
+    db.prepare("DELETE FROM agent_keys WHERE agent_id = ?1 AND kind = ?2 AND key_hash NOT IN (SELECT key_hash FROM agent_keys WHERE agent_id = ?1 AND kind = ?2 ORDER BY created_at DESC LIMIT ?3)").bind(agent, kind, KEEP_KEYS),
+  ]);
+
 export const addAgent = async (db: Db, user: string, app: unknown, now = Date.now()) => {
   if (!APPS.includes(app as string)) throw new Error(`app must be one of ${APPS.join(", ")}`);
+  const key = `k_${random(24)}`;
+  const same = await db.prepare("SELECT id FROM agents WHERE user_id = ?1 AND app = ?2 AND removed_at IS NULL ORDER BY seen_at IS NULL, seen_at DESC, created_at DESC LIMIT 1").bind(user, app).first<{ id: string }>();
+  if (same) {
+    await addKey(db, same.id, "link", await digest(key), now);
+    return { id: same.id, key };
+  }
   const used = await db.prepare("SELECT COUNT(*) AS n FROM agents WHERE user_id = ?1 AND removed_at IS NULL").bind(user).first<{ n: number }>();
   if ((used?.n ?? 0) >= MAX_AGENTS) throw new Error(`you have ${MAX_AGENTS} agents, remove one first`);
-  const [id, key] = [random(8), `k_${random(24)}`];
+  const id = random(8);
   await db.prepare("INSERT INTO agents (id, user_id, key_hash, app, created_at) VALUES (?1, ?2, ?3, ?4, ?5)").bind(id, user, await digest(key), app, now).run();
   return { id, key };
 };
@@ -37,7 +51,9 @@ export const removeAgent = (db: Db, user: string, id: string, now = Date.now()) 
 
 export const agentByKey = async (db: Db | undefined, key: string): Promise<AgentRef | undefined> => {
   if (!db || !KEY.test(key)) return undefined;
-  const row = await db.prepare("SELECT id, user_id, app FROM agents WHERE key_hash = ?1 AND removed_at IS NULL").bind(await digest(key)).first<{ id: string; user_id: string; app: string }>();
+  const row = await db
+    .prepare("SELECT id, user_id, app FROM agents WHERE removed_at IS NULL AND (key_hash = ?1 OR id = (SELECT agent_id FROM agent_keys WHERE key_hash = ?1 AND kind = 'link'))")
+    .bind(await digest(key)).first<{ id: string; user_id: string; app: string }>();
   return row ? { id: row.id, user: row.user_id, app: row.app } : undefined;
 };
 

@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { addAgent, agentByKey, agentTrades, answerProposal, checkIn, connections, MAX_AGENTS, proposalFor, removeAgent, saveProposal, scoreKey, touchAgent, tradeScores, type AgentRef, type Trader } from "./agents";
+import { addAgent, agentByKey, KEEP_KEYS, agentTrades, answerProposal, checkIn, connections, MAX_AGENTS, proposalFor, removeAgent, saveProposal, scoreKey, touchAgent, tradeScores, type AgentRef, type Trader } from "./agents";
 import { USDC } from "../src/trade/swaps";
 import type { Env } from "./index";
 import { describeCall, handleMcp } from "./mcp";
@@ -38,15 +38,41 @@ test("a link belongs to one user, is stored as a hash and stops when removed", a
   expect(await agentByKey(db, key)).toBeDefined();
   await removeAgent(db, "u1", id);
   expect(await agentByKey(db, key)).toBeUndefined();
-  expect((await rpc({ DB: db }, key, "tools/list", {})).status).toBe(403);
+  expect(await (await rpc({ DB: db }, key, "tools/list", {})).json()).toMatchObject({ id: 1, error: { code: -32001 } });
   expect((await connections(db, "u1")).agents).toEqual([]);
 });
 
 test("a user can have a limited number of agents from known apps", async () => {
   const db = await setup("u1");
   expect(addAgent(db, "u1", "<script>")).rejects.toThrow("app must be");
-  for (let i = 0; i < MAX_AGENTS; i++) await addAgent(db, "u1", "Codex");
+  for (let i = 0; i < MAX_AGENTS; i++) await db.prepare("INSERT INTO agents (id, user_id, key_hash, app, created_at) VALUES (?1, 'u1', ?1, 'Other', 1)").bind(`a${i}`).run();
   expect(addAgent(db, "u1", "Codex")).rejects.toThrow("remove one first");
+});
+
+test("a new link for the same app joins that agent, old links keep working until it is removed", async () => {
+  const db = await setup("u1");
+  const first = await addAgent(db, "u1", "Claude Code");
+  const second = await addAgent(db, "u1", "Claude Code");
+  const other = await addAgent(db, "u1", "Codex");
+  expect(second.id).toBe(first.id);
+  expect(second.key).not.toBe(first.key);
+  expect(other.id).not.toBe(first.id);
+  expect(await agentByKey(db, first.key)).toEqual({ id: first.id, user: "u1", app: "Claude Code" });
+  expect(await agentByKey(db, second.key)).toEqual({ id: first.id, user: "u1", app: "Claude Code" });
+  expect((await rpc({ DB: db }, first.key, "tools/list", {})).status).toBe(200);
+  expect((await connections(db, "u1")).agents).toHaveLength(2);
+  expect(JSON.stringify((await db.prepare("SELECT * FROM agent_keys").all()).results)).not.toContain(second.key.slice(2));
+  const keys = [second.key];
+  for (let i = 0; i < KEEP_KEYS; i++) keys.push((await addAgent(db, "u1", "Claude Code", Date.now() + 1000 + i)).key);
+  expect(await agentByKey(db, keys[0]!)).toBeUndefined();
+  expect(await agentByKey(db, keys.at(-1)!)).toBeDefined();
+  expect(await agentByKey(db, first.key)).toBeDefined();
+  await removeAgent(db, "u1", first.id);
+  for (const k of [first.key, ...keys]) expect(await agentByKey(db, k)).toBeUndefined();
+  const res = await rpc({ DB: db }, keys.at(-1)!, "tools/list", {});
+  expect(res.status).toBe(200);
+  expect(((await res.json()) as { error: { message: string } }).error.message).toContain("open a new chat");
+  expect((await addAgent(db, "u1", "Claude Code")).id).not.toBe(first.id);
 });
 
 test("calls through a link show the app and what it did, and skips reach the decisions", async () => {

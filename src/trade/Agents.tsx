@@ -358,7 +358,7 @@ const Connected = ({ member, wallet, onPending }: { member: boolean; wallet?: st
               aria-label={`Remove ${a.app}`}
               className={removing === a.id ? "text-bad" : "text-muted-foreground hover:text-foreground"}
             >
-              {removing === a.id ? "click again to remove" : "remove"}
+              {removing === a.id ? "click again, its chats stop" : "remove"}
             </button>
             {a.wallet && names[a.app] ? (
               <span className="order-5 col-span-full overflow-hidden whitespace-nowrap fade-x sm:col-start-2">
