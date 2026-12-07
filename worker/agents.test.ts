@@ -38,7 +38,7 @@ test("a link belongs to one user, is stored as a hash and stops when removed", a
   expect(await agentByKey(db, key)).toBeDefined();
   await removeAgent(db, "u1", id);
   expect(await agentByKey(db, key)).toBeUndefined();
-  expect((await rpc({ DB: db }, key, "tools/list", {})).status).toBe(403);
+  expect(await (await rpc({ DB: db }, key, "tools/list", {})).json()).toMatchObject({ id: 1, error: { code: -32001 } });
   expect((await connections(db, "u1")).agents).toEqual([]);
 });
 
@@ -70,7 +70,7 @@ test("a new link for the same app joins that agent, old links keep working until
   await removeAgent(db, "u1", first.id);
   for (const k of [first.key, ...keys]) expect(await agentByKey(db, k)).toBeUndefined();
   const res = await rpc({ DB: db }, keys.at(-1)!, "tools/list", {});
-  expect(res.status).toBe(403);
+  expect(res.status).toBe(200);
   expect(((await res.json()) as { error: { message: string } }).error.message).toContain("open a new chat");
   expect((await addAgent(db, "u1", "Claude Code")).id).not.toBe(first.id);
 });
