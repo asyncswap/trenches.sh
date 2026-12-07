@@ -52,6 +52,7 @@ export const go = (path: string) => {
   history.pushState({ alt: true }, "", path);
   show(parse(path), "forward");
   scrollTo(0, 0);
+  document.querySelector("[data-scroll]")?.scrollTo(0, 0);
 };
 
 export const back = (fallback: string) => (history.state?.alt ? history.back() : go(fallback));

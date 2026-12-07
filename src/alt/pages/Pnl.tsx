@@ -69,7 +69,7 @@ export const PnlPage = () => {
         <StatCard icon={Receipt} label="Sells" value={sum.trades.toLocaleString()} />
         <StatCard icon={Percent} label="Win rate" value={known ? `${Math.round((sum.wins / known) * 100)}%` : "—"} className="max-lg:col-span-2" />
       </div>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+      <div className="grid gap-8">
         <Section icon={CalendarDays} title="Calendar" description={account ? undefined : "Log in to keep your trades on every device."}>
           <div className="grid grid-cols-7 gap-1.5 text-center text-xs tabular-nums">
             {WEEKDAYS.map(d => (

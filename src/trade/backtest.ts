@@ -1,7 +1,7 @@
 export type Line = { name: string; values: number[] };
 export type Bar = { h: number; l: number; c: number };
 export type Strategy = { name: string; rule: string; signals: (bars: Bar[]) => boolean[]; lines: (bars: Bar[]) => Line[] };
-export type Result = { inNow: boolean; entries: number[]; exits: number[]; wins: number; returnPct: number; maxDrawdownPct: number };
+export type Result = { inNow: boolean; entries: number[]; exits: number[]; wins: number; returnPct: number; grossPct: number; maxDrawdownPct: number };
 
 export const FEE = 0.005;
 export const WARMUP = 100;
@@ -100,6 +100,7 @@ export const HOLD: Strategy = { name: "Buy and hold", rule: "Buy at the start an
 export const backtest = (strategy: Strategy, bars: Bar[], fee = FEE, start = WARMUP): Result => {
   const signals = strategy.signals(bars);
   let equity = 1;
+  let gross = 1;
   let peak = 1;
   let drawdown = 0;
   const entries: number[] = [];
@@ -122,13 +123,16 @@ export const backtest = (strategy: Strategy, bars: Bar[], fee = FEE, start = WAR
       exit();
       exits.push(i);
     }
-    if (held) equity *= bars[i + 1]!.c / bars[i]!.c;
+    if (held) {
+      equity *= bars[i + 1]!.c / bars[i]!.c;
+      gross *= bars[i + 1]!.c / bars[i]!.c;
+    }
     peak = Math.max(peak, equity);
     drawdown = Math.min(drawdown, equity / peak - 1);
   }
   if (held) exit();
   drawdown = Math.min(drawdown, equity / peak - 1);
-  return { inNow: !!signals[signals.length - 1], entries, exits, wins, returnPct: (equity - 1) * 100, maxDrawdownPct: drawdown * 100 };
+  return { inNow: !!signals[signals.length - 1], entries, exits, wins, returnPct: (equity - 1) * 100, grossPct: (gross - 1) * 100, maxDrawdownPct: drawdown * 100 };
 };
 
 export type Signals = { strategies: { name: string; now: "in" | "out"; candlesAgo: number; returnPct: number; trades: number }[]; buyAndHoldPct: number };

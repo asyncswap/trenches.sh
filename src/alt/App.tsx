@@ -434,11 +434,11 @@ const HomeLogin = () => {
 const SideNav = ({ tab }: { tab: Tab }) => (
   <nav
     aria-label="Trenches"
-    className="alt-side sticky top-0 hidden h-svh w-44 shrink-0 flex-col px-2.5 pt-12 pb-6 lg:flex"
+    className="alt-side my-3 ml-3 hidden w-52 shrink-0 flex-col rounded-3xl bg-secondary/70 px-4 pt-5 pb-4 lg:flex dark:bg-card"
   >
     <div className="mb-4 grid gap-3">
       <Wordmark />
-      <ChainSwitch className="w-full" />
+      <ChainSwitch className="w-full bg-background hover:bg-background/70 dark:bg-secondary" />
     </div>
     <div className="min-h-0 flex-1 overflow-y-auto">
       <Links />
@@ -560,11 +560,16 @@ export const App = () => {
         ) : (
           <>
             <MobileNav tab={tab} />
-            <div className="mx-auto flex w-full max-w-[66rem] gap-12 px-6 lg:px-4">
+            <div className="flex w-full lg:h-svh lg:overflow-hidden">
               <SideNav tab={tab} />
-              <main className="alt-page min-w-0 flex-1 pt-6 pb-28 lg:pt-13 lg:pb-16">
-                <Page />
-              </main>
+              <div
+                data-scroll
+                className="min-w-0 flex-1 lg:overflow-y-auto lg:overscroll-contain"
+              >
+                <main className="alt-page mx-auto w-full max-w-[52rem] px-6 pt-6 pb-28 lg:px-10 lg:pt-13 lg:pb-6 lg:has-[.alt-fill]:h-full">
+                  <Page />
+                </main>
+              </div>
             </div>
             <Dock tab={tab} />
           </>

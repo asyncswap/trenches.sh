@@ -1,121 +1,18 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import {
-  backtest,
-  HOLD,
-  MIN_CANDLES,
-  STRATEGIES,
-  WARMUP,
-  type Line,
-} from "../trade/backtest";
+import { STRATEGIES } from "../trade/backtest";
 import type { CandleSize } from "../trade/candles";
 import { searchPools, tokenPool, usd, type Pool } from "../trade/market";
 import { saveChatPlan, useChatPlan } from "../trade/chat";
 import { X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { loadCandles } from "../trade/Strategies";
 import { TokenIcon, usePoll } from "../trade/ui";
-import { Change } from "./bits";
+import { StrategyChart, useStrategyRun } from "./StrategyChart";
 
 const UNI = "0xc3de830ea07524a0761646a6a4e4be0e114a3c83";
-const W = 1000;
-const H = 100;
-export const LINE_COLORS = ["#5b6cff", "#d97757"];
-
-export const Chart = ({
-  closes,
-  lines,
-  entries,
-  exits,
-  className = "h-44",
-}: {
-  className?: string;
-  closes: number[];
-  lines: Line[];
-  entries: number[];
-  exits: number[];
-}) => {
-  const shown = closes.slice(WARMUP);
-  const all = [
-    ...shown,
-    ...lines.flatMap((l) => l.values.slice(WARMUP)),
-  ].filter(Number.isFinite);
-  const [min, max] = [Math.min(...all), Math.max(...all)];
-  const x = (i: number) => (i / (shown.length - 1)) * W;
-  const y = (v: number) => H - ((v - min) / (max - min || 1)) * H;
-  const path = (values: number[]) =>
-    values
-      .map((v, i) =>
-        Number.isFinite(v)
-          ? `${Number.isFinite(values[i - 1]) ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(2)}`
-          : "",
-      )
-      .join("");
-  const mark = (i: number, buy: boolean) => (
-    <span
-      key={`${buy}${i}`}
-      title={`${buy ? "Buy" : "Sell"} at $${Number(closes[i]!.toPrecision(5))}`}
-      className={cn(
-        "absolute h-2 w-2.5 -translate-x-1/2",
-        buy
-          ? "translate-y-1 bg-emerald-500 [clip-path:polygon(50%_0,100%_100%,0_100%)]"
-          : "-translate-y-3 bg-red-500 [clip-path:polygon(0_0,100%_0,50%_100%)]",
-      )}
-      style={{
-        left: `${(x(i - WARMUP) / W) * 100}%`,
-        top: `${y(closes[i]!)}%`,
-      }}
-    />
-  );
-  return (
-    <div className={cn("relative", className)}>
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        preserveAspectRatio="none"
-        className="absolute inset-0 size-full overflow-visible"
-        aria-hidden
-      >
-        <path
-          d={path(shown)}
-          fill="none"
-          stroke="var(--foreground)"
-          strokeWidth="1.5"
-          vectorEffect="non-scaling-stroke"
-        />
-        {lines.map((l, i) => (
-          <path
-            key={l.name}
-            d={path(l.values.slice(WARMUP))}
-            fill="none"
-            stroke={LINE_COLORS[i]}
-            strokeWidth="1.25"
-            strokeDasharray="4 3"
-            vectorEffect="non-scaling-stroke"
-          />
-        ))}
-      </svg>
-      {entries.map((i) => mark(i, true))}
-      {exits.map((i) => mark(i, false))}
-    </div>
-  );
-};
-
-const Stat = ({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) => (
-  <div className="grid gap-1">
-    <span className="text-xs text-muted-foreground">{label}</span>
-    <span className="text-sm tabular-nums">{children}</span>
-  </div>
-);
-
 export const StrategyDemo = ({
   strategy: given,
   candle,
@@ -140,27 +37,8 @@ export const StrategyDemo = ({
     300_000,
   );
   const shown = found.value;
-  const coin = shown
-    ? { pool: shown.address, symbol: shown.base.symbol }
-    : undefined;
-  const candles = usePoll(
-    async () => (coin ? loadCandles(coin, candle, false) : undefined),
-    [coin?.pool, candle],
-    60_000,
-  );
-  const bars = candles.value;
-  const tests = useMemo(
-    () =>
-      bars && bars.length >= MIN_CANDLES
-        ? [...STRATEGIES, HOLD].map((s) => backtest(s, bars))
-        : undefined,
-    [bars],
-  );
-  const at = STRATEGIES.findIndex((s) => s.name === strategy);
-  const picked = STRATEGIES[at];
-  const result = at >= 0 ? tests?.[at] : undefined;
-  const hold = tests?.[STRATEGIES.length];
-
+  const run = useStrategyRun(shown?.address, candle, strategy, !shown);
+  const picked = run.picked;
   return (
     <div className="grid gap-3">
       <TradeCoins onShow={setToken} />
@@ -202,66 +80,12 @@ export const StrategyDemo = ({
           <p className="py-10 text-center text-sm text-muted-foreground">
             Pick a strategy to see where it would buy and sell.
           </p>
-        ) : result && hold && bars ? (
-          <>
-            <Chart
-              closes={bars.map((b) => b.c)}
-              lines={picked.lines(bars)}
-              entries={result.entries}
-              exits={result.exits}
-            />
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-              <span className="flex items-center gap-1.5">
-                <span className="h-px w-3 bg-foreground" />
-                {coin?.symbol}
-              </span>
-              {picked.lines(bars).map((l, i) => (
-                <span key={l.name} className="flex items-center gap-1.5">
-                  <span
-                    className="h-px w-3"
-                    style={{ background: LINE_COLORS[i] }}
-                  />
-                  {l.name}
-                </span>
-              ))}
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2.5 bg-emerald-500 [clip-path:polygon(50%_0,100%_100%,0_100%)]" />
-                Buy
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2.5 bg-red-500 [clip-path:polygon(0_0,100%_0,50%_100%)]" />
-                Sell
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-4 border-t pt-4 sm:grid-cols-5">
-              <Stat label="Now">{result.inNow ? "Holding" : "Out"}</Stat>
-              <Stat label="Return">
-                {result.entries.length ? (
-                  <Change value={result.returnPct} />
-                ) : (
-                  "No trades"
-                )}
-              </Stat>
-              <Stat label="Buy and hold">
-                <Change value={hold.returnPct} />
-              </Stat>
-              <Stat label="Wins">
-                {result.entries.length
-                  ? `${result.wins} of ${result.entries.length}`
-                  : "—"}
-              </Stat>
-              <Stat label="Drawdown">{result.maxDrawdownPct.toFixed(1)}%</Stat>
-            </div>
-            <p className="text-xs text-muted-foreground">{picked.rule}</p>
-          </>
-        ) : (
+        ) : found.error ? (
           <p className="py-10 text-center text-sm text-muted-foreground">
-            {found.error ??
-              candles.error ??
-              (bars
-                ? "Not enough trades at this candle size."
-                : "Running the strategy")}
+            {found.error}
           </p>
+        ) : (
+          <StrategyChart run={run} symbol={shown?.base.symbol} />
         )}
       </Card>
     </div>

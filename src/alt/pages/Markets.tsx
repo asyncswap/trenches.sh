@@ -11,7 +11,7 @@ export const openPool = (p: Pool) => {
 };
 
 export const MarketsPage = () => (
-  <div>
+  <div className="alt-fill lg:flex lg:h-full lg:flex-col">
     <PageHeader title="Markets" description="Strategy charts for the coins we follow. Tap one to trade it." />
     <MarketCharts />
   </div>

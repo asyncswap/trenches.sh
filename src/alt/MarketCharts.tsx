@@ -1,20 +1,16 @@
-import { useMemo, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { useState } from "react";
 import { Card } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  backtest,
-  HOLD,
-  MIN_CANDLES,
-  STRATEGIES,
-} from "../trade/backtest";
 import type { CandleSize } from "../trade/candles";
 import { priceText, tokenPool, type Pool } from "../trade/market";
-import { loadCandles } from "../trade/Strategies";
-import { TokenIcon, usePoll, useStored } from "../trade/ui";
-import { Change } from "./bits";
+import { TokenIcon, usePoll } from "../trade/ui";
 import { openPool } from "./pages/Markets";
-import { Chart } from "./StrategyDemo";
+import {
+  Picks,
+  STRATEGY_NAMES,
+  StrategyChart,
+  useChartStrategy,
+  useStrategyRun,
+} from "./StrategyChart";
 
 const ETH_IMAGE =
   "https://raw.githubusercontent.com/ethereum-optimism/ethereum-optimism.github.io/master/data/ETH/logo.svg";
@@ -50,26 +46,13 @@ const TokenChart = ({
     [token],
     300_000,
   );
-  const coin =
-    token && pool.value
-      ? { pool: pool.value.address, symbol: pool.value.base.symbol }
-      : undefined;
-  const ready = !token || !!pool.value;
-  const candles = usePoll(
-    async () => (ready ? loadCandles(coin, candle, false) : undefined),
-    [ready, coin?.pool, candle],
-    60_000,
+  const run = useStrategyRun(
+    pool.value?.address,
+    candle,
+    strategy,
+    !!token && !pool.value,
   );
-  const bars = candles.value;
-  const picked = STRATEGIES.find((s) => s.name === strategy)!;
-  const tests = useMemo(
-    () =>
-      bars && bars.length >= MIN_CANDLES
-        ? { run: backtest(picked, bars), hold: backtest(HOLD, bars) }
-        : undefined,
-    [bars, picked],
-  );
-  const last = bars?.at(-1)?.c;
+  const last = run.bars?.at(-1)?.c;
   return (
     <Card
       role={pool.value ? "button" : undefined}
@@ -86,84 +69,24 @@ const TokenChart = ({
           {last ? priceText(last) : ""}
         </span>
       </div>
-      {tests && bars ? (
-        <>
-          <Chart
-            className="h-28"
-            closes={bars.map((b) => b.c)}
-            lines={picked.lines(bars)}
-            entries={tests.run.entries}
-            exits={tests.run.exits}
-          />
-          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1.5">
-              Strategy
-              {tests.run.entries.length ? (
-                <Change value={tests.run.returnPct} />
-              ) : (
-                "no trades"
-              )}
-            </span>
-            <span className="flex items-center gap-1.5">
-              Hold <Change value={tests.hold.returnPct} />
-            </span>
-          </div>
-        </>
-      ) : candles.error || pool.error ? (
-        <p className="py-10 text-center text-sm text-muted-foreground">
-          Chart did not load.
-        </p>
-      ) : bars ? (
-        <p className="py-10 text-center text-sm text-muted-foreground">
-          Not enough trades at this candle size.
-        </p>
-      ) : (
-        <Skeleton className="h-[8.75rem]" />
-      )}
+      <StrategyChart
+        size="card"
+        run={pool.error ? { error: pool.error } : run}
+      />
     </Card>
   );
 };
 
 export const MarketCharts = () => {
-  const [stored, setStrategy] = useStored(
-    "trenches.alt.chartStrategy",
-    STRATEGIES[0]!.name,
-  );
-  const strategy = STRATEGIES.some((s) => s.name === stored)
-    ? stored
-    : STRATEGIES[0]!.name;
-  const [candle, setCandle] = useState<CandleSize>("5m");
+  const [strategy, setStrategy] = useChartStrategy();
+  const [candle, setCandle] = useState<CandleSize>("15m");
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-rows-[auto_minmax(0,1fr)]">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1">
-          {STRATEGIES.map((s) => (
-            <Button
-              key={s.name}
-              size="sm"
-              variant={s.name === strategy ? "outline" : "ghost"}
-              className={s.name === strategy ? "" : "text-muted-foreground"}
-              onClick={() => setStrategy(s.name)}
-            >
-              {s.name}
-            </Button>
-          ))}
-        </div>
-        <div className="flex gap-1">
-          {SIZES.map((c) => (
-            <Button
-              key={c}
-              size="sm"
-              variant={c === candle ? "outline" : "ghost"}
-              className={c === candle ? "" : "text-muted-foreground"}
-              onClick={() => setCandle(c)}
-            >
-              {c}
-            </Button>
-          ))}
-        </div>
+        <Picks items={STRATEGY_NAMES} value={strategy} onPick={setStrategy} />
+        <Picks items={SIZES} value={candle} onPick={setCandle} />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2 lg:scroll-fade lg:-mx-3 lg:overflow-y-auto lg:overscroll-contain lg:px-3 lg:pt-1 lg:pb-10">
         {CHART_TOKENS.map((t) => (
           <TokenChart
             key={t.symbol}

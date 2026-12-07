@@ -113,10 +113,6 @@ html {
   view-transition-name: alt-page;
 }
 
-.alt-side {
-  view-transition-name: alt-side;
-}
-
 .alt-dock {
   view-transition-name: alt-dock;
 }
@@ -283,4 +279,51 @@ html[data-nav="back"]::view-transition-new(alt-page) {
 .alt-prose pre code {
   background: none;
   padding: 0;
+}
+
+@property --fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@utility scroll-fade {
+  scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, transparent, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent);
+  &::-webkit-scrollbar {
+    display: none;
+  }
+  @supports (animation-timeline: scroll()) {
+    animation: scroll-fade linear both;
+    animation-timeline: scroll(self);
+  }
+}
+
+@utility scroll-fade-x {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@keyframes scroll-fade {
+  0% {
+    --fade-top: 0px;
+    --fade-bottom: 1.5rem;
+  }
+  8%,
+  92% {
+    --fade-top: 1.5rem;
+    --fade-bottom: 1.5rem;
+  }
+  100% {
+    --fade-top: 1.5rem;
+    --fade-bottom: 0px;
+  }
 }

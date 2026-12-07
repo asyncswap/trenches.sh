@@ -11,20 +11,16 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { FLAG_TEXT, flags, type Flag } from "../../trade/discover";
 import { costOfEth, isEthPool, tradedCoin } from "../../trade/ethPool";
-import { ago, explorer, poolByAddress, poolCandles, poolTrades, priceText, usd, type Pool } from "../../trade/market";
+import { ago, explorer, poolByAddress, poolTrades, priceText, usd, type Pool } from "../../trade/market";
 import { tradeOn } from "../../trade/Trade";
 import { num, TokenIcon, usePoll, useStored } from "../../trade/ui";
 import { openLogin, useBalances, useWallet } from "../../trade/wallet";
 import { Change, Empty, Rows, Section, Side, showToast } from "../bits";
-import { AreaChart } from "../Chart";
+import { FRAMES, Picks, STRATEGY_NAMES, StrategyChart, useChartStrategy, useStrategyRun } from "../StrategyChart";
 import { back, vt } from "../nav";
 import { poolCache } from "./Markets";
 
-const FRAMES = [
-  { id: "5m", tf: "minute", agg: 5 },
-  { id: "1h", tf: "hour", agg: 1 },
-  { id: "1d", tf: "day", agg: 1 },
-] as const;
+const FRAME_IDS = FRAMES.map(f => f.id);
 const SIZES = ["0.001", "0.005", "0.01", "0.05"];
 const PCTS = [25, 50, 100];
 const WARN: Flag[] = ["suspect", "thin", "dumping"];
@@ -106,12 +102,13 @@ const TradeCard = ({ pool }: { pool: Pool }) => {
 const Tape = ({ pool }: { pool: Pool }) => {
   const tape = usePoll(() => poolTrades(pool.address, pool.base.address), [pool.address], 10_000);
   return (
-    <Section icon={Activity} title="Recent trades" description="Every swap in this pool, newest first.">
+    <Section icon={Activity} title="Recent trades" description="Every swap in this pool, newest first." className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
       {!tape.value ? (
         <Rows n={5} />
       ) : !tape.value.length ? (
         <Empty icon={Activity}>No trades yet.</Empty>
       ) : (
+        <div className="scroll-fade max-h-[28rem] overflow-y-auto overscroll-contain lg:max-h-none lg:min-h-0 lg:flex-1">
         <Table>
           <TableHeader>
             <TableRow>
@@ -122,8 +119,8 @@ const Tape = ({ pool }: { pool: Pool }) => {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {tape.value.slice(0, 25).map(t => (
-              <TableRow key={t.hash + t.kind}>
+            {tape.value.slice(0, 100).map((t, i) => (
+              <TableRow key={t.hash + t.kind + i}>
                 <TableCell>
                   <Side side={t.kind} />
                 </TableCell>
@@ -138,6 +135,7 @@ const Tape = ({ pool }: { pool: Pool }) => {
             ))}
           </TableBody>
         </Table>
+        </div>
       )}
     </Section>
   );
@@ -216,13 +214,14 @@ const Stats = ({ pool }: { pool: Pool }) => {
 export const PoolPage = ({ id }: { id: string }) => {
   const fetched = usePoll(() => poolByAddress(id), [id], 30_000);
   const pool = fetched.value ?? poolCache.get(id);
-  const [frame, setFrame] = useState<(typeof FRAMES)[number]["id"]>("5m");
-  const f = FRAMES.find(x => x.id === frame)!;
-  const candles = usePoll(() => (pool ? poolCandles(pool.address, f.tf, f.agg, 100) : Promise.resolve([])), [pool?.address, frame], 60_000);
+  const [storedFrame, setFrame] = useStored("trenches.alt.frame", "15m");
+  const frame = (FRAME_IDS as string[]).includes(storedFrame) ? (storedFrame as (typeof FRAME_IDS)[number]) : "15m";
+  const [strategy, setStrategy] = useChartStrategy();
+  const run = useStrategyRun(pool?.address, frame, strategy, !pool);
   const warn = pool ? flags(pool).filter(x => WARN.includes(x)) : [];
   return (
-    <>
-      <Button variant="ghost" size="sm" className="-ml-2 mb-4 text-muted-foreground" onClick={() => back("/alt/markets")}>
+    <div className="alt-fill lg:flex lg:h-full lg:flex-col">
+      <Button variant="ghost" size="sm" className="-ml-2 mb-4 self-start text-muted-foreground" onClick={() => back("/alt/markets")}>
         <ArrowLeft />
         Markets
       </Button>
@@ -263,31 +262,19 @@ export const PoolPage = ({ id }: { id: string }) => {
               <div>{warn.map(w => FLAG_TEXT[w]).join(" ")}</div>
             </div>
           ) : null}
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-            <div className="grid min-w-0 gap-6 max-lg:contents">
-              <Section
-                className="max-lg:order-1"
-                icon={LineChart}
-                title="Price"
-                action={
-                  <Tabs value={frame} onValueChange={v => setFrame(v as typeof frame)}>
-                    <TabsList>
-                      {FRAMES.map(x => (
-                        <TabsTrigger key={x.id} value={x.id}>
-                          {x.id}
-                        </TabsTrigger>
-                      ))}
-                    </TabsList>
-                  </Tabs>
-                }
-              >
-                {candles.value ? <AreaChart points={candles.value.map(c => ({ t: c.t * 1000, v: c.c }))} format={priceText} /> : <Skeleton className="h-64 w-full" />}
+          <div className="grid gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[minmax(0,1fr)]">
+            <div className="flex min-w-0 flex-col gap-6 max-lg:contents lg:min-h-0">
+              <Section className="max-lg:order-1" icon={LineChart} title="Chart" action={<Picks items={FRAME_IDS} value={frame} onPick={setFrame} />}>
+                <div className="grid gap-3">
+                  <Picks items={STRATEGY_NAMES} value={strategy} onPick={setStrategy} className="scroll-fade-x -mx-1 flex-nowrap overflow-x-auto px-1" />
+                  <StrategyChart run={run} symbol={pool.base.symbol} stats={false} height="h-72" view={`${pool.address}-${frame}`} />
+                </div>
               </Section>
-              <div className="min-w-0 max-lg:order-4">
+              <div className="min-w-0 max-lg:order-4 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
                 <Tape pool={pool} />
               </div>
             </div>
-            <div className="grid content-start gap-6 max-lg:contents">
+            <div className="grid content-start gap-6 max-lg:contents lg:scroll-fade lg:-mx-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:px-1 lg:pb-4">
               <div className="max-lg:order-2">
                 <TradeCard pool={pool} />
               </div>
@@ -328,6 +315,6 @@ export const PoolPage = ({ id }: { id: string }) => {
           </div>
         </>
       )}
-    </>
+    </div>
   );
 };
