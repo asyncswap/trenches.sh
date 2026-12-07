@@ -88,8 +88,8 @@ export const PnlPage = () => {
                   type="button"
                   aria-pressed={on}
                   aria-label={`${d} ${MONTHS[m]}${s.trades ? `, ${money(s.usd)}` : ""}`}
-                  onClick={() => soft(() => setDay(on ? undefined : d))}
-                  style={{ ...(i === 0 ? { gridColumnStart: leadDays(y, m) + 1 } : {}), ...(on ? { viewTransitionName: "pnl-day" } : {}) }}
+                  onClick={() => setDay(on ? undefined : d)}
+                  style={i === 0 ? { gridColumnStart: leadDays(y, m) + 1 } : undefined}
                   className={cn("flex aspect-square flex-col items-center justify-center rounded-lg transition-colors", s.trades ? tint(s.usd, on) : on ? "bg-muted" : "hover:bg-muted/50", on && (s.trades && s.usd > 0 ? "ring-2 ring-emerald-500/40" : s.trades && s.usd < 0 ? "ring-2 ring-red-500/40" : "ring-2 ring-ring"), today && !on && !s.trades && "ring-1 ring-border")}
                 >
                   <span className={s.trades ? "" : "text-muted-foreground"}>{d}</span>

@@ -124,9 +124,9 @@ export const HomePage = ({
     <section className="grid items-center gap-12 pt-16 pb-24 lg:grid-cols-[1.1fr_1fr] lg:pt-24">
       <div>
         <h1 className="text-[2.5rem] leading-[1.05] font-medium tracking-[-0.035em] text-balance sm:text-[3.25rem]">
-          The best agentic
+          Agent trading
           <br />
-          <span className="text-muted-foreground">trading front end.</span>
+          <span className="text-muted-foreground">Made easy.</span>
         </h1>
         <p className="mt-6 max-w-[30rem] text-[17px] leading-relaxed text-foreground/70 text-pretty">
           Trenches finds new pairs on Uniswap, lets you or your agent trade
