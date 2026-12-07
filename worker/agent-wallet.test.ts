@@ -39,14 +39,15 @@ test("an agent links a wallet it can sign for, and the user's own wallet stays t
   expect((await connections(db, "u1")).agents[0]).toMatchObject({ wallet: account.address.toLowerCase(), walletOn: 1 });
 });
 
-test("a wallet key works for one agent, and stops when it is replaced or the agent is removed", async () => {
+test("a wallet key works for one agent, keeps working after a new one, and stops when the agent is removed", async () => {
   const { db, id, call } = await setup();
   expect(newWalletKey(db, "u2", id)).rejects.toThrow("removed");
   const first = await newWalletKey(db, "u1", id);
   const second = await newWalletKey(db, "u1", id);
-  expect((await call(first.key)).status).toBe(403);
+  expect((await call(first.key)).status).toBe(200);
   expect((await call(second.key)).status).toBe(200);
   await removeAgent(db, "u1", id);
+  expect((await call(first.key)).status).toBe(403);
   expect((await call(second.key)).status).toBe(403);
   expect((await call("")).status).toBe(403);
 });

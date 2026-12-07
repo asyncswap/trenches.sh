@@ -226,7 +226,7 @@ export const AgentsPage = () => {
                             : setRemoving(a.id)
                         }
                       >
-                        {removing === a.id ? "Remove" : <Trash2 />}
+                        {removing === a.id ? "Remove, its chats stop" : <Trash2 />}
                       </Button>
                     </div>
                     {(() => {

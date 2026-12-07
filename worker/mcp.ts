@@ -604,7 +604,7 @@ export const handleMcp = async (request: Request, env: Env, key?: string) => {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   const agent = key === undefined ? undefined : await agentByKey(env.DB, key);
   if (key !== undefined && !agent)
-    return new Response(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "This link was removed or is wrong. Make a new one in Agents on trenches." } }), { status: 403, headers: { ...CORS, "content-type": "application/json" } });
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "This link was removed or is wrong, so this chat cannot use trenches. Make a new link in Agents on trenches, add it, then open a new chat." } }), { status: 403, headers: { ...CORS, "content-type": "application/json" } });
   const copy = agent && request.method === "POST" ? request.clone() : undefined;
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   const server = buildServer(env, new URL(request.url).origin, agent);
