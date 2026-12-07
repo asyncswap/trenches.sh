@@ -42,6 +42,18 @@ test("a link belongs to one user, is stored as a hash and stops when removed", a
   expect((await connections(db, "u1")).agents).toEqual([]);
 });
 
+test("a link key also works in an Authorization header, off the URL", async () => {
+  const db = await setup("u1");
+  const { id, key } = await addAgent(db, "u1", "Claude Code");
+  const call = (auth?: string) =>
+    handleMcp(new Request("http://x/mcp", { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...(auth ? { authorization: auth } : {}) }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) }), { DB: db } as never).then(r => r.json() as Promise<{ result?: { tools: { name: string }[] }; error?: { code: number } }>);
+  expect((await call(`Bearer ${key}`)).result!.tools.map(t => t.name)).toContain("report_skip");
+  expect((await call()).result!.tools.map(t => t.name)).not.toContain("report_skip");
+  expect(await call(`Bearer k_${"0".repeat(48)}`)).toMatchObject({ error: { code: -32001 } });
+  await removeAgent(db, "u1", id);
+  expect(await call(`Bearer ${key}`)).toMatchObject({ error: { code: -32001 } });
+});
+
 test("a user can have a limited number of agents from known apps", async () => {
   const db = await setup("u1");
   expect(addAgent(db, "u1", "<script>")).rejects.toThrow("app must be");

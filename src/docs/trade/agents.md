@@ -7,7 +7,9 @@ It cannot move money from your wallet. You can also give it a wallet of its own.
 
 Open the `a` tab and press `+`. Pick your app and make your link.
 
-- **Claude Code** and **Codex** give you a command to run in the terminal.
+- **Claude Code** and **Codex** give you a command to run in the terminal. For
+  Claude Code the key goes in a header, not in the address, so it stays out of
+  request logs.
 - **Claude** and **ChatGPT** give you an address to add as a connector.
 
 The link is yours alone and you see it once. If you lose it, make a new one for
@@ -83,8 +85,33 @@ start your agent again. Its address shows up in the same window.
   The wallet can only send to your own wallet.
 
 The key is made on your computer, in `~/.trenches/agents`, and trenches never has
-it. Keep that folder, because a lost key cannot be replaced. Anything that can read
-your files can read the key, so only put in what you can lose.
+it. Keep that folder, because a lost key cannot be replaced. For Claude Code, setup
+also tells Claude Code it may not read or change that folder, so a chat cannot be
+talked into reading the key. Other programs that can read your files can still
+read it, so only put in what you can lose.
+
+If you use olive, you can keep the key behind Touch ID instead. This moves it into an
+olive keystore, so the wallet file keeps no key and the wallet opens only after you
+touch the sensor when your agent starts:
+
+```
+TRENCHES_WALLET_KEY=w_... node ~/.trenches/wallet.mjs olive
+```
+
+With the key in olive, you can also install the trenches signer, a small program
+built from `signer/` in this repository with `signer/install.sh`. The wallet then
+never holds the key. The signer does:
+
+- It holds the key in locked memory, turns off crash dumps and blocks debuggers, so
+  other programs cannot read the key from memory.
+- It signs only swaps through Uniswap on Base or SaucerSwap on Hedera testnet,
+  approvals for those routers, the trenches wallet proof and the ENS name consent.
+- It sends money and tokens only to your own wallet, the owner in the wallet file.
+- It can cap each trade. Add `"signerLimits": { "8453": "<wei>", "296": "<wei>" }`
+  to the wallet file.
+
+The signer cannot read what a Uniswap swap does inside, so the cap is what limits a
+bad swap.
 
 To update the wallet program, run this and start your agent again. The wallet stays
 the same:

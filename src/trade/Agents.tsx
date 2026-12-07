@@ -1,3 +1,4 @@
+import { claudeCodeAdd } from "./mcpCommand";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Entry } from "./board";
 import { candleSeconds } from "./candles";
@@ -73,7 +74,7 @@ const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
 
 const setupFor = (client: ClientName, url: string): { copy: string; how: string } =>
   ({
-    "Claude Code": { copy: `claude mcp add --transport http trenches ${url}`, how: "Run this in your terminal, then start claude. If you added trenches before, run claude mcp remove trenches first." },
+    "Claude Code": { copy: claudeCodeAdd(url), how: "Run this in your terminal, then start claude. If you added trenches before, run claude mcp remove trenches first." },
     Codex: { copy: `codex mcp add trenches --url ${url}`, how: "Run this in your terminal, then start codex." },
     Claude: { copy: url, how: LOCAL ? "Claude cannot reach this computer. Use trenches.sh for this one, or pick Claude Code here." : "In Claude, open Connectors, choose Add custom connector and paste this address." },
     ChatGPT: { copy: url, how: LOCAL ? "ChatGPT cannot reach this computer. Use trenches.sh for this one, or pick Codex here." : "In ChatGPT settings, turn on Developer mode, create a connector and paste this address." },

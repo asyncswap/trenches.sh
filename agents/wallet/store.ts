@@ -3,13 +3,15 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Address, Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { keyFromOlive } from "./keystore";
+import { hasSigner, signerAccount } from "./signer";
 import type { Position } from "./profits";
 
 export type Report = { path: "/trade" | "/hedera"; body: Record<string, unknown> };
-export type Saved = { key: Hex; link: string; owner: Address; coins: Address[]; hedera: string[]; unsent: Report[]; positions?: Record<string, Position>; pools?: Record<string, string> };
+export type Saved = { key?: Hex; keystore?: string; address?: Address; link: string; owner: Address; coins: Address[]; hedera: string[]; unsent: Report[]; positions?: Record<string, Position>; pools?: Record<string, string> };
 
 const ETH = "0x0000000000000000000000000000000000000000" as Address;
-const folder = process.env.TRENCHES_WALLET_DIR || join(homedir(), ".trenches", "agents");
+export const folder = process.env.TRENCHES_WALLET_DIR || join(homedir(), ".trenches", "agents");
 
 export const openWallet = (name: string, owner: Address, link: string) => {
   if (!/^[0-9a-f]{16}$/.test(name)) throw new Error("trenches sent a bad wallet name");
@@ -24,9 +26,13 @@ export const openWallet = (name: string, owner: Address, link: string) => {
   const read = (): Saved => JSON.parse(readFileSync(file, "utf8"));
   if (!existsSync(file)) save({ key: generatePrivateKey(), link, owner, coins: [], hedera: [], unsent: [] });
   else if (read().link !== link) save({ ...read(), link });
+  const saved = read();
+  const signed = !saved.key && saved.keystore && saved.address && hasSigner();
+  const key = signed ? undefined : (saved.key ?? (saved.keystore ? keyFromOlive(saved.keystore) : undefined));
+  if (!signed && !key) throw new Error(`This wallet's key is in olive. Start it with: olive exec ${saved.keystore} -- node ~/.trenches/wallet.mjs`);
   return {
     file,
-    account: privateKeyToAccount(read().key),
+    account: signed ? signerAccount(saved.address!, file) : privateKeyToAccount(key!),
     owner: read().owner,
     read,
     update: (change: (saved: Saved) => Partial<Saved>) => {
@@ -34,6 +40,12 @@ export const openWallet = (name: string, owner: Address, link: string) => {
       save({ ...now, ...change(now) });
     },
   };
+};
+
+export const keystoreOf = (name: string) => {
+  if (!/^[0-9a-f]{16}$/.test(name)) return undefined;
+  const file = join(folder, `${name}.json`);
+  return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as Saved).keystore : undefined;
 };
 
 export const savedWallet = (link: string) => {

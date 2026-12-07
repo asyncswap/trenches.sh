@@ -1,4 +1,4 @@
-import { createWalletClient, encodeFunctionData, erc20Abi, formatUnits, http, parseUnits, type Address, type Hex, type PrivateKeyAccount } from "viem";
+import { createWalletClient, encodeFunctionData, erc20Abi, formatUnits, http, parseUnits, type Address, type Hex, type LocalAccount } from "viem";
 import { hederaTestnet } from "viem/chains";
 import { MIRROR, buyToken, longZero, rpc, sellToken } from "../../src/trade/saucer";
 import type { HederaPool } from "../../worker/hedera";
@@ -8,7 +8,7 @@ const TINYBAR = 10n ** 10n;
 const GAS_HBAR = 2;
 export const MIN_PROFIT = 10n ** 17n;
 
-export const hederaWallet = (account: PrivateKeyAccount, site: string) => {
+export const hederaWallet = (account: LocalAccount, site: string) => {
   const wallet = createWalletClient({ account, chain: hederaTestnet, transport: http() });
 
   const pool = async (tokenId: string) => {

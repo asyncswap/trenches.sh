@@ -9,11 +9,16 @@ import { REASON_LIMIT } from "../../src/trade/proposal";
 import { baseWallet, MIN_PROFIT as MIN_ETH } from "./base";
 import { hederaWallet, MIN_PROFIT as MIN_HBAR } from "./hedera";
 import { bought, sold, type Moved } from "./profits";
-import { openWallet, savedWallet, type AgentWallet, type Report } from "./store";
+import { guardClaude } from "./guard";
+import { moveToOlive } from "./olive";
+import { spawnSync } from "node:child_process";
+import { folder, keystoreOf, openWallet, savedWallet, type AgentWallet, type Report } from "./store";
 
-const [key = "", ...rest] = process.argv.slice(2);
-const setUpOnly = rest.includes("setup");
-const site = rest.find(a => a.startsWith("http")) ?? "https://trenches.sh";
+const args = process.argv.slice(2);
+const key = process.env.TRENCHES_WALLET_KEY || (args.find(a => a.startsWith("w_")) ?? "");
+const setUpOnly = args.includes("setup");
+const toOlive = args.includes("olive");
+const site = args.find(a => a.startsWith("http")) ?? "https://trenches.sh";
 
 type Link = { app: string; file: string; owner: Address | null; wallet: string | null; on: boolean; maxEth: string; maxHbar: number; sendProfits?: boolean; ens?: { name: string; live: boolean; signUntil?: number } };
 
@@ -256,9 +261,42 @@ if (!/^w_[0-9a-f]{48}$/.test(key)) {
   console.error("Open your agent's wallet on trenches and copy the command from there.");
   process.exit(1);
 }
+if (!process.env.OLIVE_ACCOUNT && !toOlive) {
+  const link = await call<Link>().catch(() => undefined);
+  const keystore = link && keystoreOf(link.file);
+  if (keystore) {
+    const ran = spawnSync("olive", ["exec", keystore, "--", process.execPath, process.argv[1]!, ...args], { stdio: "inherit", env: { ...process.env, TRENCHES_WALLET_KEY: key } });
+    process.exit(ran.status ?? 1);
+  }
+}
+if (toOlive) {
+  await call<Link>()
+    .then(async link => {
+      if (!link.owner) throw new Error("Log in on trenches first");
+      const wallet = openWallet(link.file, link.owner, key);
+      const name = await moveToOlive(wallet, `trenches-${link.file}`);
+      const cli = link.app === "Codex" ? "codex" : "claude";
+      const flag = link.app === "Codex" ? "--env" : "-e";
+      console.log(`The key for ${wallet.account.address} is now in olive as ${name}, behind Touch ID, and no longer in the wallet file.`);
+      console.log(`Add the wallet again so it starts through olive:\n\n  ${cli} mcp remove trenches-wallet; ${cli} mcp add trenches-wallet ${flag} TRENCHES_WALLET_KEY="$TRENCHES_WALLET_KEY" -- olive exec ${name} -- node ~/.trenches/wallet.mjs${site === "https://trenches.sh" ? "" : ` ${site}`}\n`);
+    })
+    .catch(e => {
+      console.error(brief(e));
+      process.exitCode = 1;
+    });
+  process.exit();
+}
 if (setUpOnly) {
   await open().then(
-    ({ wallet, link }) => console.log(`Your agent's wallet is ready: ${wallet.account.address}${link.ens ? `\nIts name is on the way: ${link.ens.name}` : ""}`),
+    ({ wallet, link }) => {
+      console.log(`Your agent's wallet is ready: ${wallet.account.address}${link.ens ? `\nIts name is on the way: ${link.ens.name}` : ""}`);
+      if (link.app !== "Claude Code") return;
+      try {
+        if (guardClaude(folder)) console.log("Claude Code can no longer read the wallet's key folder.");
+      } catch (e) {
+        console.error(`Could not block Claude Code from the key folder: ${brief(e)}`);
+      }
+    },
     e => {
       console.error(brief(e));
       process.exitCode = 1;
