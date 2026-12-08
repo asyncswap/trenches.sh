@@ -1,14 +1,17 @@
 import { useMemo, useRef, useState } from "react";
-import { daysInMonth, fillUsd, inMonth, since, summarise, toFills, useTrades, type Fill } from "./ledger";
+import { daysInMonth, fillUsd, inMonth, since, summarise, toFills, useAllTrades, type Fill } from "./ledger";
 import { Calendar, money, MONTHS, toneOf } from "./Calendar";
 import { useConnections } from "./connections";
-import { txUrl } from "./chains";
+import { EVM, EVM_KEYS, txUrl, type EvmKey } from "./chains";
 import { Box, Key, useKeys } from "./ui";
 
 const RANGES: [string, number][] = [["1D", 1], ["7D", 7], ["30D", 30], ["1Y", 365], ["ALL", Infinity]];
 const STEPS: Record<string, number> = { h: -1, l: 1, k: -7, j: 7 };
 const ROW = 24;
 const WHOSE = ["all", "my wallet", "agent wallet"] as const;
+const CHAINS = ["all chains", ...EVM_KEYS] as const;
+type ChainPick = "all chains" | EvmKey;
+const chainName = (c: ChainPick) => (c === "all chains" ? c : EVM[c].name);
 
 const held = (s?: number) =>
   s === undefined ? "—" : s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m${s % 60}s` : s < 86_400 ? `${Math.floor(s / 3600)}h${Math.floor((s % 3600) / 60)}m` : `${Math.floor(s / 86_400)}d`;
@@ -48,11 +51,15 @@ const Pane = ({ title, fills, empty, list }: { title: string; fills: Fill[]; emp
 );
 
 export const Pnl = ({ onBack }: { onBack: () => void }) => {
-  const trades = useTrades();
+  const every = useAllTrades();
   const { agents } = useConnections();
   const owned = agents.flatMap(a => a.wallet ?? []).join();
   const [whose, setWhose] = useState<(typeof WHOSE)[number]>("all");
-  const fills = useMemo(() => toFills(whose === "all" || !owned ? trades : trades.filter(t => owned.includes(t.account.toLowerCase()) === (whose === "agent wallet"))), [trades, owned, whose]);
+  const [chain, setChain] = useState<ChainPick>("all chains");
+  const fills = useMemo(() => {
+    const onChain = chain === "all chains" ? every : every.filter(t => (t.chain ?? 8453) === EVM[chain].id);
+    return toFills(whose === "all" || !owned ? onChain : onChain.filter(t => owned.includes(t.account.toLowerCase()) === (whose === "agent wallet")));
+  }, [every, owned, whose, chain]);
   const now = new Date();
   const [month, setMonth] = useState({ y: now.getFullYear(), m: now.getMonth() });
   const [day, setDay] = useState<number>();
@@ -100,6 +107,7 @@ export const Pnl = ({ onBack }: { onBack: () => void }) => {
     else if (/^[1-5]$/.test(k)) setRange(Number(k) - 1);
     else if (k === "Backspace") pick();
     else if (k === "w" && owned) setWhose(WHOSE[(WHOSE.indexOf(whose) + 1) % WHOSE.length]!);
+    else if (k === "c") setChain(CHAINS[(CHAINS.indexOf(chain) + 1) % CHAINS.length]!);
     else if (k === "t") {
       setMonth({ y: now.getFullYear(), m: now.getMonth() });
       pick();
@@ -123,6 +131,13 @@ export const Pnl = ({ onBack }: { onBack: () => void }) => {
               <span className={toneOf(total.usd)}>{money(total.usd)}</span>
               <span className="ml-2 text-brand">MONTH</span>
             </span>
+          </div>
+          <div className="flex flex-wrap gap-x-4">
+            {CHAINS.map(c => (
+              <button key={c} type="button" aria-pressed={c === chain} onClick={() => setChain(c)} className={c === chain ? "text-foreground underline underline-offset-4" : "text-muted-foreground hover:text-foreground"}>
+                {chainName(c)}
+              </button>
+            ))}
           </div>
           {owned ? (
             <div className="flex flex-wrap gap-x-4">
@@ -153,6 +168,7 @@ export const Pnl = ({ onBack }: { onBack: () => void }) => {
               <span className={i === range ? "text-foreground" : "text-muted-foreground"}>{name}</span>
             </Key>
           ))}
+          <Key k="c" onClick={() => act("c")}>chain</Key>
           {owned ? <Key k="w" onClick={() => act("w")}>wallet</Key> : null}
           <Key k="↑ ↓">scroll</Key>
           <Key k="bksp" onClick={() => pick()}>whole month</Key>

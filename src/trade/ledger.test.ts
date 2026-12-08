@@ -34,6 +34,12 @@ test("a sell with no recorded buy is not profit and not a win", () => {
   expect(summarise(fills)).toEqual({ usd: 0, trades: 1, wins: 0 });
 });
 
+test("the same coin address on two chains keeps its own cost on each", () => {
+  const fills = toFills([trade("buy", 10, 0.1, 0, { chain: 8453 }), trade("buy", 10, 0.3, 1, { chain: 4663 }), trade("sell", 10, 0.2, 2, { chain: 8453 }), trade("sell", 10, 0.2, 3, { chain: 4663 })]);
+  expect(fills.map(f => Number(f.pnl.toFixed(6)))).toEqual([0.1, -0.1]);
+  expect(fills.map(f => f.chain)).toEqual([8453, 4663]);
+});
+
 test("calendar days are local and Monday first", () => {
   expect(leadDays(2026, 11)).toBe(1);
   expect(leadDays(2026, 1)).toBe(6);

@@ -207,7 +207,7 @@ export const handleMe = async (request: Request, env: StoreEnv, path: string) =>
 
 const short = (wallet: string | null) => (wallet ? `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : null);
 
-export type BoardMember = { key: string; ens?: string | null; handle: string | null; image: string | null; wallet: string | null; joined: number; id: string | null; agent: string | null; seen: number | null; strategy: string | null; candle: string | null; trades: number; holds: string[]; returnPct: number | null; winRatePct: number | null };
+export type BoardMember = { key: string; ens?: string | null; handle: string | null; image: string | null; wallet: string | null; joined: number; id: string | null; agent: string | null; seen: number | null; strategy: string | null; candle: string | null; trades: number; holds: string[]; returnPct: number | null; winRatePct: number | null; wins?: number; sells?: number };
 
 type BoardRow = Omit<BoardMember, "key"> & { user: string };
 
@@ -232,7 +232,7 @@ export const leaderboard = async (db: Db, chain: number): Promise<BoardMember[]>
   const rows = users.results.flatMap((u): BoardRow[] => {
     const scoreOf = (app: string | null) => {
       const score = scores.get(scoreKey(u.id, app));
-      return score && { trades: score.trades, holds: score.holds, returnPct: score.returnPct, winRatePct: score.winRatePct };
+      return score && { trades: score.trades, holds: score.holds, returnPct: score.returnPct, winRatePct: score.winRatePct, wins: score.wins, sells: score.sells };
     };
     const who = { user: u.id, handle: u.handle, image: u.image, wallet: short(u.wallet) };
     const links = Map.groupBy(agents.results.filter(a => a.user_id === u.id), a => a.app);

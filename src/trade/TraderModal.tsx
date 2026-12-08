@@ -96,7 +96,7 @@ export const TraderModal = ({ m, title, plan, others = [], onPick, onAgents, onC
         <Field label="Profit" className={value?.profitUsd == null ? "" : tone(value.profitUsd)}>{value?.profitUsd == null ? "—" : signed(value.profitUsd)}</Field>
         <Field label="Still open" className={open === undefined ? "" : tone(open)}>{open === undefined ? "—" : signed(open)}</Field>
         <Field label="Return" className={m.returnPct === null ? "" : tone(m.returnPct)}>{m.returnPct === null ? "—" : pct(m.returnPct)}</Field>
-        <Field label="Wins">{m.winRatePct === null ? "—" : `${m.winRatePct.toFixed(0)}%`}</Field>
+        <Field label="Wins">{m.winRatePct === null ? "—" : m.sells ? `${m.winRatePct.toFixed(0)}% ${m.wins ?? 0}/${m.sells} trades` : `${m.winRatePct.toFixed(0)}%`}</Field>
         <Field label="Strategy">{m.strategy ?? "—"}</Field>
         <Field label="Candle">{m.candle ?? "—"}</Field>
         {plan ? (
