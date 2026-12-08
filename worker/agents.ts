@@ -295,6 +295,8 @@ export const tradeScores = async (db: Db, chain: number) =>
           trades: trades.length,
           returnPct: cost > 0 ? (closed.reduce((s, f) => s + f.pnl, 0) / cost) * 100 : null,
           winRatePct: closed.length ? (closed.filter(f => f.pnl > 0).length / closed.length) * 100 : null,
+          wins: closed.filter(f => f.pnl > 0).length,
+          sells: closed.length,
         },
       ];
     }),

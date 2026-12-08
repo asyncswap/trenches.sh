@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { LedgerTrade } from "./fills";
 import { pushTrade } from "./sync";
+import { EVM_KEYS, EVM } from "./chains";
 import { FORK, walletChain } from "./wallet";
 
 export * from "./fills";
@@ -10,8 +11,10 @@ const prefix = () => prefixOf(walletChain().id);
 
 const listeners = new Set<() => void>();
 let all: { prefix: string; trades: LedgerTrade[] } | undefined;
+let every: LedgerTrade[] | undefined;
 const changed = () => {
   all = undefined;
+  every = undefined;
   listeners.forEach(l => l());
 };
 
@@ -56,4 +59,25 @@ export const useTrades = () =>
       };
     },
     () => (all?.prefix === prefix() ? all : (all = { prefix: prefix(), trades: loadTrades() })).trades,
+  );
+
+const prefixes = () => EVM_KEYS.map(k => prefixOf(EVM[k].id));
+
+export const loadAllTrades = () =>
+  Object.keys(localStorage)
+    .filter(k => prefixes().some(p => k.startsWith(p)))
+    .flatMap(read);
+
+export const useAllTrades = () =>
+  useSyncExternalStore(
+    l => {
+      const onStorage = (e: StorageEvent) => (e.key === null || e.key.startsWith("trenches.ledger.")) && changed();
+      listeners.add(l);
+      addEventListener("storage", onStorage);
+      return () => {
+        listeners.delete(l);
+        removeEventListener("storage", onStorage);
+      };
+    },
+    () => (every ??= loadAllTrades()),
   );

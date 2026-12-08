@@ -40,7 +40,7 @@ const walk = (trades: LedgerTrade[]) => {
   const open = new Map<string, Lot>();
   const fills: Fill[] = [];
   for (const t of [...trades].sort((a, b) => a.ts - b.ts)) {
-    const key = `${t.account}:${t.token}`.toLowerCase();
+    const key = `${t.chain ?? 8453}:${t.account}:${t.token}`.toLowerCase();
     const tokens = Number(formatUnits(BigInt(t.tokens), t.decimals));
     const eth = Number(formatEther(BigInt(t.eth)));
     const gas = Number(formatEther(BigInt(t.gas)));
