@@ -107,7 +107,7 @@ never holds the key. The signer does:
 - It signs only swaps through Uniswap on Base or SaucerSwap on Hedera testnet,
   approvals for those routers, the trenches wallet proof and the ENS name consent.
 - It sends money and tokens only to your own wallet, the owner in the wallet file.
-- It can cap each trade. Add `"signerLimits": { "8453": "<wei>", "296": "<wei>" }`
+- It can cap each trade. Add `"signerLimits": { "8453": "<wei>", "1": "<wei>", "4663": "<wei>", "296": "<wei>" }`
   to the wallet file.
 
 The signer cannot read what a Uniswap swap does inside, so the cap is what limits a

@@ -5,6 +5,7 @@ pub type Addr = [u8; 20];
 
 pub const BASE: u64 = 8453;
 pub const ETHEREUM: u64 = 1;
+pub const ROBINHOOD: u64 = 4663;
 pub const HEDERA_TESTNET: u64 = 296;
 
 pub struct Chain {
@@ -17,6 +18,7 @@ pub struct Chain {
 pub const CHAINS: &[Chain] = &[
     Chain { id: BASE, buy: "0x6fF5693b99212Da76ad316178A184AB56D299b43", sell: "0x02E5be68D46DAc0B524905bfF209cf47EE6dB2a9", evm: true },
     Chain { id: ETHEREUM, buy: "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af", sell: "0x02E5be68D46DAc0B524905bfF209cf47EE6dB2a9", evm: true },
+    Chain { id: ROBINHOOD, buy: "0x204FAca1764B154221e35c0d20aBb3c525710498", sell: "0x02E5be68D46DAc0B524905bfF209cf47EE6dB2a9", evm: true },
     Chain { id: HEDERA_TESTNET, buy: "0x0000000000000000000000000000000000159398", sell: "0x0000000000000000000000000000000000159398", evm: false },
 ];
 
@@ -91,7 +93,7 @@ mod tests {
     const PROXY: &str = "0x02E5be68D46DAc0B524905bfF209cf47EE6dB2a9";
 
     fn rules() -> Rules {
-        Rules { owner: addr(OWNER).unwrap(), caps: HashMap::from([(BASE, 10), (ETHEREUM, 20)]) }
+        Rules { owner: addr(OWNER).unwrap(), caps: HashMap::from([(BASE, 10), (ETHEREUM, 20), (ROBINHOOD, 30)]) }
     }
     fn call(sig: &str, a: &str) -> Vec<u8> {
         let mut d = selector(sig).to_vec();
@@ -113,6 +115,15 @@ mod tests {
         assert!(tx(BASE, OTHER, 0, &[1, 2, 3, 4]).is_err());
         assert!(tx(ETHEREUM, ROUTER, 0, &[1, 2, 3, 4]).is_err());
         assert!(tx(10, ROUTER, 0, &[1, 2, 3, 4]).is_err());
+    }
+
+    #[test]
+    fn robinhood_swaps_go_only_to_its_uniswap_router_under_its_cap() {
+        const HOOD_ROUTER: &str = "0x204FAca1764B154221e35c0d20aBb3c525710498";
+        assert!(tx(ROBINHOOD, HOOD_ROUTER, 30, &[1, 2, 3, 4]).is_ok());
+        assert!(tx(ROBINHOOD, HOOD_ROUTER, 31, &[1, 2, 3, 4]).is_err());
+        assert!(tx(ROBINHOOD, PROXY, 0, &[1, 2, 3, 4]).is_ok());
+        assert!(tx(ROBINHOOD, ROUTER, 0, &[1, 2, 3, 4]).is_err());
     }
 
     #[test]
