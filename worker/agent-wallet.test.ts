@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { checkSwap } from "../agents/wallet/base";
+import { readFileSync } from "node:fs";
+import { checkSwap } from "../agents/wallet/evm";
+import { EVM } from "../src/trade/chains";
 import { handleAgentWallet, newWalletKey, ownerWallet, switchWallet } from "./agent-wallet";
 import { addAgent, checkIn, connections, removeAgent } from "./agents";
 import { localDb } from "./sqlite";
@@ -95,6 +97,14 @@ test("the wallet only signs swaps that go to Uniswap on Base for the amount it a
   expect(() => checkSwap({ ...buy, to: "0x02E5be68D46DAc0B524905bfF209cf47EE6dB2a9" }, "sell", 100n)).toThrow("different amount");
 });
 
+test("on Ethereum the wallet only signs swaps to the Ethereum Uniswap router", () => {
+  const buy = { to: "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af", data: "0x", value: "0x64", chainId: 1 };
+  expect(() => checkSwap(buy, "buy", 100n, "ethereum")).not.toThrow();
+  expect(() => checkSwap(buy, "buy", 100n)).toThrow("does not go to Uniswap");
+  expect(() => checkSwap({ ...buy, chainId: 8453 }, "buy", 100n, "ethereum")).toThrow("not for Ethereum");
+  expect(() => checkSwap({ ...buy, to: "0x6fF5693b99212Da76ad316178A184AB56D299b43", chainId: 1 }, "buy", 100n, "ethereum")).toThrow("does not go to Uniswap");
+});
+
 test("profits only go home when the user turned it on", async () => {
   const { db, id, call } = await setup();
   const { key } = await newWalletKey(db, "u1", id);
@@ -104,4 +114,12 @@ test("profits only go home when the user turned it on", async () => {
   expect((await call(key)).body.sendProfits).toBe(false);
   await save({ sendProfits: true });
   expect((await call(key)).body.sendProfits).toBe(true);
+});
+
+test("the signer knows the Uniswap routers of every chain the wallet trades on", () => {
+  const policy = readFileSync(new URL("../signer/src/policy.rs", import.meta.url), "utf8").toLowerCase();
+  for (const c of Object.values(EVM)) {
+    const line = policy.split("\n").find(l => l.includes("chain {") && l.includes(`buy: "${c.buyRouter.toLowerCase()}"`));
+    expect(line).toContain(`sell: "${c.sellProxy.toLowerCase()}"`);
+  }
 });

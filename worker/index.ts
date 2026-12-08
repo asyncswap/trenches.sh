@@ -18,6 +18,7 @@ export type Env = NamesEnv & BillingEnv & {
   COINGECKO_PLAN?: string;
   SWAPS_RPC_URL?: string;
   BASE_RPC_URL?: string;
+  ETH_RPC_URL?: string;
   FEE_BIPS?: string;
   FEE_RECIPIENT?: string;
   RUNNER_TOKEN?: string;

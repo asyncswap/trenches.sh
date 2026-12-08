@@ -10,11 +10,12 @@ import { cardsOf } from "./cards";
 import { newWalletKey, switchWallet } from "./agent-wallet";
 import { namesOf } from "./names";
 import { pictureUrl, savePicture } from "./pictures";
-import { clientFor } from "./rpc";
+import { EVM, evmById } from "../src/trade/chains";
+import { ownClient } from "./rpc";
 
 export type Stmt = { bind: (...values: unknown[]) => Stmt; all: <T = Record<string, unknown>>() => Promise<{ results: T[] }>; first: <T = Record<string, unknown>>() => Promise<T | null>; run: () => Promise<unknown> };
 export type Db = { prepare: (sql: string) => Stmt; batch: (stmts: Stmt[]) => Promise<unknown> };
-export type StoreEnv = { DB?: Db; PRIVY_APP_ID?: string; DEV_USER?: string; BASE_RPC_URL?: string; ENS_PARENT?: string };
+export type StoreEnv = { DB?: Db; PRIVY_APP_ID?: string; DEV_USER?: string; BASE_RPC_URL?: string; ETH_RPC_URL?: string; ENS_PARENT?: string };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const ADDRESS = /^0x[0-9a-f]{40}$/;
@@ -62,6 +63,8 @@ const body = async (request: Request) => {
 };
 
 export const chainOf = (env: StoreEnv) => (env.DEV_USER ? 0 : 8453);
+const OFF_BASE = Object.values(EVM).filter(c => c.id !== 8453).map(c => c.id);
+const offBase = (chain: unknown) => typeof chain === "number" && chain !== 8453 && OFF_BASE.includes(chain);
 
 const readTrade = (v: unknown): LedgerTrade | undefined => {
   const t = (v ?? {}) as Partial<LedgerTrade>;
@@ -71,7 +74,8 @@ const readTrade = (v: unknown): LedgerTrade | undefined => {
   const int = (x: unknown) => typeof x === "string" && /^\d+$/.test(x);
   if (!ADDRESS.test(account) || !ADDRESS.test(token) || !HASH.test(hash) || (t.side !== "buy" && t.side !== "sell")) return undefined;
   if (!int(t.tokens) || !int(t.eth) || !int(t.gas) || !Number.isFinite(t.ethUsd) || !Number.isFinite(t.ts) || !Number.isInteger(t.decimals)) return undefined;
-  return { account, side: t.side, token, symbol: String(t.symbol ?? "").slice(0, 40), decimals: t.decimals!, tokens: t.tokens!, eth: t.eth!, gas: t.gas!, ethUsd: t.ethUsd!, ts: t.ts!, hash, proposal: typeof t.proposal === "string" ? t.proposal : undefined };
+  if (t.chain !== undefined && !evmById(t.chain)) return undefined;
+  return { account, side: t.side, token, symbol: String(t.symbol ?? "").slice(0, 40), decimals: t.decimals!, tokens: t.tokens!, eth: t.eth!, gas: t.gas!, ethUsd: t.ethUsd!, ts: t.ts!, hash, proposal: typeof t.proposal === "string" ? t.proposal : undefined, chain: t.chain };
 };
 
 export const handleMe = async (request: Request, env: StoreEnv, path: string) => {
@@ -86,12 +90,12 @@ export const handleMe = async (request: Request, env: StoreEnv, path: string) =>
     const [plan, decisions, trades] = await Promise.all([
       db.prepare("SELECT plan FROM plans WHERE user_id = ?1").bind(user).first<{ plan: string }>(),
       db.prepare("SELECT entry FROM decisions WHERE user_id = ?1 ORDER BY ms DESC LIMIT ?2").bind(user, KEEP).all<{ entry: string }>(),
-      db.prepare("SELECT * FROM trades WHERE user_id = ?1 AND chain = ?2 ORDER BY ts, block, rowid").bind(user, chainOf(env)).all<Record<string, unknown>>(),
+      db.prepare(`SELECT * FROM trades WHERE user_id = ?1 AND (chain = ?2 OR chain IN (${OFF_BASE.join(", ")})) ORDER BY ts, block, rowid`).bind(user, chainOf(env)).all<Record<string, unknown>>(),
     ]);
     return json({
       plan: plan ? JSON.parse(plan.plan) : null,
       decisions: decisions.results.map(r => JSON.parse(r.entry)).reverse(),
-      trades: trades.results.map(r => ({ account: r.account, side: r.side, token: r.token, symbol: r.symbol, decimals: r.decimals, tokens: r.tokens, eth: r.eth, gas: r.gas, ethUsd: r.eth_usd, ts: r.ts, hash: r.hash })),
+      trades: trades.results.map(r => ({ account: r.account, side: r.side, token: r.token, symbol: r.symbol, decimals: r.decimals, tokens: r.tokens, eth: r.eth, gas: r.gas, ethUsd: r.eth_usd, ts: r.ts, hash: r.hash, ...(offBase(r.chain) ? { chain: r.chain } : {}) })),
     });
   }
 
@@ -115,7 +119,8 @@ export const handleMe = async (request: Request, env: StoreEnv, path: string) =>
     if (!t) return json({ error: "that trade is not valid" }, 400);
     let read: Awaited<ReturnType<typeof readReceipt>>;
     try {
-      read = await readReceipt(env.BASE_RPC_URL ? clientFor(env.BASE_RPC_URL) : clientFor(), t.side, t.token, t.account, t.hash);
+      const reader = ownClient(env, evmById(t.chain ?? 8453)!.key);
+      read = await readReceipt(reader, t.side, t.token, t.account, t.hash);
     } catch (e) {
       return json({ error: (e as Error).message.split("\n")[0] }, 400);
     }
@@ -127,7 +132,7 @@ export const handleMe = async (request: Request, env: StoreEnv, path: string) =>
          ON CONFLICT (hash) DO UPDATE SET user_id = ?3, account = ?4, side = ?5, token = ?6, symbol = ?7, decimals = ?8, tokens = ?9, eth = ?10, gas = ?11, eth_usd = ?12, ts = ?13, agent_id = ?15, proposal_id = ?16
          WHERE EXISTS (SELECT 1 FROM wallets WHERE address = ?4 AND user_id = ?3) AND (trades.user_id <> ?3 OR trades.agent_id IS NULL)`,
       )
-      .bind(trade.hash, chainOf(env), user, trade.account, trade.side, trade.token, trade.symbol, trade.decimals, trade.tokens, trade.eth, trade.gas, trade.ethUsd, trade.ts, trade.block, from?.agent ?? null, from?.id ?? null)
+      .bind(trade.hash, offBase(t.chain) ? t.chain : chainOf(env), user, trade.account, trade.side, trade.token, trade.symbol, trade.decimals, trade.tokens, trade.eth, trade.gas, trade.ethUsd, trade.ts, trade.block, from?.agent ?? null, from?.id ?? null)
       .run();
     return json({ ok: true });
   }

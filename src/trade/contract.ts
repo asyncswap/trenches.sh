@@ -1,7 +1,6 @@
-import { erc20Abi, toFunctionSelector, type Address, type Hex, type PublicClient, type Transport } from "viem";
-import type { base } from "viem/chains";
+import { erc20Abi, toFunctionSelector, type Address, type Hex, type PublicClient } from "viem";
 
-type Reader = Pick<PublicClient<Transport, typeof base>, "getCode" | "getStorageAt" | "call" | "simulateContract">;
+type Reader = Pick<PublicClient, "getCode" | "getStorageAt" | "call" | "simulateContract">;
 
 const STANDARD = [
   "name()",

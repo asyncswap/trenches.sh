@@ -3,14 +3,18 @@ import { formatUnits, type Address } from "viem";
 import { useCopy } from "./Agents";
 import { saveChatPlan, useChatPlan } from "./chat";
 import { linkWallet, pauseWallet, useConnections, type Connected } from "./connections";
-import { landed, review, sendMove, type Asset, type Network } from "./move";
+import { EVM, EVM_KEYS, type EvmKey } from "./chains";
+import { evmClient, landed, review, sendMove, type Asset, type Network } from "./move";
 import { rpc as hederaRpc } from "./saucer";
 import { EnsName } from "./EnsName";
 import { Action, Field, INPUT, Modal, num, usePoll } from "./ui";
-import { FORK, publicClient, useWallet } from "./wallet";
+import { FORK, useWallet } from "./wallet";
 
 export const WALLET_APPS = ["Claude Code", "Codex"];
-export const COINS: Record<Network, { symbol: string; name: string; note: string; picks: string[] }> = { base: { symbol: "ETH", name: "Base", note: "Real money. Only put in what you can lose.", picks: ["0.002", "0.005", "0.01"] }, hedera: { symbol: "HBAR", name: "Hedera testnet", note: "Test money, good for a first try.", picks: ["20", "50", "100"] } };
+export const COINS: Record<Network, { symbol: string; name: string; note: string; picks: string[] }> = {
+  ...(Object.fromEntries(EVM_KEYS.map(k => [k, { symbol: "ETH", name: EVM[k].name, ...EVM[k].fund }])) as Record<EvmKey, { symbol: string; name: string; note: string; picks: string[] }>),
+  hedera: { symbol: "HBAR", name: "Hedera testnet", note: "Test money, good for a first try.", picks: ["20", "50", "100"] },
+};
 
 export const walletCommand = (app: string, key: string) => {
   const site = location.origin === "https://trenches.sh" ? "" : ` ${location.origin}`;
@@ -22,8 +26,8 @@ export const walletCommand = (app: string, key: string) => {
 };
 
 const balances = async (address: Address) => {
-  const [eth, hbar] = await Promise.all([publicClient.getBalance({ address }), hederaRpc.getBalance({ address }).catch(() => undefined)]);
-  return { base: Number(formatUnits(eth, 18)), hedera: hbar === undefined ? undefined : Number(formatUnits(hbar, 18)) };
+  const [eth, hbar] = await Promise.all([Promise.all(EVM_KEYS.map(k => evmClient(k).getBalance({ address }).then(b => Number(formatUnits(b, 18)), () => undefined))), hederaRpc.getBalance({ address }).catch(() => undefined)]);
+  return { eth: EVM_KEYS.map((k, i) => ({ name: EVM[k].name, eth: eth[i] })), hedera: hbar === undefined ? undefined : Number(formatUnits(hbar, 18)) };
 };
 
 const problem = (e: unknown) => ((e as { shortMessage?: string }).shortMessage ?? (e as Error).message).slice(0, 160);
@@ -135,7 +139,7 @@ const Ready = ({ agent, address }: { agent: Connected; address: Address }) => {
         </Field>
       ) : null}
       <Field label="address" fade>{address}</Field>
-      <Field label="holds" fade>{value ? `${num(value.base, 4)} ETH, ${value.hedera === undefined ? "no answer from Hedera" : `${num(value.hedera, 4)} test HBAR`}` : "loading"}</Field>
+      <Field label="holds" fade>{value ? `${value.eth.map(c => (c.eth === undefined ? `no answer from ${c.name}` : `${num(c.eth, 4)} ETH on ${c.name}`)).join(", ")}, ${value.hedera === undefined ? "no answer from Hedera" : `${num(value.hedera, 4)} test HBAR`}` : "loading"}</Field>
       <Field label="status" className={on ? "text-good" : "text-brand"}>{on ? "trades by itself" : "paused"}</Field>
       <Field label="profits" className="whitespace-normal!">
         <span className="flex flex-wrap gap-x-4">

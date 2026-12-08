@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { formatUnits, type Address, type Hex } from "viem";
 import { useTrades } from "./ledger";
 import { landed, loadAssets, review, sendMove, spendable, type Asset, type Move, type Network } from "./move";
-import { ETH, USDC, WETH } from "./swaps";
+import { ETH } from "./swaps";
+import { EVM } from "./chains";
 import { Action, Field, Modal, num } from "./ui";
 
 const INPUT = "w-full border-b border-brand/70 bg-transparent outline-none placeholder:text-muted-foreground focus:border-foreground";
@@ -16,7 +17,7 @@ export type MoveStatus = (tone: "info" | "good" | "bad", text: string, hash?: He
 export const MoveModal = ({ network, account, open, onStatus, onDone, onClose }: { network: Network; account: Address; open: string[]; onStatus: MoveStatus; onDone: () => void; onClose: () => void }) => {
   const trades = useTrades();
   const tokens = useMemo(
-    () => (network === "hedera" ? [] : [...new Set([WETH, USDC, ...open, ...trades.filter(t => t.account.toLowerCase() === account.toLowerCase()).map(t => t.token)].map(t => t.toLowerCase()))].filter(t => t !== ETH)),
+    () => (network === "hedera" ? [] : [...new Set([EVM[network].weth, EVM[network].usdc, ...open, ...trades.filter(t => t.account.toLowerCase() === account.toLowerCase() && (t.chain ?? 8453) === EVM[network].id).map(t => t.token)].map(t => t.toLowerCase()))].filter(t => t !== ETH)),
     [network, account, open.join(), trades],
   );
   const [assets, setAssets] = useState<Asset[]>();
@@ -85,7 +86,7 @@ export const MoveModal = ({ network, account, open, onStatus, onDone, onClose }:
               <span className="min-w-0 [overflow-wrap:anywhere]">{value}</span>
             </div>
           ))}
-          <Field label="network">{network === "hedera" ? "Hedera testnet" : "Base"}</Field>
+          <Field label="network">{network === "hedera" ? "Hedera testnet" : EVM[network].name}</Field>
           {move.warning ? <p className="mt-2 text-bad">{move.warning}</p> : null}
           <p role="status" className={`my-2 ${error ? "text-bad" : "text-muted-foreground"}`}>{error ?? (busy ? "Confirm in your wallet." : "Check the address. A transfer cannot be undone.")}</p>
           <div className="flex gap-3">
@@ -135,7 +136,7 @@ export const MoveModal = ({ network, account, open, onStatus, onDone, onClose }:
             </span>
           </div>
           <Field label="you can send" fade>{asset ? `${num(Number(amountText(spendable(asset), asset)), 8)} ${asset.symbol}` : ""}</Field>
-          <p role="status" className={`my-2 ${error ? "text-bad" : "text-muted-foreground"}`}>{error ?? (network === "hedera" ? "Sends on Hedera testnet only." : "Sends on Base only. The other wallet must use Base too.")}</p>
+          <p role="status" className={`my-2 ${error ? "text-bad" : "text-muted-foreground"}`}>{error ?? (network === "hedera" ? "Sends on Hedera testnet only." : `Sends on ${EVM[network].name} only. The other wallet must use ${EVM[network].name} too.`)}</p>
           <Action disabled={busy || !asset || !to || !amount}>{busy ? "Checking" : "Review"}</Action>
         </form>
       )}

@@ -1,14 +1,15 @@
 import { useSyncExternalStore } from "react";
 import type { LedgerTrade } from "./fills";
 import { pushTrade } from "./sync";
-import { FORK } from "./wallet";
+import { FORK, walletChain } from "./wallet";
 
 export * from "./fills";
 
-const PREFIX = FORK ? "trenches.ledger.fork." : "trenches.ledger.8453.";
+const prefixOf = (chain: number) => (FORK && chain === 8453 ? "trenches.ledger.fork." : `trenches.ledger.${chain}.`);
+const prefix = () => prefixOf(walletChain().id);
 
 const listeners = new Set<() => void>();
-let all: LedgerTrade[] | undefined;
+let all: { prefix: string; trades: LedgerTrade[] } | undefined;
 const changed = () => {
   all = undefined;
   listeners.forEach(l => l());
@@ -24,7 +25,7 @@ const read = (key: string): LedgerTrade[] => {
 };
 
 const keep = (t: LedgerTrade) => {
-  const key = PREFIX + t.account.toLowerCase();
+  const key = prefixOf(t.chain ?? 8453) + t.account.toLowerCase();
   const trades = read(key);
   if (trades.some(x => x.hash === t.hash)) return false;
   localStorage.setItem(key, JSON.stringify([...trades, t]));
@@ -40,13 +41,13 @@ export const mergeTrades = (list: LedgerTrade[]) => list.filter(keep);
 
 export const loadTrades = () =>
   Object.keys(localStorage)
-    .filter(k => k.startsWith(PREFIX))
+    .filter(k => k.startsWith(prefix()))
     .flatMap(read);
 
 export const useTrades = () =>
   useSyncExternalStore(
     l => {
-      const onStorage = (e: StorageEvent) => (e.key === null || e.key.startsWith(PREFIX)) && changed();
+      const onStorage = (e: StorageEvent) => (e.key === null || e.key.startsWith(prefix())) && changed();
       listeners.add(l);
       addEventListener("storage", onStorage);
       return () => {
@@ -54,5 +55,5 @@ export const useTrades = () =>
         removeEventListener("storage", onStorage);
       };
     },
-    () => (all ??= loadTrades()),
+    () => (all?.prefix === prefix() ? all : (all = { prefix: prefix(), trades: loadTrades() })).trades,
   );

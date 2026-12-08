@@ -1,29 +1,30 @@
 import { createPublicClient, createWalletClient, encodeFunctionData, erc20Abi, formatEther, formatUnits, http, isAddressEqual, parseEther, type Address, type Hex, type LocalAccount } from "viem";
-import { base } from "viem/chains";
+import { EVM, type EvmKey } from "../../src/trade/chains";
 import { canSendAll, contractRisk } from "../../src/trade/contract";
 import { readReceipt } from "../../src/trade/receipt";
 import type { Moved } from "./profits";
 
 export const ETH = "0x0000000000000000000000000000000000000000" as Address;
-const ROUTER = "0x6fF5693b99212Da76ad316178A184AB56D299b43" as Address;
-const PROXY = "0x02E5be68D46DAc0B524905bfF209cf47EE6dB2a9" as Address;
-const GAS = parseEther("0.0001");
-const L1_FEE = parseEther("0.000002");
 const MAX_IMPACT = 10;
 export const MIN_PROFIT = parseEther("0.00001");
 
 export type Swap = { to: string; data: string; value?: string; chainId?: number; gasLimit?: string };
 
-export const checkSwap = (swap: Swap, side: "buy" | "sell", amount: bigint) => {
-  if (!isAddressEqual(swap.to as Address, side === "buy" ? ROUTER : PROXY)) throw new Error("That swap does not go to Uniswap, so it was not sent");
-  if ((swap.chainId ?? base.id) !== base.id) throw new Error("That swap is not for Base, so it was not sent");
+export const checkSwap = (swap: Swap, side: "buy" | "sell", amount: bigint, key: EvmKey = "base") => {
+  const c = EVM[key];
+  if (!isAddressEqual(swap.to as Address, (side === "buy" ? c.buyRouter : c.sellProxy) as Address)) throw new Error("That swap does not go to Uniswap, so it was not sent");
+  if ((swap.chainId ?? c.id) !== c.id) throw new Error(`That swap is not for ${c.name}, so it was not sent`);
   if (BigInt(swap.value || "0") !== (side === "buy" ? amount : 0n)) throw new Error("That swap spends a different amount, so it was not sent");
 };
 
-export const baseWallet = (account: LocalAccount, site: string, rpcUrl?: string) => {
-  const transport = http(rpcUrl || "https://mainnet.base.org", { timeout: 20_000, retryCount: 3 });
-  const chain = createPublicClient({ chain: base, transport });
-  const wallet = createWalletClient({ account, chain: base, transport });
+export const evmWallet = (account: LocalAccount, site: string, key: EvmKey, rpcUrl?: string) => {
+  const c = EVM[key];
+  const PROXY = c.sellProxy as Address;
+  const GAS = parseEther(c.gasReserve);
+  const L1_FEE = parseEther(c.l1Fee);
+  const transport = http(rpcUrl || c.reads[0], { timeout: 20_000, retryCount: 3 });
+  const chain = createPublicClient({ chain: c.viem, transport });
+  const wallet = createWalletClient({ account, chain: c.viem, transport });
 
   const uniswap = async <T>(path: string, body: unknown, headers: Record<string, string>) => {
     const res = await fetch(`${site}/api/uniswap${path}`, { method: "POST", headers: { "content-type": "application/json", "x-permit2-disabled": "true", ...headers }, body: JSON.stringify(body) });
@@ -54,14 +55,14 @@ export const baseWallet = (account: LocalAccount, site: string, rpcUrl?: string)
     const [tokenIn, tokenOut] = side === "buy" ? [ETH, token] : [token, ETH];
     const { quote, routing } = await uniswap<{ quote: { output: { amount: string }; priceImpact?: number }; routing: string }>(
       "/quote",
-      { type: "EXACT_INPUT", amount: amount.toString(), tokenIn, tokenOut, tokenInChainId: base.id, tokenOutChainId: base.id, swapper: account.address, autoSlippage: "DEFAULT" },
+      { type: "EXACT_INPUT", amount: amount.toString(), tokenIn, tokenOut, tokenInChainId: c.id, tokenOutChainId: c.id, swapper: account.address, autoSlippage: "DEFAULT" },
       headers,
     );
     if (routing !== "CLASSIC") throw new Error(`Unsupported route ${routing}`);
     if (side === "buy" && (quote.priceImpact ?? 0) > MAX_IMPACT) throw new Error(`This buy would move the price ${quote.priceImpact}%. Try a smaller one`);
     const { swap: tx } = await uniswap<{ swap: Swap }>("/swap", { quote }, headers);
     if (!tx) throw new Error("Uniswap returned no transaction. Try again");
-    checkSwap(tx, side, amount);
+    checkSwap(tx, side, amount, key);
     return { hash: await send({ to: tx.to as Address, data: tx.data as Hex, value: BigInt(tx.value || "0") }), expected: BigInt(quote.output.amount) };
   };
 

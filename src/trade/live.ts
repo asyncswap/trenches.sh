@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { clientFor, LOGS_RPC } from "../../worker/rpc";
+import { chainClient } from "../../worker/rpc";
 import { ethPriceUsd } from "./ethPrice";
-import type { Pool } from "./market";
+import { marketChain, type Pool } from "./market";
 import { isEth, readSwap, swapFilter, type Head, type RawLog, type Swap } from "./swaps";
 import { usePoll } from "./ui";
 
-const NODES = ["wss://base.drpc.org", "wss://base.gateway.tenderly.co", "wss://base-rpc.publicnode.com"];
 const BACK = 9_000;
 const KEEP = 5_000;
 const PAINT = 400;
@@ -16,6 +15,8 @@ const MAX_WAIT = 30_000;
 let node = 0;
 
 const follow = (pool: Pool, onChange: (swaps: Swap[], on: boolean) => void) => {
+  const chain = marketChain();
+  const NODES = chain.sockets;
   const swaps = new Map<string, Swap>();
   let ws: WebSocket | undefined;
   let on = false;
@@ -42,9 +43,9 @@ const follow = (pool: Pool, onChange: (swaps: Swap[], on: boolean) => void) => {
     changed();
   };
   const fill = async () => {
-    const client = clientFor(LOGS_RPC);
+    const client = chainClient(chain.key);
     const head = { block: Number(await client.getBlockNumber({ cacheTime: 0 })), ts: Date.now() / 1000 };
-    const range = { fromBlock: `0x${(head.block - BACK).toString(16)}`, toBlock: "latest" };
+    const range = { fromBlock: `0x${(head.block - Math.round((BACK * 2) / chain.blockSeconds)).toString(16)}`, toBlock: "latest" };
     const logs = (await client.request({ method: "eth_getLogs", params: [{ ...swapFilter(pool), ...range }] } as never)) as RawLog[];
     if (!stopped) logs.forEach(l => add(l, head));
   };
@@ -72,7 +73,7 @@ const follow = (pool: Pool, onChange: (swaps: Swap[], on: boolean) => void) => {
   };
   const open = () => {
     if (stopped || ws) return;
-    const socket = new WebSocket(NODES[node]!);
+    const socket = new WebSocket(NODES[node % NODES.length]!);
     ws = socket;
     heard = Date.now();
     socket.onopen = () => socket.send(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_subscribe", params: ["logs", swapFilter(pool)] }));
@@ -123,7 +124,7 @@ export const useLive = (pool: Pool | undefined) => {
     return follow(latest.current!, (swaps, on) => setState({ address, swaps, on }));
   }, [address]);
   const eth = !!pool && isEth(pool.quote);
-  const ethUsd = usePoll(() => (eth ? ethPriceUsd(clientFor()) : Promise.resolve(0)), [eth], 15_000).value;
+  const ethUsd = usePoll(() => (eth ? ethPriceUsd(chainClient(marketChain().key)) : Promise.resolve(0)), [eth], 15_000).value;
   const quoteUsd = (eth && ethUsd) || pool?.quoteUsd || 0;
   const { swaps, on } = address && state.address === address ? state : NONE;
   return useMemo(() => ({ swaps, on, quoteUsd }), [swaps, on, quoteUsd]);

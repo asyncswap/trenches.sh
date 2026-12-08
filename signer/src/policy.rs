@@ -1,9 +1,24 @@
 use sha3::{Digest, Keccak256};
+use std::collections::HashMap;
 
 pub type Addr = [u8; 20];
 
 pub const BASE: u64 = 8453;
+pub const ETHEREUM: u64 = 1;
 pub const HEDERA_TESTNET: u64 = 296;
+
+pub struct Chain {
+    pub id: u64,
+    pub buy: &'static str,
+    pub sell: &'static str,
+    pub evm: bool,
+}
+
+pub const CHAINS: &[Chain] = &[
+    Chain { id: BASE, buy: "0x6fF5693b99212Da76ad316178A184AB56D299b43", sell: "0x02E5be68D46DAc0B524905bfF209cf47EE6dB2a9", evm: true },
+    Chain { id: ETHEREUM, buy: "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af", sell: "0x02E5be68D46DAc0B524905bfF209cf47EE6dB2a9", evm: true },
+    Chain { id: HEDERA_TESTNET, buy: "0x0000000000000000000000000000000000159398", sell: "0x0000000000000000000000000000000000159398", evm: false },
+];
 
 pub fn addr(s: &str) -> Result<Addr, String> {
     let b = hex::decode(s.trim_start_matches("0x")).map_err(|_| format!("{s} is not an address"))?;
@@ -25,8 +40,7 @@ fn arg_addr(data: &[u8], i: usize) -> Option<Addr> {
 
 pub struct Rules {
     pub owner: Addr,
-    pub base_cap: Option<u128>,
-    pub hedera_cap: Option<u128>,
+    pub caps: HashMap<u64, u128>,
 }
 
 pub struct Tx<'a> {
@@ -36,28 +50,18 @@ pub struct Tx<'a> {
     pub data: &'a [u8],
 }
 
-fn hedera_router() -> Addr {
-    let mut a = [0u8; 20];
-    a[12..].copy_from_slice(&1414040u64.to_be_bytes());
-    a
-}
-
 pub fn check(rules: &Rules, tx: &Tx) -> Result<(), String> {
-    let (routers, cap): (Vec<Addr>, Option<u128>) = match tx.chain_id {
-        BASE => (vec![addr("0x6fF5693b99212Da76ad316178A184AB56D299b43")?, addr("0x02E5be68D46DAc0B524905bfF209cf47EE6dB2a9")?], rules.base_cap),
-        HEDERA_TESTNET => (vec![hedera_router()], rules.hedera_cap),
-        other => return Err(format!("the signer does not sign for chain {other}")),
-    };
-    let spender = *routers.last().unwrap();
+    let chain = CHAINS.iter().find(|c| c.id == tx.chain_id).ok_or_else(|| format!("the signer does not sign for chain {}", tx.chain_id))?;
+    let (buy, spender) = (addr(chain.buy)?, addr(chain.sell)?);
     if tx.data.is_empty() {
         return if tx.to == rules.owner { Ok(()) } else { Err("money can only be sent to the user's own wallet".into()) };
     }
-    if routers.contains(&tx.to) {
-        if tx.to == spender && tx.chain_id == BASE && tx.value != 0 {
+    if tx.to == buy || tx.to == spender {
+        if tx.to == spender && chain.evm && tx.value != 0 {
             return Err("a sell does not send ETH".into());
         }
-        return match cap {
-            Some(c) if tx.value > c => Err("that trade is over the wallet's limit".into()),
+        return match rules.caps.get(&chain.id) {
+            Some(c) if tx.value > *c => Err("that trade is over the wallet's limit".into()),
             _ => Ok(()),
         };
     }
@@ -71,7 +75,7 @@ pub fn check(rules: &Rules, tx: &Tx) -> Result<(), String> {
     if sel == selector("transfer(address,uint256)") && tx.data.len() == 68 {
         return if arg_addr(tx.data, 0) == Some(rules.owner) { Ok(()) } else { Err("tokens can only be sent to the user's own wallet".into()) };
     }
-    if tx.chain_id == HEDERA_TESTNET && tx.data == selector("associate()") {
+    if !chain.evm && tx.data == selector("associate()") {
         return Ok(());
     }
     Err("the signer does not know that call, so it did not sign it".into())
@@ -87,7 +91,7 @@ mod tests {
     const PROXY: &str = "0x02E5be68D46DAc0B524905bfF209cf47EE6dB2a9";
 
     fn rules() -> Rules {
-        Rules { owner: addr(OWNER).unwrap(), base_cap: Some(10), hedera_cap: None }
+        Rules { owner: addr(OWNER).unwrap(), caps: HashMap::from([(BASE, 10), (ETHEREUM, 20)]) }
     }
     fn call(sig: &str, a: &str) -> Vec<u8> {
         let mut d = selector(sig).to_vec();
@@ -107,7 +111,21 @@ mod tests {
         assert!(tx(BASE, PROXY, 0, &[1, 2, 3, 4]).is_ok());
         assert!(tx(BASE, PROXY, 1, &[1, 2, 3, 4]).is_err());
         assert!(tx(BASE, OTHER, 0, &[1, 2, 3, 4]).is_err());
-        assert!(tx(1, ROUTER, 0, &[1, 2, 3, 4]).is_err());
+        assert!(tx(ETHEREUM, ROUTER, 0, &[1, 2, 3, 4]).is_err());
+        assert!(tx(10, ROUTER, 0, &[1, 2, 3, 4]).is_err());
+    }
+
+    #[test]
+    fn ethereum_swaps_go_only_to_its_uniswap_router_under_its_cap() {
+        const MAINNET_ROUTER: &str = "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af";
+        assert!(tx(ETHEREUM, MAINNET_ROUTER, 20, &[1, 2, 3, 4]).is_ok());
+        assert!(tx(ETHEREUM, MAINNET_ROUTER, 21, &[1, 2, 3, 4]).is_err());
+        assert!(tx(ETHEREUM, PROXY, 0, &[1, 2, 3, 4]).is_ok());
+        assert!(tx(ETHEREUM, PROXY, 1, &[1, 2, 3, 4]).is_err());
+        assert!(tx(BASE, MAINNET_ROUTER, 0, &[1, 2, 3, 4]).is_err());
+        assert!(tx(ETHEREUM, OWNER, 5, &[]).is_ok());
+        assert!(tx(ETHEREUM, OTHER, 0, &call("approve(address,uint256)", PROXY)).is_ok());
+        assert!(tx(ETHEREUM, OTHER, 0, &selector("associate()")).is_err());
     }
 
     #[test]
@@ -123,10 +141,10 @@ mod tests {
 
     #[test]
     fn hedera_trades_use_saucerswap() {
-        let router = format!("0x{}", hex::encode(hedera_router()));
-        assert!(tx(HEDERA_TESTNET, &router, 50, &[9, 9, 9, 9]).is_ok());
+        let router = CHAINS.iter().find(|c| c.id == HEDERA_TESTNET).unwrap().buy;
+        assert!(tx(HEDERA_TESTNET, router, 50, &[9, 9, 9, 9]).is_ok());
         assert!(tx(HEDERA_TESTNET, OTHER, 0, &selector("associate()")).is_ok());
-        assert!(tx(HEDERA_TESTNET, OTHER, 0, &call("approve(address,uint256)", &router)).is_ok());
+        assert!(tx(HEDERA_TESTNET, OTHER, 0, &call("approve(address,uint256)", router)).is_ok());
         assert!(tx(BASE, OTHER, 0, &selector("associate()")).is_err());
     }
 }

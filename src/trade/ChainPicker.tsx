@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import baseLogo from "../assets/chains/base.svg";
+import { CHAIN_LOGOS } from "./chainLogos";
+import { EVM, EVM_KEYS, type EvmKey } from "./chains";
 import hederaLogo from "../assets/chains/hedera.svg";
 import { Modal } from "./ui";
 
-export type Chain = "base" | "hedera";
+export type Chain = EvmKey | "hedera";
 
 const CHAINS: { id: Chain; name: string; dex: string; logo: string }[] = [
-  { id: "base", name: "Base", dex: "Uniswap", logo: baseLogo },
+  ...EVM_KEYS.map(k => ({ id: k, name: EVM[k].name, dex: "Uniswap", logo: CHAIN_LOGOS[k] })),
   { id: "hedera", name: "Hedera testnet", dex: "SaucerSwap", logo: hederaLogo },
 ];
 

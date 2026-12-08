@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPublicClient, createWalletClient, custom, erc20Abi, http, type Address, type EIP1193Provider } from "viem";
 import { base, hederaTestnet, type Chain } from "viem/chains";
+import { EVM, type EvmChain, type EvmKey } from "./chains";
 
 type Announced = { info: { uuid: string; name: string; icon: string; rdns: string }; provider: EIP1193Provider };
 
@@ -13,7 +14,15 @@ export const FORK = (() => {
 })();
 const FORK_RPC = "http://127.0.0.1:8545";
 
-export const publicClient = createPublicClient({ chain: base, transport: http(FORK ? FORK_RPC : "https://mainnet.base.org") });
+const readerFor = (c: EvmChain) => createPublicClient({ chain: c.viem, transport: http(FORK && c.key === "base" ? FORK_RPC : c.reads[0]) });
+let current: EvmChain = EVM.base;
+export let publicClient = readerFor(current);
+export const walletChain = () => current;
+export const setWalletChain = (key: EvmKey) => {
+  if (current.key === key) return;
+  current = EVM[key];
+  publicClient = readerFor(current);
+};
 
 const TEST_ETH = 10n ** 19n;
 
@@ -73,7 +82,7 @@ const ensureChain = async (provider: EIP1193Provider, chain: Chain, explorer: st
   }
 };
 
-const ensureBase = (provider: EIP1193Provider) => ensureChain(provider, base, "https://basescan.org");
+const ensureEvm = (provider: EIP1193Provider) => ensureChain(provider, current.viem, current.explorer);
 
 let privy: { ready: boolean; login: () => void; loginSocial: () => void; logout: () => Promise<void>; token: () => Promise<string | null>; identity: () => Promise<string | null> } | undefined;
 export const accessToken = async () => (FORK ? "fork" : ((await privy?.token()) ?? null));
@@ -113,17 +122,18 @@ export const connect = async (wallet?: Announced) => {
   const provider = chosen?.provider ?? ((window as { ethereum?: EIP1193Provider }).ethereum as EIP1193Provider | undefined);
   if (!provider) throw new Error("No browser wallet found");
   const [account] = (await provider.request({ method: "eth_requestAccounts" })) as Address[];
-  await ensureBase(provider);
+  await ensureEvm(provider);
   set({ active: chosen ?? { info: { uuid: "injected", name: "Browser wallet", icon: "", rdns: "" }, provider }, account });
   provider.on?.("accountsChanged", (accounts: Address[]) => set({ account: accounts[0] }));
 };
 
 export const disconnect = () => (privy && !FORK ? privy.logout() : set({ active: undefined, account: undefined }));
 
-export const walletClient = async () => {
+export const walletClient = async (key?: EvmKey) => {
   if (!state.active || !state.account) throw new Error("Connect a wallet first");
-  await ensureBase(state.active.provider);
-  return createWalletClient({ account: state.account, chain: base, transport: custom(state.active.provider) });
+  const on = key ? EVM[key] : current;
+  await ensureChain(state.active.provider, on.viem, on.explorer);
+  return createWalletClient({ account: state.account, chain: on.viem, transport: custom(state.active.provider) });
 };
 
 export const hederaWalletClient = async () => {
