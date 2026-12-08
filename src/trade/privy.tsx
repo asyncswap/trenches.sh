@@ -2,6 +2,7 @@ import { getIdentityToken, PrivyProvider, useCreateWallet, useLogout, usePrivy, 
 import { useEffect, type ReactNode } from "react";
 import type { Address, EIP1193Provider } from "viem";
 import { base, hederaTestnet } from "viem/chains";
+import { EVM, EVM_KEYS } from "./chains";
 import { FORK, setLoginBlocked, setPrivy, setProfile, setWallet } from "./wallet";
 
 const APP_ID = (() => {
@@ -61,7 +62,7 @@ export const WalletProvider = ({ children }: { children: ReactNode }) =>
       appId={APP_ID}
       config={{
         defaultChain: base,
-        supportedChains: [base, hederaTestnet],
+        supportedChains: [...EVM_KEYS.map(k => EVM[k].viem), hederaTestnet],
         loginMethods: ["wallet", "email", "twitter"],
         appearance: { theme: document.documentElement.classList.contains("dark") ? "dark" : "light", walletChainType: "ethereum-only" },
         embeddedWallets: { ethereum: { createOnLogin: "users-without-wallets" } },
