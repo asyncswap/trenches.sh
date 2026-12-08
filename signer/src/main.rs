@@ -3,7 +3,7 @@ mod policy;
 mod rlp;
 
 use k256::ecdsa::SigningKey;
-use policy::{addr, Addr, Rules, Tx};
+use policy::{addr, Addr, Rules, Tx, CHAINS};
 use serde_json::{json, Value};
 use sha3::{Digest, Keccak256};
 use std::io::{BufRead, Write};
@@ -86,13 +86,13 @@ fn rules(me: Addr) -> Result<Rules, String> {
             return Err("the keystore holds a different wallet than the wallet file".into());
         }
     }
-    let cap = |chain: &str| -> Result<Option<u128>, String> {
-        match saved["signerLimits"][chain].as_str() {
-            Some(s) => s.parse().map(Some).map_err(|_| "bad signer limit".to_string()),
-            None => Ok(None),
+    let mut caps = std::collections::HashMap::new();
+    for chain in CHAINS {
+        if let Some(s) = saved["signerLimits"][chain.id.to_string()].as_str() {
+            caps.insert(chain.id, s.parse().map_err(|_| "bad signer limit".to_string())?);
         }
-    };
-    Ok(Rules { owner: addr(saved["owner"].as_str().ok_or("the wallet file has no owner")?)?, base_cap: cap("8453")?, hedera_cap: cap("296")? })
+    }
+    Ok(Rules { owner: addr(saved["owner"].as_str().ok_or("the wallet file has no owner")?)?, caps })
 }
 
 fn proof_ok(text: &str, me: &Addr) -> bool {

@@ -1,16 +1,17 @@
 import { encodeFunctionData, erc20Abi, formatUnits, getAddress, isAddress, parseUnits, type Address, type Hex } from "viem";
 import { MIRROR, longZero, rpc as hederaRpc } from "./saucer";
 import { FORK, hederaWalletClient, publicClient, walletClient } from "./wallet";
-import { clientFor } from "../../worker/rpc";
+import { chainClient } from "../../worker/rpc";
+import type { EvmKey } from "./chains";
 
-const client = FORK ? publicClient : clientFor();
+export const evmClient = (n: EvmKey) => (n === "base" && FORK ? publicClient : chainClient(n));
 const ZERO = /^0x0{40}$/;
 const HEDERA_ID = /^0\.0\.\d{1,12}$/;
 const WEIBAR_PER_TINYBAR = 10n ** 10n;
 const MIN_ETH_RESERVE = 10n ** 14n;
 const HBAR_RESERVE = 2n * 10n ** 8n;
 
-export type Network = "base" | "hedera";
+export type Network = EvmKey | "hedera";
 export type Asset = { token: string | null; symbol: string; decimals: number; balance: bigint; reserve: bigint };
 export type Move = { network: Network; from: Address; asset: Asset; to: Address; amount: bigint; warning?: string };
 
@@ -37,7 +38,8 @@ export const readRecipient = (text: string, from: string, token?: string | null)
   return getAddress(text);
 };
 
-const baseAssets = async (account: Address, tokens: string[]): Promise<Asset[]> => {
+const evmAssets = async (network: EvmKey, account: Address, tokens: string[]): Promise<Asset[]> => {
+  const client = evmClient(network);
   const [eth, gasPrice, held] = await Promise.all([
     client.getBalance({ address: account }),
     client.getGasPrice(),
@@ -83,12 +85,12 @@ const hederaAssets = async (account: Address): Promise<Asset[]> => {
   return [{ token: null, symbol: "HBAR", decimals: 8, balance: BigInt(a.balance.balance), reserve: HBAR_RESERVE }, ...coins.filter(c => !!c)];
 };
 
-export const loadAssets = (network: Network, account: Address, tokens: string[]) => (network === "hedera" ? hederaAssets(account) : baseAssets(account, tokens));
+export const loadAssets = (network: Network, account: Address, tokens: string[]) => (network === "hedera" ? hederaAssets(account) : evmAssets(network, account, tokens));
 
 const CONTRACT = "This address is a contract. Only send if you know it can send coins back out.";
 
 const isContract = async (network: Network, to: Address) => {
-  const code = await (network === "hedera" ? hederaRpc : client).getCode({ address: to });
+  const code = await (network === "hedera" ? hederaRpc : evmClient(network)).getCode({ address: to });
   return !!code && code !== "0x" && !code.startsWith("0xef0100");
 };
 
@@ -131,7 +133,7 @@ const sameWallet = (connected: Address, from: Address) => {
 export const sendMove = async (m: Move) => {
   const call = callOf(m);
   if (m.asset.token) {
-    const { data } = await (m.network === "hedera" ? hederaRpc : client).call({ account: m.from, to: call.to, data: call.data });
+    const { data } = await (m.network === "hedera" ? hederaRpc : evmClient(m.network)).call({ account: m.from, to: call.to, data: call.data });
     if (data && /^0x0{64}$/.test(data)) throw new Error(`${m.asset.symbol} refused the transfer.`);
   }
   if (m.network === "hedera") {
@@ -139,9 +141,9 @@ export const sendMove = async (m: Move) => {
     sameWallet(wallet.account.address, m.from);
     return wallet.sendTransaction(call);
   }
-  const wallet = await walletClient();
+  const wallet = await walletClient(m.network);
   sameWallet(wallet.account.address, m.from);
   return wallet.sendTransaction(call);
 };
 
-export const landed = async (network: Network, hash: Hex) => (await (network === "hedera" ? hederaRpc : publicClient).waitForTransactionReceipt({ hash })).status === "success";
+export const landed = async (network: Network, hash: Hex) => (await (network === "hedera" ? hederaRpc : evmClient(network)).waitForTransactionReceipt({ hash })).status === "success";

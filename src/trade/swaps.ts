@@ -1,5 +1,6 @@
 import { decodeEventLog, parseAbiItem, toEventSelector, type Hex } from "viem";
 import type { Candle, Pool, TokenInfo } from "./market";
+import { EVM } from "./chains";
 
 export const POOL_MANAGER = "0x498581fF718922c3f8e6A244956aF099B2652b2b";
 export const V3_SWAP = parseAbiItem("event Swap(address indexed sender, address indexed recipient, int256 amount0, int256 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick)");
@@ -10,7 +11,8 @@ export const WETH = "0x4200000000000000000000000000000000000006";
 export const USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
 const BLOCKS_PER_SECOND = 5;
 
-export const isEth = (t: TokenInfo) => ["ETH", "WETH"].includes(t.symbol.toUpperCase()) && [ETH, WETH].includes(t.address);
+const WETHS = Object.values(EVM).map(c => c.weth);
+export const isEth = (t: TokenInfo) => ["ETH", "WETH"].includes(t.symbol.toUpperCase()) && (t.address === ETH || WETHS.includes(t.address));
 const currency = (t: TokenInfo, pool: string) => (pool.length === 66 && t.symbol.toUpperCase() === "ETH" ? "0x0" : t.address);
 export const isToken0 = (coin: TokenInfo, quote: TokenInfo, pool: string) => BigInt(currency(coin, pool)) < BigInt(currency(quote, pool));
 

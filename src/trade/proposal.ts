@@ -1,7 +1,8 @@
 import { isCandle, type CandleSize } from "./candles";
+import { evmById } from "./chains";
 import { CHOICES } from "./plan";
 
-export type Proposal = { pool: string; side: "buy" | "sell"; amount: string; reason: string; strategy?: string; candle?: CandleSize; at: number; id?: string };
+export type Proposal = { pool: string; side: "buy" | "sell"; amount: string; reason: string; strategy?: string; candle?: CandleSize; at: number; id?: string; chain?: number };
 
 export const REASON_LIMIT = 400;
 export const OLD_AFTER = 10 * 60_000;
@@ -16,7 +17,7 @@ export const proposalLink = (origin: string, p: Proposal) => {
   if (p.strategy) hash.set("strategy", p.strategy);
   if (p.candle) hash.set("candle", p.candle);
   if (p.id) hash.set("id", p.id);
-  return `${origin}/trade?pool=${p.pool}#${hash}`;
+  return `${origin}/trade?pool=${p.pool}${p.chain && p.chain !== 8453 ? `&chain=${p.chain}` : ""}#${hash}`;
 };
 
 export const readProposal = (href: string): Proposal | undefined => {
@@ -30,6 +31,7 @@ export const readProposal = (href: string): Proposal | undefined => {
   const strategy = hash.get("strategy") ?? undefined;
   const candle = hash.get("candle");
   const id = hash.get("id") ?? "";
+  const chain = evmById(Number(url.searchParams.get("chain")))?.id;
   return {
     pool,
     side,
@@ -39,5 +41,6 @@ export const readProposal = (href: string): Proposal | undefined => {
     candle: isCandle(candle) ? candle : undefined,
     at,
     ...(/^[0-9a-f]{16}$/.test(id) ? { id } : {}),
+    ...(chain && chain !== 8453 ? { chain } : {}),
   };
 };

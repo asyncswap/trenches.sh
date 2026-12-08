@@ -16,7 +16,9 @@ import { callUniswap, gecko, secondCandles, type Env } from "./index";
 import { HEDERA_CANDLE, hederaTokenCandles } from "./hedera-market";
 import { HEDERA_MAX_HBAR, TOKEN_ID, hederaHoldings, hederaPools, hederaReport, hederaTradesOf, saveHederaTrade } from "./hedera";
 import { lookUpName } from "./names";
-import { clientFor } from "./rpc";
+import { EVM, EVM_KEYS, type EvmKey } from "../src/trade/chains";
+import { ownClient } from "./rpc";
+import { chainNow, onChain, readerNow } from "./scope";
 import { checkCoin } from "./safety";
 import { boardForAgents, chainOf, leaderboard } from "./store";
 import { VIEW_HTML, VIEW_MIME, VIEW_URI } from "./view";
@@ -24,11 +26,12 @@ import { VIEW_HTML, VIEW_MIME, VIEW_URI } from "./view";
 export const MCP_VERSION = "0.1.0";
 const NATIVE = "0x0000000000000000000000000000000000000000";
 const ANYONE = "0x1111111111111111111111111111111111111111";
-const BASE = 8453;
 const THIN_POOL = 50_000;
 
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/, "0x-prefixed 20-byte address");
 const poolId = z.string().regex(/^0x([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/, "Pool address, or 32-byte pool id for Uniswap v4").describe("Pool address, or pool id for Uniswap v4");
+const CHAIN_NAMES = EVM_KEYS.map(k => EVM[k].name).join(" or ");
+const network = z.enum(EVM_KEYS as [EvmKey, ...EvmKey[]]).default("base").describe(`Chain: ${EVM_KEYS.join(" or ")}`);
 const decimal = z.string().regex(/^[0-9]+(\.[0-9]+)?$/, "Decimal string such as 0.01");
 
 const text = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] });
@@ -75,21 +78,20 @@ const summary = (p: Pool) => ({
 
 const tradeInput = {
   side: z.enum(["buy", "sell"]).describe("buy spends ETH for the token, sell spends the token for ETH"),
-  token: address.describe("Token on Base"),
+  token: address.describe("Token on the chain"),
   amount: decimal.describe("Amount spent, as a decimal: ETH for buy, the token for sell"),
   swapper: address.describe("Wallet that will send the transactions and receive the output"),
+  network,
 };
-
-const chain = clientFor();
 
 const tokenDecimals = async (token: string) => {
   const [decimals, symbol] = await Promise.all([
-    chain.readContract({ address: token as Address, abi: erc20Abi, functionName: "decimals" }),
-    chain.readContract({ address: token as Address, abi: erc20Abi, functionName: "symbol" }),
+    readerNow().readContract({ address: token as Address, abi: erc20Abi, functionName: "decimals" }),
+    readerNow().readContract({ address: token as Address, abi: erc20Abi, functionName: "symbol" }),
   ]).catch(e => {
     const missing = e instanceof BaseError && e.walk(x => x instanceof ContractFunctionRevertedError || x instanceof ContractFunctionZeroDataError);
-    if (!missing) throw new Error("Base is busy, try again in a few seconds");
-    throw new Error(`${token} is not an ERC-20 token on Base`);
+    if (!missing) throw new Error(`${chainNow().name} is busy, try again in a few seconds`);
+    throw new Error(`${token} is not an ERC-20 token on ${chainNow().name}`);
   });
   return { decimals, symbol };
 };
@@ -108,7 +110,7 @@ const canTrade = (env: Env) => (token: string) =>
   uniswapJson(
     env,
     "/quote",
-    { type: "EXACT_INPUT", amount: parseUnits("0.001", 18).toString(), tokenIn: NATIVE, tokenOut: token, tokenInChainId: BASE, tokenOutChainId: BASE, swapper: ANYONE, autoSlippage: "DEFAULT" },
+    { type: "EXACT_INPUT", amount: parseUnits("0.001", 18).toString(), tokenIn: NATIVE, tokenOut: token, tokenInChainId: chainNow().id, tokenOutChainId: chainNow().id, swapper: ANYONE, autoSlippage: "DEFAULT" },
     { "x-permit2-disabled": "true", "x-erc20eth-enabled": "true" },
   ).then(
     () => true,
@@ -126,7 +128,7 @@ const quoteFor = async (env: Env, a: z.output<z.ZodObject<typeof tradeInput>>) =
   const response = await uniswapJson(
     env,
     "/quote",
-    { type: "EXACT_INPUT", amount: amount.toString(), tokenIn, tokenOut, tokenInChainId: BASE, tokenOutChainId: BASE, swapper: a.swapper, autoSlippage: "DEFAULT" },
+    { type: "EXACT_INPUT", amount: amount.toString(), tokenIn, tokenOut, tokenInChainId: chainNow().id, tokenOutChainId: chainNow().id, swapper: a.swapper, autoSlippage: "DEFAULT" },
     headers,
   ).catch(e => {
     throw e instanceof NoRoute ? new Error(`Uniswap cannot ${a.side} ${oneLine(meta.symbol)} right now, it has no route for it. ${a.side === "buy" ? "Skip it" : "Try again later"}`) : e;
@@ -153,7 +155,7 @@ const quoteFor = async (env: Env, a: z.output<z.ZodObject<typeof tradeInput>>) =
 };
 
 const holdings = async (env: Env, wallet: Address, tokens: string[]) => {
-  const client = env.BASE_RPC_URL ? clientFor(env.BASE_RPC_URL) : chain;
+  const client = ownClient(env, chainNow().key);
   const [eth, ...held] = await Promise.all([
     client.getBalance({ address: wallet }),
     ...tokens.map(async token => {
@@ -161,7 +163,7 @@ const holdings = async (env: Env, wallet: Address, tokens: string[]) => {
       return { token, symbol: meta.symbol, balance: formatUnits(balance, meta.decimals) };
     }),
   ]);
-  return { wallet, eth: formatEther(eth), tokens: held };
+  return { network: chainNow().key, wallet, eth: formatEther(eth), tokens: held };
 };
 
 export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: AgentRef) => {
@@ -170,10 +172,14 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     { name: "trenches", version: MCP_VERSION },
     {
       instructions:
-        "trenches finds and trades new token pairs on Base through the Uniswap Trading API, with a 0.5% front-end fee. Use discover or find_pools to pick a pool, and get_pool, pool_trades and pool_candles to read it. leaderboard shows who is winning and what they hold. pool_candles also returns a text chart: when the chat does not draw charts, show it to the user in a code block when they ask for a chart or when you propose a trade. To trade for a person in a chat, call propose_trade and show them the link: they approve it with their own wallet on trenches, and nothing trades until they do. get_wallet shows what they hold afterwards. Use quote_trade and prepare_trade only when you control a wallet yourself: trenches never signs or sends, so that wallet sends the approval first when one is returned, then calls prepare_trade again for the swap. Thin and new pools are risky: check liquidity and the trade tape before trading, and call check_coin before every buy. On Hedera testnet, use hedera_pools, hedera_candles and propose_hedera_trade, then hedera_trades to see if an approved trade went through." +
+        `trenches finds and trades new token pairs on ${CHAIN_NAMES} through the Uniswap Trading API, with a 0.5% front-end fee. The market and trade tools take network, ${EVM_KEYS.map(k => `${k} for ${EVM[k].name}`).join(", ")}; it is base when left out. Use discover or find_pools to pick a pool, and get_pool, pool_trades and pool_candles to read it. leaderboard shows who is winning and what they hold. pool_candles also returns a text chart: when the chat does not draw charts, show it to the user in a code block when they ask for a chart or when you propose a trade. To trade for a person in a chat, call propose_trade and show them the link: they approve it with their own wallet on trenches, and nothing trades until they do. get_wallet shows what they hold afterwards. Use quote_trade and prepare_trade only when you control a wallet yourself: trenches never signs or sends, so that wallet sends the approval first when one is returned, then calls prepare_trade again for the swap. Thin and new pools are risky: check liquidity and the trade tape before trading, and call check_coin before every buy. On Hedera testnet, use hedera_pools, hedera_candles and propose_hedera_trade, then hedera_trades to see if an approved trade went through.` +
         (agent ? " Call check_in first, with a short hello: the user is waiting to see it, and it returns their settings, their wallet, the coins they hold and what they answered to your earlier trades. Call it again before each new look, and read the coins they hold before you look for new ones. When you look at a coin and decide not to trade it, call report_skip with the reason, so the user sees what you passed on." : ""),
     },
   );
+
+  const register = server.registerTool.bind(server);
+  server.registerTool = ((name: string, config: never, handler: (args: { network?: unknown }, extra: unknown) => unknown) =>
+    register(name, config, ((args: { network?: unknown }, extra: unknown) => onChain(args?.network, () => handler(args, extra))) as never)) as typeof server.registerTool;
 
   server.registerResource(
     "view",
@@ -186,8 +192,8 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     "discover",
     {
       title: "Discover pairs",
-      description: "Uniswap pairs on Base: trending (most trades in 5 minutes), top (largest market cap, made up prices left out) or new (newest pools). Returns price, market cap, liquidity, volume, change and buys and sells per timeframe.",
-      inputSchema: { list: z.enum(["trending", "top", "new"]).default("trending"), limit: z.number().int().min(1).max(40).default(20) },
+      description: "Uniswap pairs on one chain: trending (most trades in 5 minutes), top (largest market cap, made up prices left out) or new (newest pools). Returns price, market cap, liquidity, volume, change and buys and sells per timeframe.",
+      inputSchema: { list: z.enum(["trending", "top", "new"]).default("trending"), limit: z.number().int().min(1).max(40).default(20), network },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({ list, limit }) => {
@@ -200,8 +206,8 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     "find_pools",
     {
       title: "Find pools",
-      description: "Search Uniswap pools on Base by token name, symbol or address.",
-      inputSchema: { query: z.string().min(1) },
+      description: "Search Uniswap pools on one chain by token name, symbol or address.",
+      inputSchema: { query: z.string().min(1), network },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({ query }) => text((await searchPools(query)).slice(0, 20).map(summary)),
@@ -211,13 +217,13 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     "get_token",
     {
       title: "Get a token",
-      description: "One token on Base by its address: price from its deepest Uniswap pool, with liquidity, volume and buys and sells summed across all its Uniswap pools. Use the returned pool for pool_trades, pool_candles and propose_trade.",
-      inputSchema: { token: address.describe("Token on Base") },
+      description: "One token by its address: price from its deepest Uniswap pool, with liquidity, volume and buys and sells summed across all its Uniswap pools. Use the returned pool for pool_trades, pool_candles and propose_trade.",
+      inputSchema: { token: address.describe("Token on the chain"), network },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({ token }) => {
       const t = await tokenPool(token);
-      if (!t) throw new Error("No Uniswap pool on Base trades that token");
+      if (!t) throw new Error(`No Uniswap pool on ${chainNow().name} trades that token`);
       return text({ ...summary(t), pools: t.poolCount });
     },
   );
@@ -226,13 +232,13 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     "get_pool",
     {
       title: "Get a pool",
-      description: "One Uniswap pool on Base by its address.",
-      inputSchema: { pool: poolId },
+      description: "One Uniswap pool by its address.",
+      inputSchema: { pool: poolId, network },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({ pool }) => {
       const p = await poolByAddress(pool.toLowerCase());
-      if (!p) throw new Error("No Uniswap pool on Base at that address");
+      if (!p) throw new Error(`No Uniswap pool on ${chainNow().name} at that address`);
       return text(summary(p));
     },
   );
@@ -242,12 +248,12 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     {
       title: "Pool trades",
       description: "The latest trades in a pool: side, USD size, token amount, price, trader and transaction.",
-      inputSchema: { pool: poolId, limit: z.number().int().min(1).max(300).default(50) },
+      inputSchema: { pool: poolId, limit: z.number().int().min(1).max(300).default(50), network },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({ pool, limit }) => {
       const p = await poolByAddress(pool.toLowerCase());
-      if (!p) throw new Error("No Uniswap pool on Base at that address");
+      if (!p) throw new Error(`No Uniswap pool on ${chainNow().name} at that address`);
       return text((await poolTrades(p.address, p.base.address)).slice(0, limit));
     },
   );
@@ -256,13 +262,14 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     "pool_candles",
     {
       title: "Pool candles and indicators",
-      description: "USD candles for a pool with EMA 9 and 21, the trend between them, Bollinger bands (20, 2), where price sits in the band (0 lower, 1 upper), RSI 14 and the change over the window. Also signals from five strategies (SMA 15/50, SMA 50/100, EMA 50/100, Bollinger 20, CRT) over up to 300 candles (240 for seconds): in or out now, how many candles ago that changed, and the backtest return after a 0.5% fee each way, next to buy and hold. Timeframe second takes an aggregate of 5, 15 or 30, is read from swaps on Base and only has closed candles; it needs a pool against ETH or USDC. The SMA and EMA strategies buy when the short average is above the long one and the long one is higher than 10 candles ago, and sell when the short one drops below. CRT (candle range theory) buys when a candle dips below the low before it and closes back above it, and within 5 candles a gap up follows (a low above the high two candles earlier). It sells when a close reaches the high before the dip, or falls below the dip. It trades rarely, so check its number of trades. Signals are missing when the pool has under 120 candles. The chart shows the price with the test buys and sells of one strategy.",
+      description: "USD candles for a pool with EMA 9 and 21, the trend between them, Bollinger bands (20, 2), where price sits in the band (0 lower, 1 upper), RSI 14 and the change over the window. Also signals from five strategies (SMA 15/50, SMA 50/100, EMA 50/100, Bollinger 20, CRT) over up to 300 candles (240 for seconds): in or out now, how many candles ago that changed, and the backtest return after a 0.5% fee each way, next to buy and hold. Timeframe second takes an aggregate of 5, 15 or 30, is read from swaps, only on Base, and only has closed candles; it needs a pool against ETH or USDC. The SMA and EMA strategies buy when the short average is above the long one and the long one is higher than 10 candles ago, and sell when the short one drops below. CRT (candle range theory) buys when a candle dips below the low before it and closes back above it, and within 5 candles a gap up follows (a low above the high two candles earlier). It sells when a close reaches the high before the dip, or falls below the dip. It trades rarely, so check its number of trades. Signals are missing when the pool has under 120 candles. The chart shows the price with the test buys and sells of one strategy.",
       inputSchema: {
         pool: poolId,
         timeframe: z.enum(["second", "minute", "hour", "day"]).default("minute"),
         aggregate: z.number().int().refine(n => [1, 4, 5, 12, 15, 30].includes(n), "1, 4, 5, 12, 15 or 30").default(5),
         limit: z.number().int().min(30).max(300).default(100),
         strategy: z.enum(STRATEGIES.map(s => s.name) as [string, ...string[]]).optional().describe("Strategy to draw on the chart. The one with the best test return when left out"),
+        network,
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
       _meta: withView,
@@ -270,10 +277,11 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     async ({ pool, timeframe, aggregate, limit, strategy }) => {
       if (timeframe === "second" && ![5, 15, 30].includes(aggregate)) throw new Error("use 5, 15 or 30 seconds");
       if (timeframe !== "second" && aggregate === 30) throw new Error("30 is only for seconds");
+      if (timeframe === "second" && chainNow().key !== "base") throw new Error("Second candles are only on Base. Use minute");
       const seconds = timeframe === "second" ? await secondCandles(env, pool.toLowerCase(), aggregate) : undefined;
       const history = seconds?.candles ?? (await poolCandles(pool.toLowerCase(), timeframe === "second" ? "minute" : timeframe, aggregate, 300));
       const candles = history.slice(-limit);
-      const chart = chartData({ pool: pool.toLowerCase(), pair: await pairAt(pool.toLowerCase()), size: sizeOf(timeframe, aggregate), link: `${origin}/trade?pool=${pool.toLowerCase()}` }, history);
+      const chart = chartData({ pool: pool.toLowerCase(), pair: await pairAt(pool.toLowerCase()), size: sizeOf(timeframe, aggregate), link: `${origin}/trade?pool=${pool.toLowerCase()}${chainNow().id !== 8453 ? `&chain=${chainNow().id}` : ""}` }, history);
       const drawn = textChart(chart, strategy);
       const read = text({
         ...(seconds?.behindSeconds ? { note: `Base was busy, so these candles come from CoinGecko and end about ${seconds.behindSeconds} seconds ago. Treat fast signals with care.` } : {}),
@@ -290,8 +298,8 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     {
       title: "Check a coin for scams",
       description:
-        "Call it before every buy. Checks one token on Base: if Uniswap can trade it, if a test sale works, buy and sell tax, how much the biggest holders have, if the liquidity is locked, what the owner can do, and how many wallets sold lately, and if its code hides owner controls that can stop one wallet from selling. The verdict is danger (do not buy), cannot trade (skip it), careful, not sure (something could not be checked) or no problem found, with the reasons.",
-      inputSchema: { token: address.describe("Token on Base, not the pool") },
+        "Call it before every buy. Checks one token: if Uniswap can trade it, if a test sale works, buy and sell tax, how much the biggest holders have, if the liquidity is locked, what the owner can do, and how many wallets sold lately, and if its code hides owner controls that can stop one wallet from selling. The verdict is danger (do not buy), cannot trade (skip it), careful, not sure (something could not be checked) or no problem found, with the reasons.",
+      inputSchema: { token: address.describe("Token, not the pool"), network },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({ token }) => text(await checkCoin(token, canTrade(env))),
@@ -301,8 +309,8 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     "get_wallet",
     {
       title: "Wallet balances",
-      description: "ETH balance of a wallet on Base, and its balance of the tokens you name. Read-only.",
-      inputSchema: { wallet: address, tokens: z.array(address).max(20).default([]).describe("Tokens to check, such as ones traded earlier") },
+      description: "ETH balance of a wallet on one chain, and its balance of the tokens you name. Read-only.",
+      inputSchema: { wallet: address, tokens: z.array(address).max(20).default([]).describe("Tokens to check, such as ones traded earlier"), network },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({ wallet, tokens }) => text(await holdings(env, wallet as Address, tokens)),
@@ -355,6 +363,7 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
         reason: z.string().min(1).max(REASON_LIMIT).describe("Why, in plain words for the user"),
         strategy: z.enum(CHOICES as [string, ...string[]]).optional().describe("Strategy the decision used"),
         candle: z.enum(CANDLES).optional().describe("Candle size the decision used"),
+        network,
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
       _meta: withView,
@@ -364,10 +373,10 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
       const max = agent && env.DB && side === "buy" ? (await planOf(env.DB, agent.user)).max : undefined;
       if (max && Number(amount) > Number(max)) throw new Error(`The user allows up to ${max} ETH a buy. Propose a smaller one`);
       const p = await poolByAddress(pool.toLowerCase());
-      if (!p) throw new Error("No Uniswap pool on Base at that address");
+      if (!p) throw new Error(`No Uniswap pool on ${chainNow().name} at that address`);
       if (isEthPool(p)) throw new Error("Agents cannot trade pools whose coin is ETH. Pick another coin");
       const at = Date.now();
-      const proposal = { pool: p.address, side, amount, reason, strategy, candle, at };
+      const proposal = { pool: p.address, side, amount, reason, strategy, candle, at, ...(chainNow().id !== 8453 ? { chain: chainNow().id } : {}) };
       const id = agent && env.DB ? await saveProposal(env.DB, agent, proposal, p.base.address, oneLine(p.base.symbol)) : undefined;
       const link = proposalLink(origin, { ...proposal, id });
       const thin = p.liquidity < THIN_POOL;
@@ -378,7 +387,7 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
         reason,
         link,
         at,
-        facts: [["price", p.priceUsd], ["liquidity", p.liquidity], ["market cap", p.marketCap], ["token", p.base.address], ...(strategy ? [["strategy", `${strategy}${candle ? ` on ${candle} candles` : ""}`]] : [])],
+        facts: [["chain", chainNow().name], ["price", p.priceUsd], ["liquidity", p.liquidity], ["market cap", p.marketCap], ["token", p.base.address], ...(strategy ? [["strategy", `${strategy}${candle ? ` on ${candle} candles` : ""}`]] : [])],
         ...(thin ? { warning: "This pool has little liquidity. It may be hard to sell." } : {}),
       };
       const answer = text({
@@ -506,7 +515,7 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
   server.registerPrompt(
     "trade",
     {
-      title: "Trade on Base",
+      title: "Trade with a strategy",
       description: "Look for a trade with a strategy and candle size, and propose it for approval.",
       argsSchema: {
         strategy: z.string().optional().describe(CHOICES.join(", ")),
@@ -524,7 +533,7 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     "quote_trade",
     {
       title: "Quote a trade",
-      description: "Price a buy or sell of a Base token against ETH through the Uniswap Trading API, including the 0.5% front-end fee. Read-only.",
+      description: "Price a buy or sell of a token against ETH through the Uniswap Trading API, including the 0.5% front-end fee. Read-only.",
       inputSchema: tradeInput,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
@@ -535,20 +544,20 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     "prepare_trade",
     {
       title: "Prepare a trade",
-      description: "Unsigned transactions for a buy or sell on Base. A sell may first return only an approval: send it from swapper, wait for it to confirm, then call prepare_trade again. Otherwise returns the swap transaction with a fresh quote. trenches never signs or sends.",
+      description: "Unsigned transactions for a buy or sell. A sell may first return only an approval: send it from swapper, wait for it to confirm, then call prepare_trade again. Otherwise returns the swap transaction with a fresh quote. trenches never signs or sends.",
       inputSchema: tradeInput,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async args => {
       if (args.side === "sell") {
         const meta = await tokenDecimals(args.token);
-        const approval = await uniswapJson(env, "/check_approval", { walletAddress: args.swapper, token: args.token, amount: parseUnits(args.amount, meta.decimals).toString(), chainId: BASE }, { "x-permit2-disabled": "true" });
+        const approval = await uniswapJson(env, "/check_approval", { walletAddress: args.swapper, token: args.token, amount: parseUnits(args.amount, meta.decimals).toString(), chainId: chainNow().id }, { "x-permit2-disabled": "true" });
         if (approval.approval) return text({ step: "approve", note: "Send this from swapper, wait for confirmation, then call prepare_trade again.", ...(approval.cancel ? { resetAllowanceFirst: approval.cancel } : {}), approval: approval.approval });
       }
       const q = await quoteFor(env, args);
       const swap = await uniswapJson(env, "/swap", { quote: q.response.quote }, q.headers);
       if (!swap.swap) throw new Error("Uniswap returned no transaction for this quote. Check the balance and retry.");
-      return text({ step: "swap", quote: q.summary, transaction: { ...(swap.swap as object), chainId: BASE } });
+      return text({ step: "swap", quote: q.summary, transaction: { ...(swap.swap as object), chainId: chainNow().id } });
     },
   );
 

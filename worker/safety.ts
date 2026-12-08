@@ -1,6 +1,6 @@
 import { contractRisk, type ContractRisk } from "../src/trade/contract";
 import { poolsOfToken, poolTrades, tokenPool, type Pool, type Trade } from "../src/trade/market";
-import { clientFor } from "./rpc";
+import { chainNow, readerNow } from "./scope";
 
 const TIMEOUT = 8_000;
 const KEEP = 2 * 60_000;
@@ -123,16 +123,16 @@ const read = async (url: string) => {
 };
 
 const fromGoPlus = async (token: string) => {
-  const body = (await read(`https://api.gopluslabs.io/api/v1/token_security/8453?contract_addresses=${token}`)) as { code?: number; result?: Record<string, GoPlus> | null } | undefined;
+  const body = (await read(`https://api.gopluslabs.io/api/v1/token_security/${chainNow().id}?contract_addresses=${token}`)) as { code?: number; result?: Record<string, GoPlus> | null } | undefined;
   return body?.code === 1 ? Object.values(body.result ?? {})[0] : undefined;
 };
 const fromHoneypot = async (token: string) => {
-  const body = (await read(`https://api.honeypot.is/v2/IsHoneypot?address=${token}&chainID=8453`)) as Honeypot | undefined;
+  const body = (await read(`https://api.honeypot.is/v2/IsHoneypot?address=${token}&chainID=${chainNow().id}`)) as Honeypot | undefined;
   return typeof body?.simulationSuccess === "boolean" ? body : undefined;
 };
 
 const holdersOf = async (token: string): Promise<Holder[] | undefined> => {
-  const body = (await read(`https://api.honeypot.is/v1/TopHolders?address=${token}&chainID=8453`)) as { totalSupply?: string; holders?: { address: string; balance: string }[] } | undefined;
+  const body = (await read(`https://api.honeypot.is/v1/TopHolders?address=${token}&chainID=${chainNow().id}`)) as { totalSupply?: string; holders?: { address: string; balance: string }[] } | undefined;
   const supply = Number(body?.totalSupply);
   if (!(supply > 0) || !body?.holders?.length) return undefined;
   return body.holders.map(x => {
@@ -159,7 +159,7 @@ export const checkCoin = async (address: string, canTrade: (token: string) => Pr
     pools,
     pool,
     pool.then(p => (p ? poolTrades(p.address, token) : undefined)).catch(quiet),
-    contractRisk(clientFor(), token as `0x${string}`).catch(quiet),
+    contractRisk(readerNow(), token as `0x${string}`).catch(quiet),
   ]);
   if (!goplus && !honeypot && !trades) throw new Error("Could not check that coin right now. Try again in a minute, and do not buy it before that");
   const answer = judge({ goplus, owners, lpOwners, pools: all?.map(x => x.address.toLowerCase()), tradable, honeypot, pool: p, trades, contract }, now);

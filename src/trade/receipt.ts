@@ -1,9 +1,8 @@
-import { erc20Abi, parseEventLogs, type Address, type Hex, type PublicClient, type Transport } from "viem";
-import type { base } from "viem/chains";
+import { erc20Abi, parseEventLogs, type Address, type Hex, type PublicClient } from "viem";
 import { ethPriceUsd } from "./ethPrice";
 import type { LedgerTrade } from "./fills";
 
-type Reader = Pick<PublicClient<Transport, typeof base>, "getTransactionReceipt" | "getBlock" | "getBalance" | "readContract">;
+type Reader = Pick<PublicClient, "getTransactionReceipt" | "getBlock" | "getBalance" | "readContract"> & { chain?: { id: number } };
 
 export const readReceipt = async (client: Reader, side: "buy" | "sell", token: string, account: string, hash: string): Promise<Pick<LedgerTrade, "tokens" | "eth" | "gas" | "ethUsd" | "ts"> & { block: number }> => {
   const receipt = await client.getTransactionReceipt({ hash: hash as Hex });
@@ -16,7 +15,7 @@ export const readReceipt = async (client: Reader, side: "buy" | "sell", token: s
     ethPriceUsd(client, receipt.blockNumber),
   ]);
   const me = account.toLowerCase();
-  const gas = receipt.from.toLowerCase() === me ? receipt.gasUsed * receipt.effectiveGasPrice + (receipt.l1Fee ?? 0n) : 0n;
+  const gas = receipt.from.toLowerCase() === me ? receipt.gasUsed * receipt.effectiveGasPrice + ((receipt as { l1Fee?: bigint | null }).l1Fee ?? 0n) : 0n;
   const received = after - before + gas;
   const eth = side === "sell" ? received : -received;
   const moved = parseEventLogs({ abi: erc20Abi, eventName: "Transfer", logs: receipt.logs }).filter(l => l.address.toLowerCase() === token.toLowerCase());

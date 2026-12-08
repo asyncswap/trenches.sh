@@ -7,7 +7,8 @@ import { longZero, rpc as hederaRpc } from "../src/trade/saucer";
 import { addKey, planOf, proveWallet, random, digest, saveEntry, saveProposal, traderKey, type AgentRef } from "./agents";
 import { HEDERA_MAX_HBAR, TOKEN_ID, hederaPools, saveHederaTrade } from "./hedera";
 import { nameAgent, saveConsent, type NamesEnv } from "./names";
-import { clientFor } from "./rpc";
+import { EVM, isEvmKey, type EvmKey } from "../src/trade/chains";
+import { ownClient } from "./rpc";
 import { chainOf, type Db, type StoreEnv } from "./store";
 
 const WALLET_KEY = /^w_[0-9a-f]{48}$/;
@@ -48,8 +49,8 @@ const agentByWalletKey = async (db: Db, key: string): Promise<Found | undefined>
   return row ? { id: row.id, user: row.user_id, app: row.app, wallet: row.wallet, on: row.wallet_on === 1 } : undefined;
 };
 
-const tokenOf = async (env: StoreEnv, token: string) => {
-  const client = env.BASE_RPC_URL ? clientFor(env.BASE_RPC_URL) : clientFor();
+const tokenOf = async (env: StoreEnv, token: string, key: EvmKey) => {
+  const client = ownClient(env, key);
   const [symbol, decimals] = await Promise.all([
     client.readContract({ address: token as Address, abi: erc20Abi, functionName: "symbol" }),
     client.readContract({ address: token as Address, abi: erc20Abi, functionName: "decimals" }),
@@ -65,19 +66,20 @@ const saveBase = async (env: StoreEnv, db: Db, agent: Found & { wallet: string }
   const amount = String(p.amount ?? "");
   const reason = clean(p.reason, REASON_LIMIT);
   if (!HASH.test(hash) || !ADDRESS.test(token) || !POOL.test(pool) || !side || !reason || !validAmount(side, amount)) throw new Error("that trade is not valid");
+  const chain = EVM[isEvmKey(p.network) ? p.network : "base"];
   if (await db.prepare("SELECT hash FROM trades WHERE hash = ?1 AND agent_id IS NOT NULL").bind(hash).first()) return;
-  const [read, coin] = await Promise.all([readReceipt(env.BASE_RPC_URL ? clientFor(env.BASE_RPC_URL) : clientFor(), side, token, agent.wallet, hash), tokenOf(env, token)]);
+  const [read, coin] = await Promise.all([readReceipt(ownClient(env, chain.key), side, token, agent.wallet, hash), tokenOf(env, token, chain.key)]);
   const [strategy, candle] = [oneOf(CHOICES, p.strategy), oneOf(CANDLES, p.candle)];
-  const id = await saveProposal(db, agent, { pool, side, amount, reason, strategy, candle, at: now }, token, coin.symbol, "approved");
+  const id = await saveProposal(db, agent, { pool, side, amount, reason, strategy, candle, at: now, ...(chain.id !== 8453 ? { chain: chain.id } : {}) }, token, coin.symbol, "approved");
   const saved = await db
     .prepare(
       "INSERT INTO trades (hash, chain, user_id, account, side, token, symbol, decimals, tokens, eth, gas, eth_usd, ts, block, agent_id, proposal_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16) ON CONFLICT (hash) DO UPDATE SET user_id = ?3, agent_id = ?15, proposal_id = ?16 WHERE trades.agent_id IS NULL RETURNING hash",
     )
-    .bind(hash, chainOf(env), agent.user, agent.wallet, side, token, coin.symbol, coin.decimals, read.tokens, read.eth, read.gas, read.ethUsd, read.ts, read.block, agent.id, id)
+    .bind(hash, chain.id === 8453 ? chainOf(env) : chain.id, agent.user, agent.wallet, side, token, coin.symbol, coin.decimals, read.tokens, read.eth, read.gas, read.ethUsd, read.ts, read.block, agent.id, id)
     .first();
   if (!saved) return void (await db.prepare("DELETE FROM proposals WHERE id = ?1").bind(id).run());
   const eth = Number(Number(formatUnits(BigInt(read.eth), 18)).toPrecision(4));
-  await saveEntry(db, agent, { action: side, symbol: coin.symbol, reason, strategy, candle, detail: side === "buy" ? `bought with ${eth} ETH from its own wallet` : `sold for ${eth} ETH from its own wallet`, link: { href: `https://basescan.org/tx/${hash}`, text: "basescan" } }, now);
+  await saveEntry(db, agent, { action: side, symbol: coin.symbol, reason, strategy, candle, detail: side === "buy" ? `bought with ${eth} ETH from its own wallet` : `sold for ${eth} ETH from its own wallet`, link: { href: `${chain.explorer}/tx/${hash}`, text: chain.explorerName } }, now);
 };
 
 const saveHedera = async (db: Db, agent: Found & { wallet: string }, p: Input) => {

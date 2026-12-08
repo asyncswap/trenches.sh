@@ -13,6 +13,7 @@ export type LedgerTrade = {
   ts: number;
   hash: string;
   proposal?: string;
+  chain?: number;
 };
 
 export type Fill = {

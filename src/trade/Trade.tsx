@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } 
 import { useSync } from "./useSync";
 import { erc20Abi, formatEther, formatUnits, parseEther, type Address } from "viem";
 import pkg from "../../package.json";
-import baseLogo from "../assets/chains/base.svg";
+import { CHAIN_LOGOS } from "./chainLogos";
 import hederaLogo from "../assets/chains/hedera.svg";
 import { ShortcutsOverlay, ThemeMenu } from "../components/shell";
 import { Docs } from "./Docs";
@@ -12,7 +12,8 @@ import { MarketHead } from "./MarketHead";
 import { TokenPools } from "./TokenPools";
 import { NAV_SEARCH, NavSearch } from "./NavSearch";
 import { AGES, DEFAULT_FILTERS, HEDERA_FILTERS, defaultFilters, FLAG_TEXT, LIQUIDITY, LISTS, PAIRS, flags, listSort, nextSort, rank, sortPools, sources, type Filters, type Flag, type List, type Sort, type SortKey } from "./discover";
-import { ago, topPools, newPools, poolByAddress, poolTrades, tokenPool, tokenTrades, poolLabel, type TokenPool, searchPools, priceText, trendingPools, usd, type Pool, type Trade as Fill, explorer, explorerName, setMarketNetwork } from "./market";
+import { ago, topPools, newPools, poolByAddress, poolTrades, tokenPool, tokenTrades, poolLabel, type TokenPool, searchPools, priceText, trendingPools, usd, type Pool, type Trade as Fill, explorer, explorerName, marketChain, setMarketNetwork } from "./market";
+import { evmById, isEvmKey, type EvmKey } from "./chains";
 import { ethPriceUsd } from "./ethPrice";
 import { NATIVE, Reverted, execute, getQuote } from "./swap";
 import { Agents } from "./Agents";
@@ -41,7 +42,7 @@ import { recordTrade } from "./record";
 import { countSince, isEth, type Swap } from "./swaps";
 import { Trader } from "./Trader";
 import { TokenIcon, Action, Avatar, Box, Field, INPUT, Key, Modal, num, pct, short, tone, useKeys, usePoll, useStored } from "./ui";
-import { FORK, LOGIN_BLOCKED, connect, disconnect, openLogin, logout, publicClient, useBalances, useWallet } from "./wallet";
+import { FORK, LOGIN_BLOCKED, connect, disconnect, openLogin, logout, publicClient, setWalletChain, useBalances, useWallet } from "./wallet";
 
 const SpendModal = process.env.NODE_ENV === "production" ? undefined : lazy(() => import("./Spend"));
 
@@ -222,8 +223,8 @@ const Header = ({ onHelp, onProfile, onAgent, onPending, onOpenPool, view, act, 
           <div className="text-right leading-snug">
             <button type="button" title="Change chain (C)" onClick={() => act("C")} className="flex items-center justify-end gap-2 whitespace-nowrap text-brand hover:text-foreground">
               <span>[C]</span>
-              <img src={onHedera ? hederaLogo : baseLogo} alt="" className="size-3" />
-              {onHedera ? "Hedera testnet" : FORK ? "Base Fork" : "Base Mainnet"}
+              <img src={onHedera ? hederaLogo : CHAIN_LOGOS[marketChain().key]} alt="" className="size-3" />
+              {onHedera ? "Hedera testnet" : FORK && marketChain().key === "base" ? "Base Fork" : `${marketChain().name} Mainnet`}
             </button>
             <div>
               <span className={block.value && block.value.ms < 300 ? "text-good" : "text-brand"}>{block.value ? `${block.value.ms}ms` : "…"}</span> latency
@@ -789,7 +790,9 @@ export const Trade = () => {
   const [hederaId, setHederaId] = useState(() => hederaIdOf(location.href));
   const [networkRaw, setNetwork] = useStored("trenches.network", "base");
   const onHedera = networkRaw === "hedera";
-  setMarketNetwork(onHedera ? "hedera-testnet" : "base");
+  const evmKey: EvmKey = isEvmKey(networkRaw) ? networkRaw : "base";
+  setMarketNetwork(onHedera ? "hedera-testnet" : evmKey);
+  setWalletChain(evmKey);
   const [hbarSize, setHbarSize] = useStored("trenches.hbar", "5");
   const [hederaStatus, setHederaStatus] = useState<string>();
   const [hederaDone, setHederaDone] = useState<{ text: string; hash: string }>();
@@ -1033,7 +1036,8 @@ export const Trade = () => {
   const sellAmount = (p: number) => (balances ? (balances.token * BigInt(p)) / 100n : 0n);
   const done = () => setRefresh(r => r + 1);
   const [proposal, clearProposal, startProposal] = useProposal();
-  if (proposal && onHedera) setNetwork("base");
+  const proposalChain = evmById(proposal?.chain)?.key ?? "base";
+  if (proposal && networkRaw !== proposalChain) setNetwork(proposalChain);
   const review = (p: Pending) => {
     if (view !== "trade") show("trade");
     open(p.pool);
@@ -1182,7 +1186,7 @@ export const Trade = () => {
       {modal === "agent" ? <AgentModal onCoin={p => (setModal(undefined), show("trade"), openToken(p))} onPending={p => (setModal(undefined), review(p))} onAgents={() => (setModal(undefined), act("A"))} onClose={() => setModal(undefined)} /> : null}
       {modal === "move" && wallet.account ? (
         <MoveModal
-          network={onHedera ? "hedera" : "base"}
+          network={onHedera ? "hedera" : evmKey}
           account={wallet.account}
           open={pool && !onHedera ? [pool.base.address, pool.quote.address] : []}
           onStatus={(tone, text, hash) => (onHedera ? (hash ? finishHedera(text, hash) : setHederaStatus(text)) : setStatus({ tone, text, hash }))}
@@ -1191,7 +1195,7 @@ export const Trade = () => {
         />
       ) : null}
       {modal === "profile" ? <ProfileModal onAgents={() => (setModal(undefined), act("A"))} onClose={() => setModal(undefined)} /> : null}
-      {chains ? <ChainPicker current={onHedera ? "hedera" : "base"} onClose={() => setChains(false)} onPick={c => (c !== networkRaw && (open(null), setFinder(true)), setNetwork(c), setChains(false))} /> : null}
+      {chains ? <ChainPicker current={onHedera ? "hedera" : evmKey} onClose={() => setChains(false)} onPick={c => (c !== networkRaw && (open(null), setFinder(true)), setNetwork(c), setChains(false))} /> : null}
       {hederaId && !modal ? <HederaModal key={hederaId} id={hederaId} onClose={() => (clearHederaId(), setHederaId(null))} /> : null}
       {proposal && !modal ? (
         <ProposalModal

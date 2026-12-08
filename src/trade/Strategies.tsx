@@ -3,7 +3,7 @@ import { backtest, HOLD, MIN_CANDLES, STRATEGIES, WARMUP, type Line } from "./ba
 import { CANDLES, candleSeconds, type CandleSize } from "./candles";
 import { fastCandles } from "../../worker/fast";
 import { openLots, type LedgerTrade } from "./fills";
-import { onHederaNet, poolCandles, type Candle } from "./market";
+import { marketChain, onHederaNet, poolCandles, type Candle } from "./market";
 import { candleAt } from "./PriceChart";
 import { Box, Field, num, pct, tone, usePoll } from "./ui";
 
@@ -73,9 +73,12 @@ export type Coin = { pool: string; symbol: string };
 
 export const loadCandles = async (coin: Coin | undefined, candle: CandleSize, hedera: boolean): Promise<Candle[]> => {
   if (hedera) return poolCandles(coin?.pool ?? SAUCE_HBAR, "hour", 1, 400, "base", true);
-  const pool = coin?.pool ?? WETH_USDC;
+  const chain = marketChain();
+  const onBase = chain.key === "base";
+  const pool = coin?.pool ?? (onBase ? WETH_USDC : chain.ethUsdc.pool);
+  const weth = onBase ? WETH : chain.weth;
   const seconds = candleSeconds(candle);
-  if (seconds >= 60) return poolCandles(pool, "minute", seconds / 60, 400, coin ? "base" : WETH);
+  if (seconds >= 60 || !onBase) return poolCandles(pool, "minute", Math.max(1, seconds / 60), 400, coin ? "base" : weth);
   const direct = await fastCandles(undefined, pool, seconds).catch(() => undefined);
   if (direct) return direct;
   const res = await fetch(`/api/candles?pool=${pool}&size=${candle}`);
