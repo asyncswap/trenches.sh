@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { txUrl } from "../../trade/chains";
 import { CalendarDays, ChevronLeft, ChevronRight, Percent, Receipt, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -118,7 +119,7 @@ export const PnlPage = () => {
                   .map(f => (
                     <TableRow key={f.hash}>
                       <TableCell>
-                        <a href={`https://basescan.org/tx/${f.hash}`} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+                        <a href={txUrl(f.hash, f.chain)} target="_blank" rel="noreferrer" className="font-medium hover:underline">
                           {f.symbol}
                         </a>
                       </TableCell>

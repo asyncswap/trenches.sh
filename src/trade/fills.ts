@@ -21,6 +21,7 @@ export type Fill = {
   symbol: string;
   token: string;
   hash: string;
+  chain?: number;
   costKnown: boolean;
   cost: number;
   proceeds: number;
@@ -56,6 +57,7 @@ const walk = (trades: LedgerTrade[]) => {
       symbol: t.symbol,
       token: t.token,
       hash: t.hash,
+      ...(t.chain ? { chain: t.chain } : {}),
       costKnown: !!basis,
       cost,
       proceeds: eth,

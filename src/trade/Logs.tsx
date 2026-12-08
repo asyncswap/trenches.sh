@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
+import { txUrl } from "./chains";
 import type { AgentLine } from "./connections";
 import { ago } from "./market";
 import { Box, short } from "./ui";
 
-export type Status = { tone: "info" | "good" | "bad"; text: string; hash?: string };
+export type Status = { tone: "info" | "good" | "bad"; text: string; hash?: string; chain?: number };
 export type LogLine = Status & { at: number };
 
 export const mergeLogs = (own: LogLine[], agents: AgentLine[]): LogLine[] =>
@@ -11,9 +12,9 @@ export const mergeLogs = (own: LogLine[], agents: AgentLine[]): LogLine[] =>
 
 const colorOf = (l: Status) => (l.tone === "bad" ? "text-bad" : l.tone === "good" ? "text-good" : "");
 
-const Tx = ({ hash }: { hash?: string }) =>
+const Tx = ({ hash, chain }: { hash?: string; chain?: number }) =>
   hash ? (
-    <a href={`https://basescan.org/tx/${hash}`} target="_blank" rel="noreferrer" className="ml-2 text-sky-400 underline">
+    <a href={txUrl(hash, chain)} target="_blank" rel="noreferrer" className="ml-2 text-sky-400 underline">
       {short(hash)}
     </a>
   ) : null;
@@ -27,7 +28,7 @@ export const LogsBox = ({ logs, right }: { logs: LogLine[]; right: ReactNode }) 
           <span className="shrink-0 text-muted-foreground">{new Date(l.at).toLocaleTimeString()}</span>
           <span title={l.text} className={`fade-x min-w-0 flex-1 overflow-hidden whitespace-nowrap ${colorOf(l)}`}>
             {l.text}
-            <Tx hash={l.hash} />
+            <Tx hash={l.hash} chain={l.chain} />
           </span>
         </li>
       ))}

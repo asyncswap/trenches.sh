@@ -42,7 +42,7 @@ import { recordTrade } from "./record";
 import { countSince, isEth, type Swap } from "./swaps";
 import { Trader } from "./Trader";
 import { TokenIcon, Action, Avatar, Box, Field, INPUT, Key, Modal, num, pct, short, tone, useKeys, usePoll, useStored } from "./ui";
-import { FORK, LOGIN_BLOCKED, connect, disconnect, openLogin, logout, publicClient, setWalletChain, useBalances, useWallet } from "./wallet";
+import { FORK, LOGIN_BLOCKED, connect, disconnect, openLogin, logout, publicClient, setWalletChain, useBalances, useWallet, walletChain } from "./wallet";
 
 const SpendModal = process.env.NODE_ENV === "production" ? undefined : lazy(() => import("./Spend"));
 
@@ -893,7 +893,7 @@ export const Trade = () => {
     history.replaceState(null, "", url);
   }, []);
   const panel = (PANELS.some(([k]) => k === panelRaw) ? panelRaw : "t") as PanelId;
-  const setStatus = (s: Status) => (setStatusRaw(s), setLogs(l => [...l.slice(-199), { ...s, at: Date.now() }]));
+  const setStatus = (s: Status) => (setStatusRaw(s), setLogs(l => [...l.slice(-199), { ...s, ...(s.hash && !s.chain ? { chain: walletChain().id } : {}), at: Date.now() }]));
   const [refresh, setRefresh] = useState(0);
   pushStatus = setStatus;
   const blocked = useWallet().loginBlocked;

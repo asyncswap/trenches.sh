@@ -11,7 +11,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { FLAG_TEXT, flags, type Flag } from "../../trade/discover";
 import { costOfEth, isEthPool, tradedCoin } from "../../trade/ethPool";
-import { ago, explorer, poolByAddress, poolCandles, poolTrades, priceText, usd, type Pool } from "../../trade/market";
+import { ago, explorer, explorerName, poolByAddress, poolCandles, poolTrades, priceText, usd, type Pool } from "../../trade/market";
 import { tradeOn } from "../../trade/Trade";
 import { num, TokenIcon, usePoll, useStored } from "../../trade/ui";
 import { openLogin, useBalances, useWallet } from "../../trade/wallet";
@@ -309,7 +309,7 @@ export const PoolPage = ({ id }: { id: string }) => {
                     <dt className="text-muted-foreground">Pool</dt>
                     <dd>
                       <a href={explorer("address", pool.address)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline">
-                        basescan <ExternalLink className="size-3" />
+                        {explorerName()} <ExternalLink className="size-3" />
                       </a>
                     </dd>
                   </div>
@@ -317,7 +317,7 @@ export const PoolPage = ({ id }: { id: string }) => {
                     <dt className="text-muted-foreground">Coin</dt>
                     <dd>
                       <a href={explorer("token", pool.base.address)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline">
-                        basescan <ExternalLink className="size-3" />
+                        {explorerName()} <ExternalLink className="size-3" />
                       </a>
                     </dd>
                   </div>

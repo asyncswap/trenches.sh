@@ -74,4 +74,5 @@ export const EVM: Record<EvmKey, EvmChain> = {
 
 export const EVM_KEYS = Object.keys(EVM) as EvmKey[];
 export const evmById = (id: number | undefined) => Object.values(EVM).find(c => c.id === id);
+export const txUrl = (hash: string, chain?: number) => `${(evmById(chain) ?? EVM.base).explorer}/tx/${hash}`;
 export const isEvmKey = (k: unknown): k is EvmKey => typeof k === "string" && k in EVM;
