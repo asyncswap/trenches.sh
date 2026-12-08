@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { daysInMonth, fillUsd, inMonth, since, summarise, toFills, useTrades, type Fill } from "./ledger";
 import { Calendar, money, MONTHS, toneOf } from "./Calendar";
 import { useConnections } from "./connections";
+import { txUrl } from "./chains";
 import { Box, Key, useKeys } from "./ui";
 
 const RANGES: [string, number][] = [["1D", 1], ["7D", 7], ["30D", 30], ["1Y", 365], ["ALL", Infinity]];
@@ -17,7 +18,7 @@ const COLS = "grid grid-cols-[minmax(6rem,1fr)_5rem_4rem_5rem_5rem_4.5rem_4rem] 
 const Row = ({ f }: { f: Fill }) => {
   const pct = f.cost > 0 ? (f.pnl / f.cost) * 100 : undefined;
   return (
-    <a href={`https://basescan.org/tx/${f.hash}`} target="_blank" rel="noreferrer" className={`${COLS} hover:bg-muted/50`}>
+    <a href={txUrl(f.hash, f.chain)} target="_blank" rel="noreferrer" className={`${COLS} hover:bg-muted/50`}>
       <span className="fade-x overflow-hidden whitespace-nowrap text-foreground">{f.symbol}</span>
       <span className={`text-right ${f.costKnown ? toneOf(f.pnl) : "text-brand"}`}>{f.costKnown ? money(fillUsd(f)) : "?"}</span>
       <span className={`text-right ${f.costKnown ? toneOf(f.pnl) : "text-muted-foreground"}`}>{pct === undefined ? "—" : `${pct >= 0 ? "+" : ""}${pct.toFixed(0)}%`}</span>
