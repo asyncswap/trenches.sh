@@ -19,6 +19,7 @@ export type EvmChain = {
   ethUsdc: { pool: string; wethFirst: boolean };
   buyRouter: string;
   sellProxy: string;
+  routerVersion: string;
   rpcEnv: string;
   gasReserve: string;
   l1Fee: string;
@@ -44,6 +45,7 @@ export const EVM: Record<EvmKey, EvmChain> = {
     ethUsdc: { pool: "0xd0b53d9277642d899df5c87a3966a349a798f224", wethFirst: true },
     buyRouter: "0x6fF5693b99212Da76ad316178A184AB56D299b43",
     sellProxy: "0x02E5be68D46DAc0B524905bfF209cf47EE6dB2a9",
+    routerVersion: "2.0",
     rpcEnv: "BASE_RPC_URL",
     gasReserve: "0.0001",
     l1Fee: "0.000002",
@@ -67,6 +69,7 @@ export const EVM: Record<EvmKey, EvmChain> = {
     ethUsdc: { pool: "0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640", wethFirst: false },
     buyRouter: "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af",
     sellProxy: "0x02E5be68D46DAc0B524905bfF209cf47EE6dB2a9",
+    routerVersion: "2.0",
     rpcEnv: "ETH_RPC_URL",
     gasReserve: "0.002",
     l1Fee: "0",
@@ -88,13 +91,14 @@ export const EVM: Record<EvmKey, EvmChain> = {
     usdc: "0x5fc5360d0400a0fd4f2af552add042d716f1d168",
     blockSeconds: 0.1,
     ethUsdc: { pool: "0x52e65b17fb6e5ba00ed806f37afcd2daa50271ca", wethFirst: true },
-    buyRouter: "",
-    sellProxy: "",
+    buyRouter: "0x204FAca1764B154221e35c0d20aBb3c525710498",
+    sellProxy: "0x02E5be68D46DAc0B524905bfF209cf47EE6dB2a9",
+    routerVersion: "",
     rpcEnv: "ROBINHOOD_RPC_URL",
     gasReserve: "0.0001",
     l1Fee: "0",
-    fund: { note: "", picks: [] },
-    trades: false,
+    fund: { note: "Real money. Only put in what you can lose.", picks: ["0.002", "0.005", "0.01"] },
+    trades: true,
   },
 };
 

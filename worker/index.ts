@@ -1,4 +1,5 @@
 import { CANDLES, candleSeconds, isCandle } from "../src/trade/candles";
+import { evmById } from "../src/trade/chains";
 import { setMarketSource } from "../src/trade/market";
 import { delayedCandles, fastCandles } from "./fast";
 import { HEDERA_NET, hederaGecko } from "./hedera-market";
@@ -45,7 +46,9 @@ export const callUniswap = async (env: Env, path: string, input: Record<string, 
     const fees = integratorFees(env);
     body = { ...body, protocols: ["V2", "V3", "V4"], routingPreference: "BEST_PRICE", ...(fees ? { integratorFees: fees } : {}) };
   }
-  const headers: Record<string, string> = { "content-type": "application/json", "x-api-key": key, "x-universal-router-version": "2.0", ...extra };
+  const chain = evmById(Number(input.tokenInChainId ?? input.chainId ?? (input.quote as { chainId?: number } | undefined)?.chainId));
+  const version = chain ? chain.routerVersion : "2.0";
+  const headers: Record<string, string> = { "content-type": "application/json", "x-api-key": key, ...(version ? { "x-universal-router-version": version } : {}), ...extra };
   const upstream = await fetch(`${UNISWAP}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
   return new Response(upstream.body, { status: upstream.status, headers: { "content-type": "application/json" } });
 };
