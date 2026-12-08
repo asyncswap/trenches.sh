@@ -17,6 +17,7 @@ let node = 0;
 const follow = (pool: Pool, onChange: (swaps: Swap[], on: boolean) => void) => {
   const chain = marketChain();
   const NODES = chain.sockets;
+  if (!NODES.length) return () => {};
   const swaps = new Map<string, Swap>();
   let ws: WebSocket | undefined;
   let on = false;

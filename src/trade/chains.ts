@@ -1,6 +1,6 @@
-import { base, mainnet, type Chain } from "viem/chains";
+import { base, mainnet, robinhood, type Chain } from "viem/chains";
 
-export type EvmKey = "base" | "ethereum";
+export type EvmKey = "base" | "ethereum" | "robinhood";
 
 export type EvmChain = {
   key: EvmKey;
@@ -23,6 +23,7 @@ export type EvmChain = {
   gasReserve: string;
   l1Fee: string;
   fund: { note: string; picks: string[] };
+  trades: boolean;
 };
 
 export const EVM: Record<EvmKey, EvmChain> = {
@@ -47,6 +48,7 @@ export const EVM: Record<EvmKey, EvmChain> = {
     gasReserve: "0.0001",
     l1Fee: "0.000002",
     fund: { note: "Real money. Only put in what you can lose.", picks: ["0.002", "0.005", "0.01"] },
+    trades: true,
   },
   ethereum: {
     key: "ethereum",
@@ -69,10 +71,35 @@ export const EVM: Record<EvmKey, EvmChain> = {
     gasReserve: "0.002",
     l1Fee: "0",
     fund: { note: "Real money, and each trade pays Ethereum gas. Only put in what you can lose.", picks: ["0.01", "0.02", "0.05"] },
+    trades: true,
+  },
+  robinhood: {
+    key: "robinhood",
+    id: 4663,
+    name: "Robinhood",
+    viem: robinhood,
+    gecko: "robinhood",
+    dexes: ["uniswap-v4-robinhood", "uniswap-v3-robinhood", "uniswap-v2-robinhood"],
+    explorer: "https://robinhoodchain.blockscout.com",
+    explorerName: "blockscout",
+    reads: ["https://rpc.mainnet.chain.robinhood.com"],
+    sockets: [],
+    weth: "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+    usdc: "0x5fc5360d0400a0fd4f2af552add042d716f1d168",
+    blockSeconds: 0.1,
+    ethUsdc: { pool: "0x52e65b17fb6e5ba00ed806f37afcd2daa50271ca", wethFirst: true },
+    buyRouter: "",
+    sellProxy: "",
+    rpcEnv: "ROBINHOOD_RPC_URL",
+    gasReserve: "0.0001",
+    l1Fee: "0",
+    fund: { note: "", picks: [] },
+    trades: false,
   },
 };
 
 export const EVM_KEYS = Object.keys(EVM) as EvmKey[];
+export const TRADE_KEYS = EVM_KEYS.filter(k => EVM[k].trades);
 export const evmById = (id: number | undefined) => Object.values(EVM).find(c => c.id === id);
 export const txUrl = (hash: string, chain?: number) => `${(evmById(chain) ?? EVM.base).explorer}/tx/${hash}`;
 export const isEvmKey = (k: unknown): k is EvmKey => typeof k === "string" && k in EVM;

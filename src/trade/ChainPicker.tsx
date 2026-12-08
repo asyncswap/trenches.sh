@@ -7,7 +7,7 @@ import { Modal } from "./ui";
 export type Chain = EvmKey | "hedera";
 
 const CHAINS: { id: Chain; name: string; dex: string; logo: string }[] = [
-  ...EVM_KEYS.map(k => ({ id: k, name: EVM[k].name, dex: "Uniswap", logo: CHAIN_LOGOS[k] })),
+  ...EVM_KEYS.map(k => ({ id: k, name: EVM[k].name, dex: EVM[k].trades ? "Uniswap" : "view only", logo: CHAIN_LOGOS[k] })),
   { id: "hedera", name: "Hedera testnet", dex: "SaucerSwap", logo: hederaLogo },
 ];
 

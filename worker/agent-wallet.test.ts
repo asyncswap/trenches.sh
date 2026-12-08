@@ -118,7 +118,7 @@ test("profits only go home when the user turned it on", async () => {
 
 test("the signer knows the Uniswap routers of every chain the wallet trades on", () => {
   const policy = readFileSync(new URL("../signer/src/policy.rs", import.meta.url), "utf8").toLowerCase();
-  for (const c of Object.values(EVM)) {
+  for (const c of Object.values(EVM).filter(c => c.trades)) {
     const line = policy.split("\n").find(l => l.includes("chain {") && l.includes(`buy: "${c.buyRouter.toLowerCase()}"`));
     expect(line).toContain(`sell: "${c.sellProxy.toLowerCase()}"`);
   }

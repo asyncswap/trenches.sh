@@ -42,8 +42,9 @@ export class Reverted extends Error {
   }
 }
 
-export const getQuote = (tokenIn: string, tokenOut: string, amount: bigint, swapper: Address, noHooks = false) =>
-  post<Quote>(
+export const getQuote = async (tokenIn: string, tokenOut: string, amount: bigint, swapper: Address, noHooks = false) => {
+  if (!walletChain().trades) throw new Error(`Trading on ${walletChain().name} is not open yet. Uniswap cannot route trades there`);
+  return post<Quote>(
     "/quote",
     {
       type: "EXACT_INPUT",
@@ -58,6 +59,7 @@ export const getQuote = (tokenIn: string, tokenOut: string, amount: bigint, swap
     },
     { ...NO_PERMIT, ...(tokenIn === NATIVE ? { "x-erc20eth-enabled": "true" } : {}) },
   );
+};
 
 const send = async (tx: Tx) => {
   const wallet = await walletClient();

@@ -3,7 +3,7 @@ import { formatUnits, type Address } from "viem";
 import { useCopy } from "./Agents";
 import { saveChatPlan, useChatPlan } from "./chat";
 import { linkWallet, pauseWallet, useConnections, type Connected } from "./connections";
-import { EVM, EVM_KEYS, type EvmKey } from "./chains";
+import { EVM, TRADE_KEYS, type EvmKey } from "./chains";
 import { evmClient, landed, review, sendMove, type Asset, type Network } from "./move";
 import { rpc as hederaRpc } from "./saucer";
 import { EnsName } from "./EnsName";
@@ -12,7 +12,7 @@ import { FORK, useWallet } from "./wallet";
 
 export const WALLET_APPS = ["Claude Code", "Codex"];
 export const COINS: Record<Network, { symbol: string; name: string; note: string; picks: string[] }> = {
-  ...(Object.fromEntries(EVM_KEYS.map(k => [k, { symbol: "ETH", name: EVM[k].name, ...EVM[k].fund }])) as Record<EvmKey, { symbol: string; name: string; note: string; picks: string[] }>),
+  ...(Object.fromEntries(TRADE_KEYS.map(k => [k, { symbol: "ETH", name: EVM[k].name, ...EVM[k].fund }])) as Record<EvmKey, { symbol: string; name: string; note: string; picks: string[] }>),
   hedera: { symbol: "HBAR", name: "Hedera testnet", note: "Test money, good for a first try.", picks: ["20", "50", "100"] },
 };
 
@@ -26,8 +26,8 @@ export const walletCommand = (app: string, key: string) => {
 };
 
 const balances = async (address: Address) => {
-  const [eth, hbar] = await Promise.all([Promise.all(EVM_KEYS.map(k => evmClient(k).getBalance({ address }).then(b => Number(formatUnits(b, 18)), () => undefined))), hederaRpc.getBalance({ address }).catch(() => undefined)]);
-  return { eth: EVM_KEYS.map((k, i) => ({ name: EVM[k].name, eth: eth[i] })), hedera: hbar === undefined ? undefined : Number(formatUnits(hbar, 18)) };
+  const [eth, hbar] = await Promise.all([Promise.all(TRADE_KEYS.map(k => evmClient(k).getBalance({ address }).then(b => Number(formatUnits(b, 18)), () => undefined))), hederaRpc.getBalance({ address }).catch(() => undefined)]);
+  return { eth: TRADE_KEYS.map((k, i) => ({ name: EVM[k].name, eth: eth[i] })), hedera: hbar === undefined ? undefined : Number(formatUnits(hbar, 18)) };
 };
 
 const problem = (e: unknown) => ((e as { shortMessage?: string }).shortMessage ?? (e as Error).message).slice(0, 160);
