@@ -16,7 +16,7 @@ import { callUniswap, gecko, secondCandles, type Env } from "./index";
 import { HEDERA_CANDLE, hederaTokenCandles } from "./hedera-market";
 import { HEDERA_MAX_HBAR, TOKEN_ID, hederaHoldings, hederaPools, hederaReport, hederaTradesOf, saveHederaTrade } from "./hedera";
 import { lookUpName } from "./names";
-import { EVM, EVM_KEYS, type EvmKey } from "../src/trade/chains";
+import { EVM, EVM_KEYS, TRADE_KEYS, type EvmKey } from "../src/trade/chains";
 import { ownClient } from "./rpc";
 import { chainNow, onChain, readerNow } from "./scope";
 import { checkCoin } from "./safety";
@@ -32,6 +32,8 @@ const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/, "0x-prefixed 20-byte add
 const poolId = z.string().regex(/^0x([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/, "Pool address, or 32-byte pool id for Uniswap v4").describe("Pool address, or pool id for Uniswap v4");
 const CHAIN_NAMES = EVM_KEYS.map(k => EVM[k].name).join(" or ");
 const network = z.enum(EVM_KEYS as [EvmKey, ...EvmKey[]]).default("base").describe(`Chain: ${EVM_KEYS.join(" or ")}`);
+const tradeNetwork = z.enum(TRADE_KEYS as [EvmKey, ...EvmKey[]]).default("base").describe(`Chain: ${TRADE_KEYS.join(" or ")}`);
+const VIEW_ONLY = EVM_KEYS.filter(k => !EVM[k].trades);
 const decimal = z.string().regex(/^[0-9]+(\.[0-9]+)?$/, "Decimal string such as 0.01");
 
 const text = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] });
@@ -81,7 +83,7 @@ const tradeInput = {
   token: address.describe("Token on the chain"),
   amount: decimal.describe("Amount spent, as a decimal: ETH for buy, the token for sell"),
   swapper: address.describe("Wallet that will send the transactions and receive the output"),
-  network,
+  network: tradeNetwork,
 };
 
 const tokenDecimals = async (token: string) => {
@@ -172,7 +174,7 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
     { name: "trenches", version: MCP_VERSION },
     {
       instructions:
-        `trenches finds and trades new token pairs on ${CHAIN_NAMES} through the Uniswap Trading API, with a 0.5% front-end fee. The market and trade tools take network, ${EVM_KEYS.map(k => `${k} for ${EVM[k].name}`).join(", ")}; it is base when left out. Use discover or find_pools to pick a pool, and get_pool, pool_trades and pool_candles to read it. leaderboard shows who is winning and what they hold. pool_candles also returns a text chart: when the chat does not draw charts, show it to the user in a code block when they ask for a chart or when you propose a trade. To trade for a person in a chat, call propose_trade and show them the link: they approve it with their own wallet on trenches, and nothing trades until they do. get_wallet shows what they hold afterwards. Use quote_trade and prepare_trade only when you control a wallet yourself: trenches never signs or sends, so that wallet sends the approval first when one is returned, then calls prepare_trade again for the swap. Thin and new pools are risky: check liquidity and the trade tape before trading, and call check_coin before every buy. On Hedera testnet, use hedera_pools, hedera_candles and propose_hedera_trade, then hedera_trades to see if an approved trade went through.` +
+        `trenches finds and trades new token pairs on ${CHAIN_NAMES} through the Uniswap Trading API, with a 0.5% front-end fee. The market and trade tools take network, ${EVM_KEYS.map(k => `${k} for ${EVM[k].name}`).join(", ")}; it is base when left out.${VIEW_ONLY.length ? ` ${VIEW_ONLY.map(k => EVM[k].name).join(" and ")} can be read but not traded yet: Uniswap cannot route trades there.` : ""} Use discover or find_pools to pick a pool, and get_pool, pool_trades and pool_candles to read it. leaderboard shows who is winning and what they hold. pool_candles also returns a text chart: when the chat does not draw charts, show it to the user in a code block when they ask for a chart or when you propose a trade. To trade for a person in a chat, call propose_trade and show them the link: they approve it with their own wallet on trenches, and nothing trades until they do. get_wallet shows what they hold afterwards. Use quote_trade and prepare_trade only when you control a wallet yourself: trenches never signs or sends, so that wallet sends the approval first when one is returned, then calls prepare_trade again for the swap. Thin and new pools are risky: check liquidity and the trade tape before trading, and call check_coin before every buy. On Hedera testnet, use hedera_pools, hedera_candles and propose_hedera_trade, then hedera_trades to see if an approved trade went through.` +
         (agent ? " Call check_in first, with a short hello: the user is waiting to see it, and it returns their settings, their wallet, the coins they hold and what they answered to your earlier trades. Call it again before each new look, and read the coins they hold before you look for new ones. When you look at a coin and decide not to trade it, call report_skip with the reason, so the user sees what you passed on." : ""),
     },
   );
@@ -363,7 +365,7 @@ export const buildServer = (env: Env, origin = "https://trenches.sh", agent?: Ag
         reason: z.string().min(1).max(REASON_LIMIT).describe("Why, in plain words for the user"),
         strategy: z.enum(CHOICES as [string, ...string[]]).optional().describe("Strategy the decision used"),
         candle: z.enum(CANDLES).optional().describe("Candle size the decision used"),
-        network,
+        network: tradeNetwork,
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
       _meta: withView,
