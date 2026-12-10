@@ -97,8 +97,8 @@ const User = ({ owner, fallback = "you" }: { owner?: Owner; fallback?: string })
     <span className="text-muted-foreground">—</span>
   );
 
-const COLS = "grid grid-cols-[1.5rem_8rem_6.5rem_4rem_4rem_3rem_minmax(6rem,1fr)_6rem_7rem_3.5rem_2.5rem] items-center gap-2 py-1.5";
-const HOUSE_COLS = "grid grid-cols-[1.5rem_8rem_6.5rem_4rem_4rem_3rem_6rem_6rem_7rem_3.5rem_minmax(5.5rem,1fr)_3.75rem_4rem_4.5rem_2.5rem] items-center gap-2 py-1.5";
+const COLS = "grid grid-cols-[1.5rem_11rem_6.5rem_4rem_4rem_3rem_minmax(6rem,1fr)_6rem_7rem_3.5rem_2.5rem] items-center gap-2 py-1.5";
+const HOUSE_COLS = "grid grid-cols-[1.5rem_11rem_6.5rem_4rem_4rem_3rem_6rem_6rem_7rem_3.5rem_minmax(5.5rem,1fr)_3.75rem_4rem_4.5rem_2.5rem] items-center gap-2 py-1.5";
 
 const BoardHead = ({ cols, house }: { cols: string; house: boolean }) => (
   <div className={`${cols} sticky top-0 z-10 bg-background text-sky-400 head-fade`}>
@@ -215,7 +215,7 @@ export const BoardBox = ({ board, onOpen, onCoin, onPending }: { board: Board; o
         {empty ? (
           <p className="pt-4 text-center text-muted-foreground italic">{members ? "No one here yet. Log in and you are the first." : "loading"}</p>
         ) : (
-          <div className={`tabular-nums text-base ${hasHouse ? "min-w-[1238px]" : "min-w-[900px]"}`}>
+          <div className={`tabular-nums text-base ${hasHouse ? "min-w-[1286px]" : "min-w-[948px]"}`}>
             <BoardHead cols={cols} house={hasHouse} />
             {board.rows.map((a, i) => (
               <div key={a.id} onClick={() => onOpen(a.id)} className={`${cols} cursor-pointer ${i === cursor ? "bg-brand/15" : "hover:bg-muted/50"}`}>
