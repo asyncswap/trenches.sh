@@ -747,3 +747,13 @@ input[type="search"]::-webkit-search-decoration {
     animation: none;
   }
 }
+
+html.big {
+  zoom: 1.25;
+}
+
+html.big body,
+html.big main {
+  min-height: 80vh;
+  height: 80vh;
+}
