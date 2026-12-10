@@ -316,6 +316,7 @@ test("every check in message stays in the decisions log", async () => {
   const agent = await agentOf(db, "u1");
   await checkIn(db, agent, "first", 8453, 1000, async () => ({}));
   await checkIn(db, agent, "second", 8453, 2000, async () => ({}));
+  await checkIn(db, agent, "second", 8453, 3000, async () => ({}));
   const rows = (await db.prepare("SELECT entry FROM decisions WHERE user_id = 'u1' ORDER BY ms").all<{ entry: string }>()).results.map(r => JSON.parse(r.entry));
   expect(rows.map(r => [r.action, r.reason])).toEqual([["hello", "first"], ["says", "second"]]);
 });
