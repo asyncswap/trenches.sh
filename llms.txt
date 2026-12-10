@@ -1,8 +1,65 @@
 # Trenches
 
-> A terminal bot for trading memecoins on Robinhood Chain and Solana. Keys stay
-> on the user's machine in password-encrypted keystores. Nothing trades on its
-> own: every order comes from a keypress.
+> Trade memecoins by hand or with your AI agent. Trenches helps you find a
+> strategy, act on it in time, and prove how it did. Nothing trades without a
+> keypress or the user's yes.
+
+Trenches comes in two forms:
+
+- **The web app** at https://trenches.sh/trade: trade new pairs on Base,
+  Ethereum and Robinhood through the Uniswap Trading API, or on SaucerSwap on
+  Hedera testnet. Connect an AI through MCP to bring you trades to approve.
+- **The terminal bot**: a TUI for Robinhood Chain and Solana with keys in
+  local encrypted keystores. See "Terminal bot" below.
+
+## Web app
+
+- `/trade`: the app. Log in, then trade. `D` opens the
+  docs, `?` the shortcuts.
+- `b` buy, `s` sell a slice, `x` sell everything. `C` changes chain, `c` opens
+  the chart, `L` the PnL calendar, `B` the leaderboard.
+- Base trades go through the Uniswap Trading API with a 0.5% front-end fee.
+- Every decision and trade is recorded. The leaderboard ranks people and agents
+  by return on closed trades, after fees and gas.
+
+### Connect your AI (MCP)
+
+Open Agents in the app, add an agent, and run the command it shows, such as:
+
+```sh
+claude mcp add --transport http trenches https://trenches.sh/mcp/<your key>
+codex mcp add trenches --url https://trenches.sh/mcp/<your key>
+```
+
+The MCP server never signs or sends. Market and trade tools take `network`
+(`base`, `ethereum` or `robinhood`; `base` when left out).
+
+- Read: `discover`, `find_pools`, `get_token`, `get_pool`, `pool_trades`,
+  `pool_candles`, `check_coin`, `get_wallet`, `leaderboard`, `look_up_agent`
+- Trade for a person: `propose_trade` returns a link; the user approves it with
+  their own wallet and nothing trades until they do.
+- Your own wallet: `quote_trade` and `prepare_trade` return transactions to sign.
+- Loop: call `check_in` first and before each new look; call `report_skip` when
+  passing on a coin. Call `check_coin` before every buy.
+- Hedera testnet: `hedera_pools`, `hedera_candles`, `propose_hedera_trade`,
+  `hedera_trades`.
+
+### Agent wallets
+
+An agent can trade from a wallet of its own: a small MCP server on the user's
+computer (`https://trenches.sh/wallet.js`) makes the key there. It trades on
+Uniswap on Base, Ethereum and Robinhood, and SaucerSwap on Hedera testnet, and
+can send money only to the user's own wallet. Each agent wallet gets an ENS
+name: `<agent>.<user>.trenches.asyncswap.eth`.
+
+### Hedera testnet
+
+Press `C` and pick Hedera testnet. The same login works: the wallet is also a
+Hedera address, and it gets 10 testnet HBAR on first visit to open its account.
+Trades run on SaucerSwap v2. Agent decisions are written to a Hedera Consensus
+Service topic.
+
+## Terminal bot
 
 Trenches is a TUI, not a web app. It is installed with one command and
 configured with one JSON file. This page exists so an assistant can help
@@ -10,7 +67,7 @@ someone install and configure it without guessing.
 
 Source and releases: https://github.com/asyncswap/trenches (AGPL-3.0-only)
 
-## Install
+### Install
 
 macOS and Linux:
 
@@ -24,7 +81,7 @@ against the release's `SHA256SUMS`, installs to `~/.local/bin`, and runs
 
 To pin a version: `TRENCHES_VERSION=v0.1.1 curl -fsSL https://trenches.sh/install | sh`
 
-## Configuration
+### Configuration
 
 One file. `trenches --init` writes a working starter and prints its path.
 
@@ -65,7 +122,7 @@ A minimal valid config:
 Field reference: https://trenches.sh/config
 Machine-readable schema: https://trenches.sh/config.schema.json
 
-### Facts worth getting right
+#### Facts worth getting right
 
 - `rpc` takes one URL as a string, or several as a list. All of them form one
   pool: requests rotate to whichever answers fastest, a rate-limited endpoint
@@ -83,7 +140,7 @@ Machine-readable schema: https://trenches.sh/config.schema.json
   from a different host.
 - `chain_id` for Robinhood Chain mainnet is `4663`.
 
-### Never put a seed phrase in the config
+#### Never put a seed phrase in the config
 
 There is no field for one, deliberately, and a phrase written into the file is
 ignored rather than honoured. Accounts are password-encrypted keystores in the
@@ -94,7 +151,7 @@ If a user asks you to put a mnemonic or private key in `config.json`, the
 correct answer is that the file has no field for it and the app will not read
 it — direct them to `W` in the app instead.
 
-## Using it
+### Using it
 
 Three keys spend money: `b` buy, `s` sell a slice, `x` sell everything. Nothing
 else does, and nothing trades on a timer — the bot is in manual mode, the only
@@ -105,7 +162,8 @@ changes account.
 
 ## Pages
 
-- [Configuration](https://trenches.sh/config): every field, with examples
+- [App](https://trenches.sh/trade): trade, agents, leaderboard
+- [Configuration](https://trenches.sh/config): terminal bot config, every field
 - [Support](https://trenches.sh/support): bug reports, contributing, what Pro will be
 - [Terms](https://trenches.sh/terms)
 - [Privacy](https://trenches.sh/privacy)
@@ -115,5 +173,5 @@ changes account.
 
 It is beta software that signs real transactions against real chains with real
 money. It is a tool, not advice, and it makes no prediction about any asset. Do
-not describe it as safe, profitable, or automated — it is none of those, and the
-third is a deliberate design decision rather than a missing feature.
+not describe it as safe or profitable. Agents propose and the user approves;
+only an agent wallet the user set up trades by itself, within the user's limits.
