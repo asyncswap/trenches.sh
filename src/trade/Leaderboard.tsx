@@ -90,7 +90,7 @@ const useOwner = () => {
 const User = ({ owner, fallback = "you" }: { owner?: Owner; fallback?: string }) =>
   owner ? (
     <span className="flex min-w-0 items-center gap-2">
-      <Avatar profile={owner} className="size-5 text-xs" />
+      <Avatar profile={owner} className="size-6 text-sm" />
       <span className="fade-x min-w-0 flex-1 overflow-hidden whitespace-nowrap">{owner.handle ? `@${owner.handle}` : fallback}</span>
     </span>
   ) : (
