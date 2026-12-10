@@ -138,7 +138,7 @@ const dueSales = (plan: Plan, holding: Held[], own: string | null, proposals: { 
 export const checkIn = async (db: Db, agent: AgentRef, message: string, chain: number, now = Date.now(), pricesOf = tokenPrices) => {
   const first = await db.prepare("SELECT hello_at, wallet, wallet_on FROM agents WHERE id = ?1").bind(agent.id).first<{ hello_at: number | null; wallet: string | null; wallet_on: number }>();
   await db.prepare("UPDATE agents SET hello = ?2, hello_at = ?3 WHERE id = ?1").bind(agent.id, message, now).run();
-  if (!first?.hello_at) await saveEntry(db, agent, { action: "hello", reason: message }, now);
+  await saveEntry(db, agent, { action: first?.hello_at ? "says" : "hello", reason: message }, now);
   const [plan, wallet, holding, proposals, onHedera] = await Promise.all([
     planOf(db, agent.user),
     ownerWallet(db, agent.user),

@@ -310,3 +310,12 @@ test("agents read the leaderboard in short rows", async () => {
   expect(rows[0]!.returnPct).toBeGreaterThan(0);
   expect(Object.keys(rows[0]!)).not.toContain("image");
 });
+
+test("every check in message stays in the decisions log", async () => {
+  const db = await setup("u1");
+  const agent = await agentOf(db, "u1");
+  await checkIn(db, agent, "first", 8453, 1000, async () => ({}));
+  await checkIn(db, agent, "second", 8453, 2000, async () => ({}));
+  const rows = (await db.prepare("SELECT entry FROM decisions WHERE user_id = 'u1' ORDER BY ms").all<{ entry: string }>()).results.map(r => JSON.parse(r.entry));
+  expect(rows.map(r => [r.action, r.reason])).toEqual([["hello", "first"], ["says", "second"]]);
+});
