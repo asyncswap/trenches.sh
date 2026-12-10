@@ -14,7 +14,7 @@ export const lookingAt = (log: { at: number; app: string; text: string }[], app:
 
 export const withSaid = (log: Entry[], agents: Pick<Connected, "app" | "hello" | "helloAt">[]): Entry[] => {
   const said = agents.flatMap((a): Entry[] =>
-    a.hello && a.helloAt && !log.some(e => e.ms === a.helloAt && e.kind === "decision") ? [{ kind: "decision", action: "says", reason: a.hello, agent: a.app, seq: 0, ms: a.helloAt }] : [],
+    a.hello && a.helloAt && !log.some(e => e.kind === "decision" && (e.ms === a.helloAt || e.reason === a.hello)) ? [{ kind: "decision", action: "says", reason: a.hello, agent: a.app, seq: 0, ms: a.helloAt }] : [],
   );
   return [...log, ...said].sort((a, b) => a.ms - b.ms);
 };
