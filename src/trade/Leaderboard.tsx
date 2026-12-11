@@ -188,10 +188,6 @@ export const BoardBox = ({ board, onOpen, onCoin, onPending }: { board: Board; o
   const cols = hasHouse ? HOUSE_COLS : COLS;
   const ownerOf = useOwner();
   const members = useMembers();
-  useEffect(() => {
-    document.documentElement.classList.add("big");
-    return () => document.documentElement.classList.remove("big");
-  }, []);
   const [cursor, setCursor] = useState(0);
   const [openKey, setOpenKey] = useState<string>();
   const opened = members?.find(m => m.key === openKey);
